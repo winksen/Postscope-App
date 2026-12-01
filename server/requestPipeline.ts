@@ -62,8 +62,12 @@ export function createRequestHandler(options: PipelineOptions) {
 
       if (isApi && isOidcConfigured()) {
         const resolution = resolveOidcActor(req)
-        if (resolution.status === 'missing') {
-          sendJson(res, 401, { error: 'Authentication required.', loginUrl: '/auth/login' })
+        if (resolution.status === 'missing' || resolution.status === 'refresh') {
+          sendJson(res, 401, {
+            error: resolution.status === 'refresh' ? 'Your access must be refreshed. Sign in again.' : 'Authentication required.',
+            loginUrl: '/auth/login',
+            ...(resolution.status === 'refresh' ? { reason: 'refresh' } : {}),
+          })
           return
         }
         setRequestActor(req, resolution.actor)

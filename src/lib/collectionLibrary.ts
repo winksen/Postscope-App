@@ -1,4 +1,5 @@
 import { downloadTextFile } from './download'
+import { clearCollectionSession } from './collectionSession'
 
 export interface SavedCollectionMeta {
   id: string
@@ -52,6 +53,9 @@ export async function request(input: string, init: RequestInit = {}, timeoutMs =
     })
     if (response.status === 401) {
       csrfToken = null
+      // Access ended: nothing kept from the team session may stay on screen or in this tab.
+      clearCollectionSession()
+      window.dispatchEvent(new Event('postscope:access-lost'))
       try {
         const body = (await response.clone().json()) as { loginUrl?: string }
         signInRequired.url = typeof body.loginUrl === 'string' ? body.loginUrl : null

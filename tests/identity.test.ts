@@ -53,3 +53,13 @@ test('the session store refuses unbounded growth', () => {
   store.create(actor)
   assert.throws(() => store.create(actor), /Too many/)
 })
+
+test('every session of a person can be revoked by subject', () => {
+  const store = createSessionStore({ absoluteMs: 10_000, idleMs: 10_000 })
+  const alice = store.create(createActor('proxy', 'Alice@example.com'))
+  store.create(createActor('proxy', 'alice@example.com'))
+  const bob = store.create(createActor('proxy', 'bob@example.com'))
+  assert.equal(store.revokeSubject(' ALICE@example.com '), 2)
+  assert.equal(store.get(alice.id), null)
+  assert.ok(store.get(bob.id))
+})

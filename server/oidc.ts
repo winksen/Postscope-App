@@ -22,6 +22,8 @@ export interface OidcSettings {
   groupsClaim: string
   sessionMs: number
   idleMs: number
+  /** How long group and role claims taken at sign-in stay believed before the person must sign in again. */
+  claimsMaxAgeMs: number
   /** Loopback issuers over plain http are allowed for local development and tests only. */
   allowInsecure: boolean
 }
@@ -82,6 +84,7 @@ export function getOidcSettings(): OidcSettings | null {
     groupsClaim: envValue('OIDC_GROUPS_CLAIM') || 'groups',
     sessionMs: Math.min(Math.max(hours, 0.25), 72) * 3_600_000,
     idleMs: Math.min(Math.max(idleMinutes, 5), 1440) * 60_000,
+    claimsMaxAgeMs: Math.min(Math.max(Number(envValue('OIDC_CLAIMS_MAX_AGE_MINUTES') || 15), 1), 240) * 60_000,
     allowInsecure: isLoopback(new URL(envValue('OIDC_ISSUER'))),
   }
 }
@@ -183,11 +186,19 @@ export function oidcSession(req: IncomingMessage): SessionRecord | null {
   return sessionStore(settings).get(readCookie(req, cookieName(settings, SESSION_COOKIE)))
 }
 
-export type OidcResolution = { status: 'ok'; actor: Actor; session: SessionRecord } | { status: 'missing' }
+export type OidcResolution = { status: 'ok'; actor: Actor; session: SessionRecord } | { status: 'missing' } | { status: 'refresh' }
 
 export function resolveOidcActor(req: IncomingMessage): OidcResolution {
   const session = oidcSession(req)
-  return session ? { status: 'ok', actor: session.actor, session } : { status: 'missing' }
+  if (!session) return { status: 'missing' }
+  const settings = getOidcSettings()
+  // Group claims were read at sign-in. Past their maximum age the person signs in again, which reads them anew
+  // (and fails when the provider no longer allows the account).
+  if (settings && Date.now() - Number(session.data.claimsAt ?? 0) > settings.claimsMaxAgeMs) {
+    sessionStore(settings).revoke(session.id)
+    return { status: 'refresh' }
+  }
+  return { status: 'ok', actor: session.actor, session }
 }
 
 /** True when a state changing request carries the CSRF token of its session. */
@@ -266,7 +277,7 @@ async function callback(req: IncomingMessage, res: ServerResponse, settings: Oid
   const actor = createActor('oidc', `${settings.issuer.href}#${claims.sub}`, groups)
   const session = sessionStore(settings).create(
     { ...actor, subject },
-    { csrf: randomBytes(24).toString('hex'), idToken: tokens.id_token ?? '' }
+    { csrf: randomBytes(24).toString('hex'), idToken: tokens.id_token ?? '', claimsAt: String(Date.now()) }
   )
   setCookie(res, settings, SESSION_COOKIE, session.id, Math.floor(settings.sessionMs / 1000))
   let returnTo = '/'

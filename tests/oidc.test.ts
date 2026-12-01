@@ -272,3 +272,53 @@ test('settings are validated at startup', () => {
   process.env.OIDC_CLIENT_SECRET = 'x'
   assert.ok(!validateRuntimeSettings().errors.some((e) => e.code === 'TEAM_STORAGE_UNAUTHENTICATED'), 'OIDC counts as authentication')
 })
+
+test('claims older than their maximum age are refused so group changes apply within the declared interval', async () => {
+  const session = cookiesOf((await signIn()).done)
+  assert.equal((await call('/api/me', { headers: { Cookie: session } })).status, 200)
+  const config = JSON.parse((await call('/api/config', { headers: { Cookie: session } })).body)
+  assert.equal(config.claimsMaxAgeMinutes, 15, 'the interval is published')
+  const id = session.split('=')[1]
+  const record = oidcSessions().get(id)
+  assert.ok(record)
+  record.data.claimsAt = String(Date.now() - 16 * 60_000)
+  const stale = await call('/api/me', { headers: { Cookie: session } })
+  assert.equal(stale.status, 401)
+  assert.equal(JSON.parse(stale.body).reason, 'refresh')
+  assert.equal(JSON.parse(stale.body).loginUrl, '/auth/login')
+  assert.equal((await call('/api/me', { headers: { Cookie: session } })).status, 401, 'the old session is gone')
+  assert.equal((await call('/api/me', { headers: { Cookie: cookiesOf((await signIn()).done) } })).status, 200, 'signing in again works')
+})
+
+test('removing a person from a project ends their sessions', async () => {
+  process.env.TEAM_ADMINS = 'admin@example.com'
+  try {
+    behavior.email = 'admin@example.com'
+    behavior.sub = 'admin-1'
+    const admin = cookiesOf((await signIn()).done)
+    const csrf = JSON.parse((await call('/api/me', { headers: { Cookie: admin } })).body).csrfToken
+    const headers = { Cookie: admin, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }
+    const project = JSON.parse((await call('/api/projects', { method: 'POST', headers, body: JSON.stringify({ name: 'Revoke' }) })).body)
+    await call(`/api/projects/${project.id}/members`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ subject: 'alice@example.com', role: 'viewer' }),
+    })
+    behavior.email = 'alice@example.com'
+    behavior.sub = 'alice-1'
+    const alice = cookiesOf((await signIn()).done)
+    assert.equal((await call(`/api/projects/${project.id}`, { headers: { Cookie: alice } })).status, 200)
+    const removed = await call(`/api/projects/${project.id}/members?subject=alice@example.com`, { method: 'DELETE', headers })
+    assert.equal(removed.status, 200)
+    assert.equal(
+      (await call(`/api/projects/${project.id}`, { headers: { Cookie: alice } })).status,
+      401,
+      'the removed person is signed out'
+    )
+    assert.equal((await call('/api/projects', { headers: { Cookie: admin } })).status, 200, 'other sessions are untouched')
+  } finally {
+    delete process.env.TEAM_ADMINS
+    behavior.email = 'alice@example.com'
+    behavior.sub = 'user-1'
+  }
+})

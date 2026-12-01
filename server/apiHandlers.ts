@@ -14,7 +14,7 @@ import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { ProjectError } from './projectStore'
-import { teamIdentityActive } from './oidc'
+import { getOidcSettings, teamIdentityActive } from './oidc'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
 import { getLoggingMode, isLibraryVisible, isUploadAllowed } from './loggingConfig'
@@ -77,6 +77,7 @@ export async function handleConfigApi(req: IncomingMessage, res: ServerResponse,
     libraryEncrypted: libraryEncryptionStatus().enabled,
     libraryRetentionDays: getLibraryLimits().retentionDays,
     teamIdentity: teamIdentityActive(),
+    claimsMaxAgeMinutes: teamIdentityActive() ? Math.round((getOidcSettings()?.claimsMaxAgeMs ?? 0) / 60_000) || null : null,
     internalIdentifiers: getInternalIdentifiers(),
     auditPolicy: getAuditPolicy(),
     scoreWeights: getScoreWeights(),

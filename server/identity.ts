@@ -165,6 +165,17 @@ export function createSessionStore(options: SessionStoreOptions) {
     revoke(id: string): boolean {
       return sessions.delete(id)
     },
+    /** Ends every session of a person, matched by the lower-case subject (removal from a project). */
+    revokeSubject(subject: string): number {
+      const wanted = subject.trim().toLowerCase()
+      let count = 0
+      for (const [id, record] of sessions)
+        if (record.actor.subject.trim().toLowerCase() === wanted) {
+          sessions.delete(id)
+          count += 1
+        }
+      return count
+    },
     revokeActor(actorIdValue: string): number {
       let count = 0
       for (const [id, record] of sessions)

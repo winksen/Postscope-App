@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpError, readJsonBody, sendJson } from './http'
 import { actorId, requestActor, type Actor } from './identity'
 import { recordAudit } from './auditLog'
+import { oidcSessions } from './oidc'
 import { getClientIp } from './security'
 import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
@@ -177,6 +178,8 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
       group: url.searchParams.get('group') ?? undefined,
     })
     const removed = await removeMembership(projectId, principal)
+    // Removing a person ends their sessions, so nothing they loaded stays usable and the next sign-in is evaluated afresh.
+    if (removed && principal.type === 'user') oidcSessions().revokeSubject(principal.subject)
     if (removed) audit('member.remove', principal.type === 'group' ? `group:${principal.group}` : principal.subject)
     sendJson(res, removed ? 200 : 404, { ok: removed })
     return true
