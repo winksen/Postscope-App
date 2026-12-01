@@ -52,7 +52,7 @@ Path alias: `@/` → `src/` (see `vite.config.ts`).
 - [docs/VISUAL_STYLE.md](docs/VISUAL_STYLE.md): voice, punctuation, colors, typography, and layout personality
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): component patterns and Tailwind conventions
 - [docs/IAM.md](docs/IAM.md): identity and access management checks, packs, the Identity page and conventions for IAM collections
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/CI.md](docs/CI.md): architecture, threat model, operations and CI integration (GitHub Action, GitLab, Azure DevOps, pre-commit)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/CI.md](docs/CI.md), [docs/IDP_RECIPES.md](docs/IDP_RECIPES.md): architecture, threat model, operations, team sign-in with Keycloak or Microsoft Entra ID, and CI integration (GitHub Action, GitLab, Azure DevOps, pre-commit)
 - [docs/schemas/postscope-report.v2.schema.json](docs/schemas/postscope-report.v2.schema.json): JSON Schema of the JSON report
 - [docs/mindmap/](docs/mindmap): functional and technical mindmaps (the source of truth for how the code is organized)
 - [mindmap/ROADMAP.md](mindmap/ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md): planned and shipped releases
