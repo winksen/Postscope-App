@@ -24,8 +24,12 @@ export interface Project {
 
 export interface Membership {
   projectId: string
+  /** The actor this membership was made for, or '' when it maps an identity provider group or a subject not yet seen. */
   actorId: string
+  /** Lower-case subject (email) the membership maps to; matched against the signed-in subject. */
   subject: string
+  /** Set when the membership maps an identity provider group instead of one person. */
+  group?: string
   role: ProjectRole
   addedAt: number
   addedBy: string
@@ -118,7 +122,7 @@ export function claimBootstrap(actor: Actor): Promise<void> {
 
 export function createProject(actor: Actor, rawName: unknown): Promise<Project> {
   const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ') : ''
-  if (name.length < 2 || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name))
+  if (name.length < 2 || name.length > 80 || [...name].some((char) => (char.codePointAt(0) as number) < 32 || char === '\u007f'))
     throw new ProjectError(400, 'A project name has 2 to 80 characters.')
   return mutate((state) => {
     if (state.projects.some((project) => project.name.toLowerCase() === name.toLowerCase()))
@@ -129,7 +133,7 @@ export function createProject(actor: Actor, rawName: unknown): Promise<Project> 
     state.memberships.push({
       projectId: project.id,
       actorId: actor.id,
-      subject: actor.subject,
+      subject: actor.subject.trim().toLowerCase(),
       role: 'admin',
       addedAt: now,
       addedBy: actor.id,
@@ -138,9 +142,25 @@ export function createProject(actor: Actor, rawName: unknown): Promise<Project> 
   })
 }
 
+const RANK: Record<ProjectRole, number> = { viewer: 0, contributor: 1, reviewer: 2, admin: 3 }
+
+/** Whether a membership applies to this actor: by id, by subject, or by one of the actor's groups. */
+export function membershipApplies(member: Membership, actor: Actor): boolean {
+  if (member.group) return actor.groups.includes(member.group)
+  if (member.actorId && member.actorId === actor.id) return true
+  return member.subject !== '' && member.subject === actor.subject.trim().toLowerCase()
+}
+
+function strongest(state: TeamState, projectId: string, actor: Actor): ProjectRole | null {
+  let best: ProjectRole | null = null
+  for (const member of state.memberships)
+    if (member.projectId === projectId && membershipApplies(member, actor) && (best === null || RANK[member.role] > RANK[best]))
+      best = member.role
+  return best
+}
+
 export async function roleIn(actor: Actor, projectId: string): Promise<ProjectRole | null> {
-  const state = await load()
-  return state.memberships.find((member) => member.projectId === projectId && member.actorId === actor.id)?.role ?? null
+  return strongest(await load(), projectId, actor)
 }
 
 /** Projects the actor belongs to, with their role. Organization administrators see every project (role `null`). */
@@ -149,7 +169,7 @@ export async function projectsFor(actor: Actor): Promise<{ project: Project; rol
   const admin = await isOrgAdmin(actor)
   const result: { project: Project; role: ProjectRole | null }[] = []
   for (const project of state.projects) {
-    const role = state.memberships.find((member) => member.projectId === project.id && member.actorId === actor.id)?.role ?? null
+    const role = strongest(state, project.id, actor)
     if (role || admin) result.push({ project, role })
   }
   return result
@@ -168,17 +188,53 @@ export async function loadedProjectCount(): Promise<number> {
   return (await load()).projects.length
 }
 
-/** Adds or changes a member. The administration screen (V0.3.21) calls this behind its own authorization. */
-export function setMembership(
-  projectId: string,
-  member: { actorId: string; subject: string },
-  role: ProjectRole,
-  addedBy: string
-): Promise<void> {
+export type Principal = { type: 'user'; subject: string; actorId?: string } | { type: 'group'; group: string }
+
+const samePrincipal = (m: Membership, p: Principal) =>
+  p.type === 'group'
+    ? m.group === p.group
+    : !m.group && (m.subject === p.subject.trim().toLowerCase() || (!!p.actorId && m.actorId === p.actorId))
+
+function adminCount(state: TeamState, projectId: string, except?: Membership): number {
+  return state.memberships.filter((m) => m.projectId === projectId && m.role === 'admin' && m !== except).length
+}
+
+/** Adds a member or changes the role. The last administrator of a project cannot be demoted. */
+export function setMembership(projectId: string, principal: Principal, role: ProjectRole, addedBy: string): Promise<void> {
+  if (!PROJECT_ROLES.includes(role)) throw new ProjectError(400, 'Unknown role.')
+  const label = principal.type === 'group' ? principal.group.trim() : principal.subject.trim()
+  if (!label || label.length > 200) throw new ProjectError(400, 'A member needs a subject or a group.')
   return mutate((state) => {
     if (!state.projects.some((project) => project.id === projectId)) throw new ProjectError(404, 'Project not found')
-    const existing = state.memberships.find((m) => m.projectId === projectId && m.actorId === member.actorId)
-    if (existing) existing.role = role
-    else state.memberships.push({ projectId, actorId: member.actorId, subject: member.subject, role, addedAt: Date.now(), addedBy })
+    const existing = state.memberships.find((m) => m.projectId === projectId && samePrincipal(m, principal))
+    if (existing) {
+      if (existing.role === 'admin' && role !== 'admin' && adminCount(state, projectId, existing) === 0)
+        throw new ProjectError(409, 'A project needs at least one administrator.')
+      existing.role = role
+      return
+    }
+    state.memberships.push({
+      projectId,
+      actorId: principal.type === 'user' ? (principal.actorId ?? '') : '',
+      subject: principal.type === 'user' ? principal.subject.trim().toLowerCase() : '',
+      ...(principal.type === 'group' ? { group: principal.group.trim() } : {}),
+      role,
+      addedAt: Date.now(),
+      addedBy,
+    })
+  })
+}
+
+/** Removes a member. Refuses to remove the last administrator of the project. */
+export function removeMembership(projectId: string, principal: Principal): Promise<boolean> {
+  return mutate((state) => {
+    if (!state.projects.some((project) => project.id === projectId)) throw new ProjectError(404, 'Project not found')
+    const index = state.memberships.findIndex((m) => m.projectId === projectId && samePrincipal(m, principal))
+    if (index === -1) return false
+    const member = state.memberships[index]
+    if (member.role === 'admin' && adminCount(state, projectId, member) === 0)
+      throw new ProjectError(409, 'A project needs at least one administrator.')
+    state.memberships.splice(index, 1)
+    return true
   })
 }

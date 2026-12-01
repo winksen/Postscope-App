@@ -9,7 +9,7 @@ import { currentLibraryProject } from './libraryStore'
  * `data/audit/library-YYYY-MM.jsonl`. Entries name the collection and the actor but never contain collection
  * content or credentials. A failure to write an entry is logged and does not block the request.
  */
-export type AuditAction = 'save' | 'open' | 'delete'
+export type AuditAction = 'save' | 'open' | 'delete' | 'member.set' | 'member.remove'
 
 export interface AuditEntry {
   action: AuditAction
@@ -25,6 +25,11 @@ export interface AuditEntry {
   redactedCount?: number
   /** The save matched a collection that already existed (saves only). */
   deduplicated?: boolean
+  /** Membership changes: the person or group affected and the role granted. */
+  target?: string
+  role?: string
+  /** The acting person's actor id. */
+  actor?: string
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -46,6 +51,9 @@ export function recordAudit(entry: AuditEntry, now = new Date()): Promise<void> 
     requestId: entry.requestId,
     ...(entry.redactedCount ? { redactedCount: entry.redactedCount } : {}),
     ...(entry.deduplicated ? { deduplicated: true } : {}),
+    ...(entry.target ? { target: entry.target } : {}),
+    ...(entry.role ? { role: entry.role } : {}),
+    ...(entry.actor ? { actor: entry.actor } : {}),
   })
   const write = queue.then(async () => {
     try {

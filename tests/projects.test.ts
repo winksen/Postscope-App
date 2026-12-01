@@ -29,6 +29,7 @@ let server: http.Server
 let port = 0
 
 function call(pathname: string, as: string | null, options: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Promise<{ status: number; json: any }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const headers: Record<string, string> = { ...options.headers }

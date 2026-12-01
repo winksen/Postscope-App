@@ -38,7 +38,7 @@ async function csrfHeader(): Promise<Record<string, string>> {
 export const signInRequired = { url: null as string | null }
 
 /** fetch with a timeout so a hung server never leaves the UI spinning forever. */
-async function request(input: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+export async function request(input: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {

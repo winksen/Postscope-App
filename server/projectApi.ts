@@ -1,7 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpError, readJsonBody, sendJson } from './http'
-import { requestActor } from './identity'
+import { actorId, requestActor, type Actor } from './identity'
+import { recordAudit } from './auditLog'
+import { getClientIp } from './security'
 import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
@@ -16,6 +18,11 @@ import {
   projectsFor,
   roleIn,
   visibleProject,
+  removeMembership,
+  setMembership,
+  PROJECT_ROLES,
+  type Principal,
+  type ProjectRole,
 } from './projectStore'
 
 function tokenMatches(req: IncomingMessage, expected: string): boolean {
@@ -27,7 +34,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 /** `/api/bootstrap` and `/api/projects`. Every answer needs a resolved actor; a non member learns nothing about a project. */
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
-  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+))?$/)
+  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members))?)?$/)
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
@@ -39,7 +46,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     return true
   }
   try {
-    const changes = req.method === 'POST'
+    const changes = req.method !== 'GET' && req.method !== 'HEAD'
     if (changes && !isSameOriginRequest(req)) {
       sendJson(res, 403, { error: 'Cross-site request blocked.' })
       return true
@@ -73,6 +80,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
 
     const projectId = match?.[1] ? decodeURIComponent(match[1]) : null
+    if (projectId && match?.[2]) return await handleMembers(req, res, url, actor, projectId)
     if (!projectId) {
       if (req.method === 'GET' || req.method === 'HEAD') {
         const entries = await projectsFor(actor)
@@ -126,4 +134,53 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+function principalOf(source: { subject?: unknown; group?: unknown }): Principal {
+  if (typeof source.group === 'string' && source.group.trim()) return { type: 'group', group: source.group.trim() }
+  if (typeof source.subject === 'string' && source.subject.trim()) {
+    const subject = source.subject.trim().toLowerCase()
+    return { type: 'user', subject, actorId: actorId('proxy', subject) }
+  }
+  throw new ProjectError(400, 'Name a person (subject) or a group.')
+}
+
+/** `GET/PUT/DELETE /api/projects/:id/members`: who has which role. Needs membership.read and membership.write. */
+async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
+  const audit = (action: 'member.set' | 'member.remove', target: string, role?: string) =>
+    void recordAudit({ action, id: projectId, target, role, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  if (read) {
+    const members = (await membersOf(projectId)).map((m) => ({
+      subject: m.subject || undefined,
+      group: m.group,
+      role: m.role,
+      addedAt: m.addedAt,
+    }))
+    sendJson(res, 200, { members })
+    return true
+  }
+  if (req.method === 'PUT') {
+    const body = await readJsonBody<{ subject?: unknown; group?: unknown; role?: unknown }>(req, 10_000)
+    const role = body?.role as ProjectRole
+    if (!PROJECT_ROLES.includes(role)) throw new ProjectError(400, `Role must be one of ${PROJECT_ROLES.join(', ')}.`)
+    const principal = principalOf(body ?? {})
+    await setMembership(projectId, principal, role, actor.id)
+    audit('member.set', principal.type === 'group' ? `group:${principal.group}` : principal.subject, role)
+    sendJson(res, 200, { ok: true })
+    return true
+  }
+  if (req.method === 'DELETE') {
+    const principal = principalOf({
+      subject: url.searchParams.get('subject') ?? undefined,
+      group: url.searchParams.get('group') ?? undefined,
+    })
+    const removed = await removeMembership(projectId, principal)
+    if (removed) audit('member.remove', principal.type === 'group' ? `group:${principal.group}` : principal.subject)
+    sendJson(res, removed ? 200 : 404, { ok: removed })
+    return true
+  }
+  sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT, DELETE' })
+  return true
 }

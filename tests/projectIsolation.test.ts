@@ -35,6 +35,7 @@ let projectA = ''
 let projectB = ''
 
 function call(pathname: string, as: string, options: { method?: string; body?: unknown } = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Promise<{ status: number; json: any }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
@@ -74,8 +75,13 @@ beforeEach(async () => {
   rateLimiter.sweep(Date.now() + 3_600_000)
   projectA = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Project A' } })).json.id
   projectB = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Project B' } })).json.id
-  await setMembership(projectA, { actorId: actorId('proxy', 'alice@example.com'), subject: 'alice@example.com' }, 'contributor', 'test')
-  await setMembership(projectB, { actorId: actorId('proxy', 'bob@example.com'), subject: 'bob@example.com' }, 'admin', 'test')
+  await setMembership(
+    projectA,
+    { type: 'user', actorId: actorId('proxy', 'alice@example.com'), subject: 'alice@example.com' },
+    'contributor',
+    'test'
+  )
+  await setMembership(projectB, { type: 'user', actorId: actorId('proxy', 'bob@example.com'), subject: 'bob@example.com' }, 'admin', 'test')
 })
 
 test('a member of project A cannot read, count, delete or deduplicate against project B objects', async () => {

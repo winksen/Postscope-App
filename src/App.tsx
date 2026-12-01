@@ -7,6 +7,7 @@ import { LandingPage } from '@/pages/LandingPage'
 // The analyzer and the samples are loaded on demand: the landing page does not download the parser, the audit
 // engine or the dashboard.
 const AnalyzeApp = lazy(() => import('@/pages/AnalyzeApp').then((module) => ({ default: module.AnalyzeApp })))
+const TeamPage = lazy(() => import('@/pages/TeamPage').then((module) => ({ default: module.TeamPage })))
 const SamplesApp = lazy(() => import('@/pages/SamplesApp').then((module) => ({ default: module.SamplesApp })))
 
 function RouteFallback() {
@@ -73,12 +74,14 @@ export default function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/analyze/*" element={analyzer} />
               <Route path="/samples" element={<SamplesApp analyzePath="/analyze" />} />
+              <Route path="/team" element={<TeamPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </>
           ) : (
             <>
               <Route path="/analyze/*" element={<Navigate to="/" replace />} />
               <Route path="/samples" element={<SamplesApp analyzePath="/" />} />
+              <Route path="/team" element={<TeamPage />} />
               <Route path="/*" element={analyzer} />
             </>
           )}

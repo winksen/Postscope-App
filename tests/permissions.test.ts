@@ -34,6 +34,7 @@ let port = 0
 let projectId = ''
 
 function call(pathname: string, as: string, options: { method?: string; body?: unknown } = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Promise<{ status: number; json: any }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
@@ -75,7 +76,7 @@ beforeEach(async () => {
   rateLimiter.sweep(Date.now() + 3_600_000)
   projectId = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Payments' } })).json.id
   for (const [role, email] of Object.entries(ROLE_USERS))
-    await setMembership(projectId, { actorId: actorId('proxy', email), subject: email }, role as 'viewer', 'test')
+    await setMembership(projectId, { type: 'user', actorId: actorId('proxy', email), subject: email }, role as 'viewer', 'test')
 })
 
 test('the matrix is deny by default and every role is a superset of the one below', () => {
