@@ -11,6 +11,8 @@ import {
 } from './libraryStore'
 import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
+import { authorize, projectsInUse, type Action } from './permissions'
+import { ProjectError } from './projectStore'
 import { teamIdentityActive } from './oidc'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
@@ -39,6 +41,10 @@ function requestIdOf(res: ServerResponse): string | undefined {
 }
 
 function sendError(res: ServerResponse, error: unknown): void {
+  if (error instanceof ProjectError) {
+    sendJson(res, error.status, { error: error.message })
+    return
+  }
   if (error instanceof HttpError || error instanceof LibraryError) {
     sendJson(res, error.status, { error: error.message }, error instanceof HttpError ? error.headers : {})
     return
@@ -144,6 +150,19 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   }
 
   try {
+    // With team identity and at least one project, every library call names a project and passes the role check.
+    const actor = requestActor(req)
+    if (actor && (await projectsInUse())) {
+      const action: Action =
+        req.method === 'POST'
+          ? 'collection.upload'
+          : req.method === 'DELETE'
+            ? 'collection.delete'
+            : id
+              ? 'collection.read'
+              : 'collection.list'
+      await authorize(actor, url.searchParams.get('project'), action)
+    }
     const mutating = req.method === 'POST' || req.method === 'DELETE'
     if (mutating) {
       if (!isSameOriginRequest(req)) {

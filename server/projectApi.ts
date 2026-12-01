@@ -5,6 +5,7 @@ import { requestActor } from './identity'
 import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
+import { authorize, can } from './permissions'
 import {
   ProjectError,
   bootstrapStatus,
@@ -103,9 +104,11 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       sendJson(res, 404, { error: 'Project not found' })
       return true
     }
+    // Organization administrators see that the project exists; its details need a membership.
+    if (entry.role) await authorize(actor, projectId, 'project.read')
     const role = await roleIn(actor, projectId)
     const members =
-      role === 'admin' || (await isOrgAdmin(actor))
+      can(role, 'membership.read') || (await isOrgAdmin(actor))
         ? (await membersOf(projectId)).map((m) => ({ actorId: m.actorId, subject: m.subject, role: m.role }))
         : undefined
     sendJson(res, 200, {

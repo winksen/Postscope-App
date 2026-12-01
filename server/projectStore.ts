@@ -163,3 +163,22 @@ export async function visibleProject(actor: Actor, projectId: string): Promise<{
 export async function membersOf(projectId: string): Promise<Membership[]> {
   return (await load()).memberships.filter((member) => member.projectId === projectId)
 }
+
+export async function loadedProjectCount(): Promise<number> {
+  return (await load()).projects.length
+}
+
+/** Adds or changes a member. The administration screen (V0.3.21) calls this behind its own authorization. */
+export function setMembership(
+  projectId: string,
+  member: { actorId: string; subject: string },
+  role: ProjectRole,
+  addedBy: string
+): Promise<void> {
+  return mutate((state) => {
+    if (!state.projects.some((project) => project.id === projectId)) throw new ProjectError(404, 'Project not found')
+    const existing = state.memberships.find((m) => m.projectId === projectId && m.actorId === member.actorId)
+    if (existing) existing.role = role
+    else state.memberships.push({ projectId, actorId: member.actorId, subject: member.subject, role, addedAt: Date.now(), addedBy })
+  })
+}
