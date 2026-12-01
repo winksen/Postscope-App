@@ -1,0 +1,124 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+
+/**
+ * Versioned, transactional metadata storage for one service instance (SQLite through Node's built-in `node:sqlite`,
+ * so there is no native dependency to install and browser only deployments never load it). Collection payloads stay
+ * in their own encrypted files; this holds the small records around them: projects, membership and, from the next
+ * releases, revisions and policy.
+ *
+ * The schema version lives in SQLite's `user_version`. Opening a database written by a newer PostScope fails before
+ * anything is written, so an old process can never damage records it does not understand. SQLite takes a write lock
+ * on the file; running several service instances on one file is not supported and not promised.
+ */
+export class SchemaError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SchemaError'
+  }
+}
+
+export interface Tx {
+  run(sql: string, ...params: SQLInputValue[]): void
+  get<T = Record<string, unknown>>(sql: string, ...params: SQLInputValue[]): T | undefined
+  all<T = Record<string, unknown>>(sql: string, ...params: SQLInputValue[]): T[]
+}
+
+export interface Migration {
+  version: number
+  up(tx: Tx): void
+}
+
+export interface MetadataStore {
+  readonly file: string
+  schemaVersion(): number
+  /** Runs `work` in one transaction: all of its changes are kept, or none when it throws. */
+  transaction<T>(work: (tx: Tx) => T): T
+  close(): void
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    up(tx) {
+      tx.run('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+      tx.run('CREATE TABLE org_admins (actor_id TEXT PRIMARY KEY, subject TEXT NOT NULL, claimed_at INTEGER NOT NULL)')
+      tx.run(
+        'CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, created_at INTEGER NOT NULL, created_by TEXT NOT NULL)'
+      )
+      tx.run(`CREATE TABLE memberships (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        actor_id TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        grp TEXT,
+        role TEXT NOT NULL CHECK (role IN ('viewer', 'contributor', 'reviewer', 'admin')),
+        added_at INTEGER NOT NULL,
+        added_by TEXT NOT NULL
+      )`)
+      tx.run('CREATE INDEX memberships_project ON memberships (project_id)')
+    },
+  },
+]
+
+export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
+
+function wrap(db: DatabaseSync): Tx {
+  return {
+    run: (sql, ...params) => void db.prepare(sql).run(...params),
+    get: <T>(sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params) as T | undefined,
+    all: <T>(sql: string, ...params: SQLInputValue[]) => db.prepare(sql).all(...params) as T[],
+  }
+}
+
+export function openMetadataStore(file: string, migrations: Migration[] = MIGRATIONS): MetadataStore {
+  const target = migrations.reduce((highest, migration) => Math.max(highest, migration.version), 0)
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  const db = new DatabaseSync(file)
+  try {
+    const current = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version)
+    if (current > target) {
+      throw new SchemaError(
+        `The metadata database has schema version ${current}, newer than this PostScope supports (${target}). Update PostScope; nothing was changed.`
+      )
+    }
+    db.exec('PRAGMA foreign_keys = ON')
+    db.exec('PRAGMA busy_timeout = 5000')
+    db.exec('PRAGMA journal_mode = WAL')
+    const tx = wrap(db)
+    const run = <T>(work: (tx: Tx) => T): T => {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const result = work(tx)
+        db.exec('COMMIT')
+        return result
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    }
+    // Each migration and its version bump commit together, so an interrupted upgrade resumes at the same step.
+    for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
+      if (migration.version <= current) continue
+      run((inner) => {
+        migration.up(inner)
+        db.exec(`PRAGMA user_version = ${migration.version}`)
+      })
+    }
+    try {
+      fs.chmodSync(file, 0o600)
+    } catch {
+      /* not supported on every platform */
+    }
+    return {
+      file,
+      schemaVersion: () => Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version),
+      transaction: run,
+      close: () => db.close(),
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}

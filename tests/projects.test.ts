@@ -57,11 +57,12 @@ before(async () => {
 })
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
+  resetProjectStore()
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 })
 beforeEach(() => {
-  fs.rmSync(path.join(tmpRoot, 'data', 'team'), { recursive: true, force: true })
   resetProjectStore()
+  fs.rmSync(path.join(tmpRoot, 'data', 'team'), { recursive: true, force: true })
   rateLimiter.sweep(Date.now() + 3_600_000)
   delete process.env.TEAM_ADMINS
   delete process.env.BOOTSTRAP_TOKEN

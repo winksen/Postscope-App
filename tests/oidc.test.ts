@@ -21,6 +21,7 @@ Object.assign(process.env, {
 })
 
 const { createRequestHandler } = await import('../server/requestPipeline')
+const { resetProjectStore } = await import('../server/projectStore')
 const { resetOidc, oidcSettingsProblems, oidcSessions } = await import('../server/oidc')
 const { validateRuntimeSettings } = await import('../server/startupValidation')
 const { rateLimiter } = await import('../server/security')
@@ -112,6 +113,7 @@ before(async () => {
 after(async () => {
   await new Promise<void>((resolve) => idp.close(() => resolve()))
   await new Promise<void>((resolve) => app.close(() => resolve()))
+  resetProjectStore()
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 })
 

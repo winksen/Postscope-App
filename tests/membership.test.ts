@@ -64,11 +64,12 @@ before(async () => {
 })
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
+  resetProjectStore()
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 })
 beforeEach(async () => {
-  fs.rmSync(path.join(tmpRoot, 'data'), { recursive: true, force: true })
   resetProjectStore()
+  fs.rmSync(path.join(tmpRoot, 'data'), { recursive: true, force: true })
   resetLibraryCache()
   rateLimiter.sweep(Date.now() + 3_600_000)
   projectId = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Team' } })).json.id

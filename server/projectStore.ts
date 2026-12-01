@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import fs from 'node:fs/promises'
+import fs from 'node:fs'
 import path from 'node:path'
+import { openMetadataStore, type MetadataStore, type Tx } from './metadataStore'
 import type { Actor } from './identity'
 import { getDataDir, getTeamAdminSubjects } from './runtimeConfig'
 
@@ -9,8 +10,8 @@ import { getDataDir, getTeamAdminSubjects } from './runtimeConfig'
  * name or a caller supplied header. Organization administrators (configured subjects, or the one actor that claimed
  * the first-admin setup) create projects; whoever creates one becomes its project administrator.
  *
- * The state is one JSON file under `DATA_DIR/team`, written through a temporary file and renamed. V0.3.24 moves it
- * into the versioned storage schema; the shape here (ids, roles, timestamps) is what that migration reads.
+ * The records live in the versioned SQLite metadata store (`DATA_DIR/team/postscope.db`, see metadataStore.ts); a
+ * `projects.json` from earlier releases is imported once and kept as `projects.json.migrated`.
  */
 export const PROJECT_ROLES = ['viewer', 'contributor', 'reviewer', 'admin'] as const
 export type ProjectRole = (typeof PROJECT_ROLES)[number]
@@ -36,7 +37,6 @@ export interface Membership {
 }
 
 interface TeamState {
-  version: 1
   orgAdmins: { actorId: string; subject: string; claimedAt: number }[]
   bootstrapClaimedAt: number | null
   projects: Project[]
@@ -53,45 +53,124 @@ export class ProjectError extends Error {
   }
 }
 
-const emptyState = (): TeamState => ({ version: 1, orgAdmins: [], bootstrapClaimedAt: null, projects: [], memberships: [] })
+const emptyState = (): TeamState => ({ orgAdmins: [], bootstrapClaimedAt: null, projects: [], memberships: [] })
 
+let store: MetadataStore | null = null
 let cache: TeamState | null = null
 let queue: Promise<unknown> = Promise.resolve()
 
-const stateFile = () => path.join(getDataDir(), 'team', 'projects.json')
+const databaseFile = () => path.join(getDataDir(), 'team', 'postscope.db')
+const legacyFile = () => path.join(getDataDir(), 'team', 'projects.json')
 
+/** For tests and shutdown: close the database and forget the cached state. */
 export function resetProjectStore(): void {
+  store?.close()
+  store = null
   cache = null
   queue = Promise.resolve()
 }
 
-async function load(): Promise<TeamState> {
-  if (cache) return cache
-  try {
-    const parsed = JSON.parse(await fs.readFile(stateFile(), 'utf8')) as TeamState
-    cache = parsed.version === 1 ? parsed : emptyState()
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    cache = emptyState()
+function readState(tx: Tx): TeamState {
+  const bootstrap = tx.get<{ value: string }>("SELECT value FROM meta WHERE key = 'bootstrap_claimed_at'")
+  return {
+    orgAdmins: tx.all<{ actor_id: string; subject: string; claimed_at: number }>('SELECT * FROM org_admins').map((row) => ({
+      actorId: row.actor_id,
+      subject: row.subject,
+      claimedAt: row.claimed_at,
+    })),
+    bootstrapClaimedAt: bootstrap ? Number(bootstrap.value) : null,
+    projects: tx
+      .all<{ id: string; name: string; created_at: number; created_by: string }>('SELECT * FROM projects ORDER BY created_at, id')
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        createdAt: row.created_at,
+        createdBy: row.created_by,
+      })),
+    memberships: tx
+      .all<{
+        project_id: string
+        actor_id: string
+        subject: string
+        grp: string | null
+        role: ProjectRole
+        added_at: number
+        added_by: string
+      }>('SELECT * FROM memberships ORDER BY id')
+      .map((row) => ({
+        projectId: row.project_id,
+        actorId: row.actor_id,
+        subject: row.subject,
+        ...(row.grp ? { group: row.grp } : {}),
+        role: row.role,
+        addedAt: row.added_at,
+        addedBy: row.added_by,
+      })),
   }
+}
+
+function writeState(tx: Tx, state: TeamState): void {
+  tx.run('DELETE FROM memberships')
+  tx.run('DELETE FROM projects')
+  tx.run('DELETE FROM org_admins')
+  tx.run("DELETE FROM meta WHERE key = 'bootstrap_claimed_at'")
+  for (const admin of state.orgAdmins)
+    tx.run('INSERT INTO org_admins (actor_id, subject, claimed_at) VALUES (?, ?, ?)', admin.actorId, admin.subject, admin.claimedAt)
+  if (state.bootstrapClaimedAt !== null)
+    tx.run("INSERT INTO meta (key, value) VALUES ('bootstrap_claimed_at', ?)", String(state.bootstrapClaimedAt))
+  for (const project of state.projects)
+    tx.run(
+      'INSERT INTO projects (id, name, created_at, created_by) VALUES (?, ?, ?, ?)',
+      project.id,
+      project.name,
+      project.createdAt,
+      project.createdBy
+    )
+  for (const member of state.memberships)
+    tx.run(
+      'INSERT INTO memberships (project_id, actor_id, subject, grp, role, added_at, added_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      member.projectId,
+      member.actorId,
+      member.subject,
+      member.group ?? null,
+      member.role,
+      member.addedAt,
+      member.addedBy
+    )
+}
+
+/** Opens the database and, once, imports the JSON file written by V0.3.18 to V0.3.23 (kept as `.migrated`). */
+function openStore(): MetadataStore {
+  if (store) return store
+  const opened = openMetadataStore(databaseFile())
+  const legacy = legacyFile()
+  if (fs.existsSync(legacy)) {
+    const parsed = JSON.parse(fs.readFileSync(legacy, 'utf8')) as Partial<TeamState>
+    opened.transaction((tx) => {
+      if (tx.get('SELECT 1 AS present FROM projects LIMIT 1') || tx.get('SELECT 1 AS present FROM org_admins LIMIT 1')) return
+      writeState(tx, { ...emptyState(), ...parsed })
+    })
+    fs.renameSync(legacy, `${legacy}.migrated`)
+  }
+  store = opened
+  return opened
+}
+
+async function load(): Promise<TeamState> {
+  if (!cache) cache = openStore().transaction(readState)
   return cache
 }
 
-async function persist(state: TeamState): Promise<void> {
-  const file = stateFile()
-  await fs.mkdir(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-  await fs.writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 })
-  await fs.rename(tmp, file)
-}
-
-/** Runs a change after the previous ones, so two requests never interleave their read-modify-write. */
+/** Runs a change after the previous ones, in one transaction; a failure leaves the stored and the cached state as they were. */
 function mutate<T>(change: (state: TeamState) => T): Promise<T> {
   const run = queue.then(async () => {
-    const state = await load()
-    const before = JSON.stringify(state)
-    const result = change(state)
-    if (JSON.stringify(state) !== before) await persist(state)
+    const current = await load()
+    const draft = structuredClone(current)
+    const result = change(draft)
+    if (JSON.stringify(draft) !== JSON.stringify(current)) {
+      openStore().transaction((tx) => writeState(tx, draft))
+      cache = draft
+    }
     return result
   })
   queue = run.catch(() => undefined)

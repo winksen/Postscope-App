@@ -463,7 +463,7 @@ docker run --rm \
 
 Treat this backup as sensitive if users save real Postman collections. Collections may contain tokens, internal URLs, or credentials. With encryption on, backups of the volume hold ciphertext; keep the key in a different place than the backup.
 
-### Encrypting the library
+### Team metadata database\n\nWith team identity, projects, memberships and the first-admin claim live in `DATA_DIR/team/postscope.db`, a SQLite file written through Node's built-in `node:sqlite` (Node 22.5 or newer; Node 22 prints an experimental warning once, which is expected). Collection payloads stay in `DATA_DIR/library` and keep their own encryption; the database holds no collection content. Keep `postscope.db`, `postscope.db-wal` and `postscope.db-shm` together when copying (or stop the service first). **Run one service instance per data directory**: the file is not designed for several writers on a shared volume. The schema is versioned (`PRAGMA user_version`); a database written by a newer PostScope is refused at start, before any write, with a message to update. A `team/projects.json` from V0.3.18 to V0.3.23 is imported on first start and kept as `projects.json.migrated`.\n\n### Encrypting the library
 
 Set a key and every new collection is written as an AES-256-GCM envelope (`{ v, alg, kid, iv, tag, data }`) with a random IV per record. The record id is part of the authenticated data, so a record copied to another file name, or edited, is rejected and skipped instead of being shown. The deduplication hash becomes an HMAC under the key, so a listing cannot be used to test whether a known collection is stored.
 

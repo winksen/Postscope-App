@@ -27,6 +27,7 @@ Object.assign(process.env, {
 const { createRequestHandler } = await import('../server/requestPipeline')
 const { rateLimiter, sweepAuthFailures } = await import('../server/security')
 const { resetLibraryCache } = await import('../server/libraryStore')
+const { resetProjectStore } = await import('../server/projectStore')
 
 let server: http.Server
 let port = 0
@@ -72,6 +73,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
+  resetProjectStore()
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 })
 

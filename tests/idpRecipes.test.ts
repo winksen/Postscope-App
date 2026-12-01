@@ -35,5 +35,5 @@ test('the recipes cover both providers, logout, deprovisioning and troubleshooti
   ])
     assert.ok(recipes.includes(word), word)
   assert.doesNotMatch(recipes, /[0-9a-f]{32}/i)
-  assert.doesNotMatch(recipes, /—/)
+  assert.ok(!recipes.includes(String.fromCharCode(0x2014)))
 })
