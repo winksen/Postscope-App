@@ -6,6 +6,8 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { cleanCollection, kitchenSinkCollection } from './fixtures'
+// @ts-expect-error plain ES module without type declarations
+import { childEnv } from '../scripts/runBounded.mjs'
 
 // The compiled CLI and server must run with plain `node`: no tsx, no TypeScript sources and no node_modules.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'postscope-compiled-'))
@@ -26,7 +28,7 @@ function cli(...args: string[]) {
   const result = spawnSync(process.execPath, [path.join(outdir, 'cli.js'), ...args], {
     cwd: work,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', APP_VERSION: '1.2.3' },
+    env: childEnv({ APP_VERSION: '1.2.3' }),
   })
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
@@ -35,7 +37,8 @@ test('the build produces self-contained files with no imports from node_modules 
   const cliSource = fs.readFileSync(path.join(outdir, 'cli.js'), 'utf8')
   const serverSource = fs.readFileSync(path.join(outdir, 'server.js'), 'utf8')
   assert.ok(cliSource.startsWith('#!/usr/bin/env node'))
-  assert.ok((fs.statSync(path.join(outdir, 'cli.js')).mode & 0o111) !== 0, 'cli.js is executable')
+  // Windows has no execute bit; the file runs through `node cli.js` and the npm bin shim there.
+  if (process.platform !== 'win32') assert.ok((fs.statSync(path.join(outdir, 'cli.js')).mode & 0o111) !== 0, 'cli.js is executable')
   for (const source of [cliSource, serverSource]) {
     const imports = [...source.matchAll(/^import .* from ["']([^"']+)["']/gm)].map((match) => match[1])
     assert.ok(
@@ -102,7 +105,7 @@ function startRefused(extra: Record<string, string>) {
   fs.mkdirSync(dist, { recursive: true })
   return spawnSync(process.execPath, [path.join(outdir, 'server.js')], {
     cwd: work,
-    env: { PATH: process.env.PATH ?? '', PORT: '0', HOST: '127.0.0.1', LOG_LEVEL: 'error', DATA_DIR: path.join(work, 'data'), ...extra },
+    env: childEnv({ PORT: '0', HOST: '127.0.0.1', LOG_LEVEL: 'error', DATA_DIR: path.join(work, 'data'), ...extra }),
     encoding: 'utf8',
     timeout: 20_000,
   })
@@ -189,7 +192,7 @@ test('the compiled library tool reports status and encrypts records', async () =
     const result = spawnSync(process.execPath, [path.join(outdir, 'library.js'), ...args], {
       cwd: work,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '', DATA_DIR: data, LIBRARY_ENCRYPTION_KEY: '0'.repeat(63) + '1' },
+      env: childEnv({ DATA_DIR: data, LIBRARY_ENCRYPTION_KEY: '0'.repeat(63) + '1' }),
     })
     return { code: result.status, stdout: result.stdout, stderr: result.stderr }
   }
@@ -205,7 +208,7 @@ test('the compiled library tool reports status and encrypts records', async () =
   const noKey = spawnSync(process.execPath, [path.join(outdir, 'library.js'), 'encrypt'], {
     cwd: work,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', DATA_DIR: data },
+    env: childEnv({ DATA_DIR: data }),
   })
   assert.equal(noKey.status, 2)
   assert.match(noKey.stderr, /LIBRARY_ENCRYPTION_KEY/)

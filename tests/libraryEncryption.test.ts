@@ -129,7 +129,8 @@ test('with a key configured, records are stored as ciphertext and still read bac
   assert.ok(crypt.isEnvelope(JSON.parse(onDisk)))
   for (const leak of ['Secret plans', 'visible-in-plaintext-only', 'x.test', 'rawJson']) assert.ok(!onDisk.includes(leak), leak)
   assert.deepEqual(Object.keys(JSON.parse(onDisk)).sort(), ['alg', 'data', 'iv', 'kid', 'tag', 'v'])
-  assert.ok((fs.statSync(path.join(libraryDir, `${meta.id}.json`)).mode & 0o077) === 0, 'owner-only file')
+  // POSIX permission bits do not exist on Windows, where the user profile folder access list protects the file.
+  if (process.platform !== 'win32') assert.ok((fs.statSync(path.join(libraryDir, `${meta.id}.json`)).mode & 0o077) === 0, 'owner-only file')
 
   store.resetLibraryCache()
   assert.deepEqual(
