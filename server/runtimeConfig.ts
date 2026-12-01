@@ -239,6 +239,23 @@ export function getTrustedGroupsHeader(): string | null {
 }
 
 /**
+ * Subjects (emails or identity provider subjects, comma separated, compared in lower case) that are organization
+ * administrators from the first request (TEAM_ADMINS). When it is set, the one-time first-admin claim is disabled.
+ */
+export function getTeamAdminSubjects(): string[] {
+  return (env('TEAM_ADMINS') ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+/** One-time secret that lets the first person claim organization administration (BOOTSTRAP_TOKEN, at least 16 characters). */
+export function getBootstrapToken(): string | null {
+  const token = env('BOOTSTRAP_TOKEN')
+  return token && token.length >= 16 ? token : null
+}
+
+/**
  * Socket addresses of the reverse proxies allowed to assert a user (TRUSTED_PROXY_PEERS, comma separated IPs or CIDR
  * ranges such as `10.0.0.0/8`). Trusting the forwarded client address (TRUST_PROXY) is a separate decision: the
  * identity header is believed only when the TCP peer itself is listed here.

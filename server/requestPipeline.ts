@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { handleConfigApi, handleHealthApi, handleIdentityApi, handleLibraryApi } from './apiHandlers'
+import { handleProjectApi } from './projectApi'
 import { parseRequestUrl, sendJson } from './http'
 import { applySecurityHeaders, checkBasicAuth, checkRateLimit, getClientIp, newRequestId, sendAuthChallenge } from './security'
 import { resolveActor, setRequestActor, setRequestSession } from './identity'
@@ -96,6 +97,7 @@ export function createRequestHandler(options: PipelineOptions) {
         }
         if (await handleConfigApi(req, res, url)) return
         if (await handleIdentityApi(req, res, url)) return
+        if (await handleProjectApi(req, res, url)) return
         if (await handleLibraryApi(req, res, url)) return
         sendJson(res, 404, { error: 'Not found' })
         return
