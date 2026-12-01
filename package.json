@@ -1,7 +1,7 @@
 {
   "name": "postscope",
   "private": true,
-  "version": "0.3.24",
+  "version": "0.3.25",
   "type": "module",
   "bin": {
     "postscope": "dist-node/cli.js"
@@ -15,6 +15,7 @@
     "start:node": "node dist-node/server.js",
     "library:encrypt": "tsx server/libraryCli.ts encrypt",
     "library:status": "tsx server/libraryCli.ts status",
+    "library:migrate": "tsx server/libraryCli.ts migrate",
     "preview": "vite preview --port 3010",
     "test": "node scripts/run-tests.mjs",
     "scan": "tsx cli/postscope.ts",

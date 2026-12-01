@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.25
+
+- Migrated existing library records into a default project safely
+- Added a dry run, a hashed backup manifest, a resumable journal and verification of every copy
+- Kept ids and encryption unchanged and left the originals in place until they are explicitly finalized
+
 ## V0.3.24
 
 - Added a transactional metadata store for team records

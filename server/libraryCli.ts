@@ -13,13 +13,18 @@ import { fileURLToPath } from 'node:url'
 import { ensureAppEnv } from './loadEnv'
 import { getLibraryDir, getLibraryEncryption } from './runtimeConfig'
 import { libraryStatus, migrateLibrary } from './libraryMaintenance'
+import { migrateLegacyLibrary } from './libraryMigration'
+import { resetProjectStore } from './projectStore'
 
 const HELP = `PostScope library maintenance
 
-Usage: library <status | encrypt> [--dry-run]
+Usage: library <status | encrypt | migrate> [--dry-run]
 
   status     Count records by storage (plaintext, encrypted, per key)
   encrypt    Encrypt plaintext records and rewrite records sealed with an older key (--dry-run shows what would change)
+
+  migrate    Copy a library from before projects into one project (--owner <email> [--project <name>] [--finalize]; --dry-run first).
+             Backs up and verifies before anything is final; originals are only moved aside with --finalize.
 
 Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
@@ -84,6 +89,44 @@ export async function main(argv: string[]): Promise<number> {
     for (const failure of report.failed) process.stderr.write(`  ${failure.id}: ${failure.reason}\n`)
     if (!dryRun && (report.encrypted || report.rotated)) process.stdout.write('Restart the server so it reloads the library.\n')
     return report.failed.length ? 1 : 0
+  }
+
+  if (command === 'migrate') {
+    const dryRun = rest.includes('--dry-run')
+    const value = (flag: string) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined)
+    try {
+      const report = await migrateLegacyLibrary({
+        dryRun,
+        owner: value('--owner'),
+        projectName: value('--project'),
+        finalize: rest.includes('--finalize'),
+      })
+      resetProjectStore()
+      const { inventory } = report
+      process.stdout.write(
+        `${dryRun ? 'Dry run: ' : ''}${inventory.records} record(s) found (${inventory.plaintext} plaintext, ${inventory.encrypted} encrypted, ${inventory.unreadable.length} unreadable)\n`
+      )
+      if (!dryRun) {
+        process.stdout.write(
+          `Project: ${report.project?.name ?? 'none'} (${report.project?.id ?? '-'})\nBackup: ${report.backupDir ?? 'none'}\n`
+        )
+        process.stdout.write(
+          `${report.copied} copied, ${report.alreadyMigrated} already there, ${report.verified} verified, ${report.contentChecked} read back, ${report.conflicts.length} conflicts, ${report.failed.length} failed\n`
+        )
+        process.stdout.write(
+          report.complete
+            ? `Migration complete${report.finalized ? ' and originals moved to library/legacy-migrated' : '. Originals were left in place; run again with --finalize to move them aside'}.\n`
+            : 'Migration is not complete.\n'
+        )
+      }
+      for (const id of report.conflicts) process.stderr.write(`  ${id}: a different record already exists in the project\n`)
+      for (const failure of report.failed) process.stderr.write(`  ${failure.id}: ${failure.reason}\n`)
+      return report.failed.length || report.conflicts.length || (!dryRun && !report.complete) ? 1 : 0
+    } catch (error) {
+      resetProjectStore()
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+      return 2
+    }
   }
 
   process.stderr.write(`Unknown command "${command}"\n\n${HELP}`)

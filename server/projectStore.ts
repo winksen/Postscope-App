@@ -317,3 +317,15 @@ export function removeMembership(projectId: string, principal: Principal): Promi
     return true
   })
 }
+
+/** Finds a project by name or creates it (migrations and setup scripts). Returns whether it was created. */
+export async function ensureProject(name: string, createdBy: string): Promise<{ project: Project; created: boolean }> {
+  const trimmed = name.trim().replace(/\s+/g, ' ')
+  const existing = (await load()).projects.find((project) => project.name.toLowerCase() === trimmed.toLowerCase())
+  if (existing) return { project: existing, created: false }
+  return mutate((state) => {
+    const project: Project = { id: `prj_${randomBytes(8).toString('hex')}`, name: trimmed, createdAt: Date.now(), createdBy }
+    state.projects.push(project)
+    return { project, created: true }
+  })
+}
