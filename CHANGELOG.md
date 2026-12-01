@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.27
+
+- Added stable pagination, search and sorting to the library
+- Paged with a keyset cursor so inserts and deletions between pages never skip or repeat a record
+- Kept the old list during a compatibility period, capped at 500 records and marked as deprecated
+
 ## V0.3.26
 
 - Added immutable collection revisions with source information

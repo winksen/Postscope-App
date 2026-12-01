@@ -7,6 +7,8 @@ import {
   libraryEncryptionStatus,
   isValidCollectionId,
   listCollections,
+  listCollectionsPage,
+  type ListSort,
   saveCollection,
   withLibraryScope,
   currentLibraryProject,
@@ -38,6 +40,8 @@ import { errorFields, log } from './logger'
 import { redactCollection } from '../src/lib/redaction'
 
 const startedAt = Date.now()
+/** The deprecated unpaged list returns at most this many records. */
+const LEGACY_LIST_CAP = 500
 
 function requestIdOf(res: ServerResponse): string | undefined {
   const value = res.getHeader('X-Request-Id')
@@ -195,7 +199,30 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
     }
 
     if (isReadMethod(req.method) && !id) {
-      sendJson(res, 200, { collections: isLibraryVisible() ? await listCollections() : [] })
+      const params = url.searchParams
+      const paged = ['limit', 'cursor', 'q', 'sort', 'order'].some((name) => params.has(name))
+      if (paged) {
+        const page = isLibraryVisible()
+          ? await listCollectionsPage({
+              q: params.get('q') ?? undefined,
+              sort: (params.get('sort') as ListSort | null) ?? undefined,
+              order: (params.get('order') as 'asc' | 'desc' | null) ?? undefined,
+              limit: params.has('limit') ? Number(params.get('limit')) : undefined,
+              cursor: params.get('cursor'),
+            })
+          : { items: [], nextCursor: null, total: 0 }
+        sendJson(res, 200, { collections: page.items, nextCursor: page.nextCursor, total: page.total })
+        return true
+      }
+      // Compatibility period: the unpaged list still works but is capped and marked as deprecated. Use `limit` and `cursor`.
+      const all = isLibraryVisible() ? await listCollections() : []
+      const capped = all.length > LEGACY_LIST_CAP
+      sendJson(
+        res,
+        200,
+        { collections: capped ? all.slice(0, LEGACY_LIST_CAP) : all, ...(capped ? { truncated: true, total: all.length } : {}) },
+        { Deprecation: 'true', Link: '</api/collections?limit=25>; rel="successor-version"' }
+      )
       return true
     }
 

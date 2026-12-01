@@ -302,6 +302,98 @@ export async function listCollections(): Promise<StoredCollectionMeta[]> {
   return [...state.items.values()].sort((a, b) => b.savedAt - a.savedAt)
 }
 
+export type ListSort = 'saved' | 'name' | 'size'
+
+export interface ListQuery {
+  /** Case-insensitive text the name must contain. */
+  q?: string
+  sort?: ListSort
+  order?: 'asc' | 'desc'
+  limit?: number
+  cursor?: string | null
+}
+
+export interface ListPage {
+  items: StoredCollectionMeta[]
+  /** Pass back as `cursor` for the next page; null on the last page. */
+  nextCursor: string | null
+  /** Records matching the search in this scope (never counts anything outside it). */
+  total: number
+}
+
+export const DEFAULT_PAGE_SIZE = 25
+export const MAX_PAGE_SIZE = 100
+
+const sortKey = (item: StoredCollectionMeta, sort: ListSort): string | number =>
+  sort === 'name' ? item.name.toLowerCase() : sort === 'size' ? item.sizeBytes : item.savedAt
+
+function compareEntries(a: StoredCollectionMeta, b: StoredCollectionMeta, sort: ListSort, order: 'asc' | 'desc'): number {
+  const x = sortKey(a, sort)
+  const y = sortKey(b, sort)
+  const base = x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  return order === 'asc' ? base : -base
+}
+
+/**
+ * One page of the scope's records, in a stable order (the sort field, then the id). The cursor names the last record
+ * returned (keyset paging), so records added or removed while someone pages never cause a record to be skipped or shown
+ * twice. A cursor made for another sort or order is refused.
+ */
+export async function listCollectionsPage(query: ListQuery = {}): Promise<ListPage> {
+  const sort: ListSort = query.sort ?? 'saved'
+  const order = query.order ?? (sort === 'name' ? 'asc' : 'desc')
+  if (!['saved', 'name', 'size'].includes(sort) || !['asc', 'desc'].includes(order)) throw new LibraryError(400, 'Invalid sort.')
+  const limit = Math.min(Math.max(Math.floor(query.limit ?? DEFAULT_PAGE_SIZE) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE)
+  const needle = (query.q ?? '').trim().toLowerCase().slice(0, 100)
+
+  let after: { key: string | number; id: string } | null = null
+  if (query.cursor) {
+    try {
+      const parsed = JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')) as {
+        s: string
+        o: string
+        k: string | number
+        i: string
+      }
+      if (
+        parsed.s !== sort ||
+        parsed.o !== order ||
+        typeof parsed.i !== 'string' ||
+        !(typeof parsed.k === 'string' || typeof parsed.k === 'number')
+      )
+        throw new Error('mismatch')
+      after = { key: parsed.k, id: parsed.i }
+    } catch {
+      throw new LibraryError(400, 'Invalid cursor.')
+    }
+  }
+
+  const state = await loadCache()
+  const matching = [...state.items.values()]
+    .filter((item) => !needle || item.name.toLowerCase().includes(needle))
+    .sort((a, b) => compareEntries(a, b, sort, order))
+  const start = after
+    ? matching.findIndex((item) => {
+        const probe = {
+          ...item,
+          id: after.id,
+          name: sort === 'name' ? String(after.key) : item.name,
+          savedAt: sort === 'saved' ? Number(after.key) : item.savedAt,
+          sizeBytes: sort === 'size' ? Number(after.key) : item.sizeBytes,
+        }
+        return compareEntries(item, probe, sort, order) > 0
+      })
+    : 0
+  const rest = start === -1 ? [] : matching.slice(start)
+  const items = rest.slice(0, limit)
+  const last = items[items.length - 1]
+  const nextCursor =
+    rest.length > limit && last
+      ? Buffer.from(JSON.stringify({ s: sort, o: order, k: sortKey(last, sort), i: last.id })).toString('base64url')
+      : null
+  return { items, nextCursor, total: matching.length }
+}
+
 export async function getCollection(id: string): Promise<StoredCollection | null> {
   if (!isValidCollectionId(id)) return null
   return readRecord(currentDir(), id)
