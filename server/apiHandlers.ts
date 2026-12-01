@@ -8,6 +8,7 @@ import {
   isValidCollectionId,
   listCollections,
   saveCollection,
+  withLibraryScope,
 } from './libraryStore'
 import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
@@ -129,7 +130,32 @@ interface SaveBody {
 
 export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (url.pathname !== '/api/collections' && !url.pathname.startsWith('/api/collections/')) return false
+  // With team identity and at least one project, every library call names a project, passes the role check and runs
+  // inside that project's own storage.
+  const actor = requestActor(req)
+  try {
+    if (actor && (await projectsInUse())) {
+      const withId = /^\/api\/collections\/[^/]+$/.test(url.pathname)
+      const action: Action =
+        req.method === 'POST'
+          ? 'collection.upload'
+          : req.method === 'DELETE'
+            ? 'collection.delete'
+            : withId
+              ? 'collection.read'
+              : 'collection.list'
+      const projectId = url.searchParams.get('project')
+      await authorize(actor, projectId, action)
+      return await withLibraryScope(projectId, () => runLibraryApi(req, res, url))
+    }
+  } catch (error) {
+    sendError(res, error)
+    return true
+  }
+  return runLibraryApi(req, res, url)
+}
 
+async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const idMatch = url.pathname.match(/^\/api\/collections\/([^/]+)$/)
   let id: string | null = null
   if (idMatch) {
@@ -150,19 +176,6 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   }
 
   try {
-    // With team identity and at least one project, every library call names a project and passes the role check.
-    const actor = requestActor(req)
-    if (actor && (await projectsInUse())) {
-      const action: Action =
-        req.method === 'POST'
-          ? 'collection.upload'
-          : req.method === 'DELETE'
-            ? 'collection.delete'
-            : id
-              ? 'collection.read'
-              : 'collection.list'
-      await authorize(actor, url.searchParams.get('project'), action)
-    }
     const mutating = req.method === 'POST' || req.method === 'DELETE'
     if (mutating) {
       if (!isSameOriginRequest(req)) {

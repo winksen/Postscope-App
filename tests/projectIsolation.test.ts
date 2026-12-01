@@ -1,0 +1,132 @@
+import { after, before, beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import type { AddressInfo } from 'node:net'
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'postscope-iso-'))
+const distDir = path.join(tmpRoot, 'dist')
+fs.mkdirSync(distDir, { recursive: true })
+fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>PostScope</title>')
+Object.assign(process.env, {
+  LOGGING_MODE: 'hybrid',
+  DATA_DIR: path.join(tmpRoot, 'data'),
+  TRUST_PROXY: 'true',
+  TRUSTED_USER_HEADER: 'X-Auth-Request-Email',
+  TRUSTED_PROXY_PEERS: '127.0.0.1, ::1',
+  TEAM_ADMINS: 'admin@example.com',
+  RATE_LIMIT_WRITES_PER_MIN: '1000',
+  RATE_LIMIT_READS_PER_MIN: '10000',
+  LOG_LEVEL: 'error',
+})
+
+const { createRequestHandler } = await import('../server/requestPipeline')
+const { resetProjectStore, setMembership } = await import('../server/projectStore')
+const { resetLibraryCache, withLibraryScope, listCollections, pruneLibrary } = await import('../server/libraryStore')
+const { actorId } = await import('../server/identity')
+const { rateLimiter } = await import('../server/security')
+const { flushAuditLog } = await import('../server/auditLog')
+
+let server: http.Server
+let port = 0
+let projectA = ''
+let projectB = ''
+
+function call(pathname: string, as: string, options: { method?: string; body?: unknown } = {}) {
+  return new Promise<{ status: number; json: any }>((resolve, reject) => {
+    const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
+    const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
+    if (payload) headers['Content-Type'] = 'application/json'
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: options.method ?? 'GET', headers }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (c: Buffer) => chunks.push(c))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null })
+      })
+    })
+    req.on('error', reject)
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+const body = (name: string, url = 'https://example.com') => ({
+  rawJson: JSON.stringify({ info: { name }, item: [{ name: 'A', request: { url } }] }),
+  name,
+})
+
+before(async () => {
+  const handle = createRequestHandler({ mode: 'production', distDir })
+  server = http.createServer((req, res) => void handle(req, res))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+})
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  fs.rmSync(tmpRoot, { recursive: true, force: true })
+})
+beforeEach(async () => {
+  fs.rmSync(path.join(tmpRoot, 'data'), { recursive: true, force: true })
+  resetProjectStore()
+  resetLibraryCache()
+  rateLimiter.sweep(Date.now() + 3_600_000)
+  projectA = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Project A' } })).json.id
+  projectB = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Project B' } })).json.id
+  await setMembership(projectA, { actorId: actorId('proxy', 'alice@example.com'), subject: 'alice@example.com' }, 'contributor', 'test')
+  await setMembership(projectB, { actorId: actorId('proxy', 'bob@example.com'), subject: 'bob@example.com' }, 'admin', 'test')
+})
+
+test('a member of project A cannot read, count, delete or deduplicate against project B objects', async () => {
+  const secret = await call(`/api/collections?project=${projectB}`, 'bob@example.com', {
+    method: 'POST',
+    body: body('B only', 'https://b.internal.example'),
+  })
+  assert.equal(secret.status, 201)
+  const id = secret.json.id
+  // Guessed id in the own project: not found.
+  assert.equal((await call(`/api/collections/${id}?project=${projectA}`, 'alice@example.com')).status, 404)
+  // Naming project B directly: not a member.
+  assert.equal((await call(`/api/collections/${id}?project=${projectB}`, 'alice@example.com')).status, 404)
+  assert.equal((await call(`/api/collections?project=${projectB}`, 'alice@example.com')).status, 404)
+  // Own listing holds no trace and no count of B.
+  assert.deepEqual((await call(`/api/collections?project=${projectA}`, 'alice@example.com')).json.collections, [])
+  // Deleting a guessed id in the own project removes nothing of B.
+  assert.equal(
+    (await call(`/api/collections/${id}?project=${projectA}`, 'alice@example.com', { method: 'DELETE' })).status,
+    403,
+    'contributors cannot delete at all'
+  )
+  assert.equal((await call(`/api/collections/${id}?project=${projectB}`, 'bob@example.com')).status, 200, 'B is untouched')
+  // Uploading the identical content to A neither deduplicates against B nor reveals it.
+  const same = await call(`/api/collections?project=${projectA}`, 'alice@example.com', {
+    method: 'POST',
+    body: body('B only', 'https://b.internal.example'),
+  })
+  assert.equal(same.status, 201)
+  assert.ok(!same.json.deduplicated)
+  assert.equal((await call(`/api/collections?project=${projectA}`, 'alice@example.com')).json.collections.length, 1)
+  assert.equal((await call(`/api/collections?project=${projectB}`, 'bob@example.com')).json.collections.length, 1)
+})
+
+test('storage, cache, retention and the audit log are scoped to the project', async () => {
+  await call(`/api/collections?project=${projectA}`, 'alice@example.com', { method: 'POST', body: body('In A') })
+  await call(`/api/collections?project=${projectB}`, 'bob@example.com', { method: 'POST', body: body('In B') })
+  const dirA = path.join(tmpRoot, 'data', 'library', 'projects', projectA)
+  assert.equal(fs.readdirSync(dirA).filter((f) => f.endsWith('.json')).length, 1)
+  assert.deepEqual(
+    (await withLibraryScope(projectA, listCollections)).map((c) => c.name),
+    ['In A']
+  )
+  assert.equal((await listCollections()).length, 0, 'the legacy library is separate')
+  assert.ok((await pruneLibrary()) >= 0)
+  await flushAuditLog()
+  const audit = fs
+    .readdirSync(path.join(tmpRoot, 'data', 'audit'))
+    .map((f) => fs.readFileSync(path.join(tmpRoot, 'data', 'audit', f), 'utf8'))
+    .join('')
+  assert.ok(audit.includes(projectA) && audit.includes(projectB))
+  assert.throws(() => withLibraryScope('../escape', async () => 1), /Invalid project id/)
+  assert.equal((await call('/api/collections?project=..%2F..%2Fetc', 'alice@example.com')).status, 404, 'a path is not a project')
+})

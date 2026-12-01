@@ -77,7 +77,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.19
+        uses: winksen/Postscope-App@v0.3.20
         with:
           path: collections
           fail-on: critical

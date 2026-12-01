@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { getAuditLogDir, isLibraryAuditLogEnabled } from './runtimeConfig'
 import { log } from './logger'
+import { currentLibraryProject } from './libraryStore'
 
 /**
  * Append-only audit trail of who saved, opened and removed library collections: one JSON object per line in
@@ -40,6 +41,7 @@ export function recordAudit(entry: AuditEntry, now = new Date()): Promise<void> 
     id: entry.id,
     name: entry.name,
     user: entry.user ?? null,
+    ...(currentLibraryProject() ? { project: currentLibraryProject() } : {}),
     ip: entry.ip,
     requestId: entry.requestId,
     ...(entry.redactedCount ? { redactedCount: entry.redactedCount } : {}),

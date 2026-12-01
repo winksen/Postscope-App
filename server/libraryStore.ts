@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { INPUT_LIMITS, jsonNestingDepth, utf8ByteLength } from '../src/lib/inputLimits'
 import fs from 'node:fs/promises'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import path from 'node:path'
 import { getDataDir, getLibraryDir, getLibraryEncryption, getLibraryLimits, getMaxCollectionBytes } from './runtimeConfig'
 import { log } from './logger'
@@ -136,7 +137,29 @@ interface CacheState {
   unreadable: Set<string>
 }
 
-let cache: CacheState | null = null
+const caches = new Map<string, CacheState>()
+const scope = new AsyncLocalStorage<string>()
+
+/**
+ * Runs library operations inside one project. Every project has its own directory (and its own cache), so a lookup,
+ * a duplicate check, a listing or a prune can never see another project's records, whatever id the caller guessed.
+ * Outside a scope the legacy directory is used (single library deployments and the migration in V0.3.25).
+ */
+export function withLibraryScope<T>(projectId: string | null, task: () => Promise<T>): Promise<T> {
+  if (projectId === null) return task()
+  if (!/^prj_[0-9a-f]{16}$/.test(projectId)) throw new LibraryError(400, 'Invalid project id.')
+  return scope.run(projectId, task)
+}
+
+/** The project the current operation runs in, or null for the legacy library. */
+export function currentLibraryProject(): string | null {
+  return scope.getStore() ?? null
+}
+
+function currentDir(): string {
+  const projectId = scope.getStore()
+  return projectId ? path.join(getLibraryDir(), 'projects', projectId) : getLibraryDir()
+}
 let mutationQueue: Promise<unknown> = Promise.resolve()
 
 /** Serializes writes/deletes/pruning so concurrent requests cannot interleave filesystem changes. */
@@ -230,10 +253,13 @@ async function readRecord(dir: string, id: string): Promise<StoredCollection | n
  * record contents are parsed once per new file (records are immutable after they are written).
  */
 async function loadCache(): Promise<CacheState> {
-  const dir = getLibraryDir()
+  const dir = currentDir()
   await ensureDir(dir)
-  if (!cache || cache.dir !== dir) cache = { dir, items: new Map(), unreadable: new Set() }
-  const state = cache
+  let state = caches.get(dir)
+  if (!state) {
+    state = { dir, items: new Map(), unreadable: new Set() }
+    caches.set(dir, state)
+  }
 
   const present = new Set<string>()
   for (const file of await fs.readdir(dir)) {
@@ -253,7 +279,7 @@ async function loadCache(): Promise<CacheState> {
 
 /** Test hook: forget cached metadata (e.g. after DATA_DIR changes). */
 export function resetLibraryCache(): void {
-  cache = null
+  caches.clear()
 }
 
 async function writeAtomic(filePath: string, contents: string): Promise<void> {
@@ -278,7 +304,7 @@ export async function listCollections(): Promise<StoredCollectionMeta[]> {
 
 export async function getCollection(id: string): Promise<StoredCollection | null> {
   if (!isValidCollectionId(id)) return null
-  return readRecord(getLibraryDir(), id)
+  return readRecord(currentDir(), id)
 }
 
 export interface SaveOptions {
@@ -402,12 +428,24 @@ async function pruneUnlocked(now = Date.now()): Promise<number> {
 
 /** Applies LIBRARY_MAX_ITEMS / LIBRARY_RETENTION_DAYS. Run after saves and by the background job. */
 export function pruneLibrary(now = Date.now()): Promise<number> {
-  return serialize(() => pruneUnlocked(now))
+  return serialize(async () => {
+    let removed = await pruneUnlocked(now)
+    let projects: string[] = []
+    try {
+      projects = await fs.readdir(path.join(getLibraryDir(), 'projects'))
+    } catch {
+      /* no project directories yet */
+    }
+    for (const projectId of projects) {
+      if (/^prj_[0-9a-f]{16}$/.test(projectId)) removed += await scope.run(projectId, () => pruneUnlocked(now))
+    }
+    return removed
+  })
 }
 
 /** Removes temp files left behind by a crash mid-write. */
 export async function cleanupTempFiles(maxAgeMs = 3_600_000): Promise<number> {
-  const dir = getLibraryDir()
+  const dir = currentDir()
   let removed = 0
   try {
     for (const file of await fs.readdir(dir)) {
