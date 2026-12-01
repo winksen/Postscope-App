@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.17
+
+- Added OpenID Connect sign-in for self-hosted teams using the authorization code flow with PKCE, state and nonce
+- Added server sessions in secure cookies with CSRF protection, logout and absolute and idle expiry
+- Rejected replayed callbacks and issuer, audience, nonce and expiry mismatches
+
 ## V0.3.16
 
 - Added stable opaque team identities without requiring accounts for local scans

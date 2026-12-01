@@ -2,10 +2,12 @@ import { ensureAppEnv } from './loadEnv'
 import { getLoggingMode } from './loggingConfig'
 import { getBasicAuthConfig, getTrustedProxyPeerEntries, isUnauthenticatedTeamStorageAllowed } from './runtimeConfig'
 import { isProxyIdentityConfigured, parseProxyPeers } from './security'
+import { isOidcConfigured, oidcSettingsProblems } from './oidc'
 
 export interface StartupIssue {
   /** Stable identifier used by documentation and tests. */
-  code: 'BASIC_AUTH_PARTIAL' | 'TEAM_STORAGE_UNAUTHENTICATED' | 'PORT_INVALID' | 'PROXY_PEERS_INVALID' | 'PROXY_PEERS_MISSING'
+  code:
+    'BASIC_AUTH_PARTIAL' | 'TEAM_STORAGE_UNAUTHENTICATED' | 'PORT_INVALID' | 'PROXY_PEERS_INVALID' | 'PROXY_PEERS_MISSING' | 'OIDC_INVALID'
   message: string
 }
 
@@ -57,9 +59,11 @@ export function validateRuntimeSettings(): StartupReport {
     })
   }
 
+  for (const problem of oidcSettingsProblems()) errors.push({ code: 'OIDC_INVALID', message: problem })
+
   const mode = getLoggingMode()
   if (mode !== 'off') {
-    if (!getBasicAuthConfig() && !(user && password) && !(proxyIdentity && peers.length > 0)) {
+    if (!getBasicAuthConfig() && !(user && password) && !(proxyIdentity && peers.length > 0) && !isOidcConfigured()) {
       if (isUnauthenticatedTeamStorageAllowed()) {
         warnings.push(
           `LOGGING_MODE=${mode} stores collections on the server without authentication because ALLOW_UNAUTHENTICATED_TEAM_STORAGE=true. Keep the network isolated.`

@@ -47,6 +47,11 @@ Set these variables on the container or host process:
 | `LIBRARY_AUDIT_LOG` | `true` | `true`, `false` | Appends one JSON line per library save, open and removal to `DATA_DIR/audit/library-YYYY-MM.jsonl`. |
 | `TRUSTED_USER_HEADER` | unset | A header name such as `X-Forwarded-User` or `X-Auth-Request-Email` | Names the header in which your SSO proxy sends the signed-in user. Honored only when `TRUST_PROXY=true` and the connection comes from an address in `TRUSTED_PROXY_PEERS`. The value must appear once, without commas or control characters, and be at most 200 characters; in `hybrid` or `on` mode a request without a valid user is answered with 401. |
 | `PRIVACY_INTERNAL_IDENTIFIERS` | unset | Comma separated strings of at least 3 characters | Tenant names, domains, project codes and similar. The export menu option **Share outside the organization** removes them (together with collection, folder, request and environment names, hosts, URL paths, client ids and credentials) from Markdown, HTML, JSON, SARIF and CSV reports. |
+| `OIDC_ISSUER` | unset | `https://idp.example.com/realms/team` | Turns on OpenID Connect sign-in for the team library. Must be https (plain http only for localhost). Needs `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_PUBLIC_URL`. Cannot be combined with `TRUSTED_USER_HEADER`. |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | | The confidential client registered for PostScope. The secret is never printed or logged. |
+| `OIDC_PUBLIC_URL` | unset | `https://postscope.example.com` | The address people open. The callback is `<OIDC_PUBLIC_URL>/auth/callback`; register it at the provider. https turns on `Secure` and the `__Host-` cookie prefix. |
+| `OIDC_SCOPES`, `OIDC_GROUPS_CLAIM` | `openid email profile`, `groups` | | Scopes requested and the ID token claim that holds the groups. |
+| `OIDC_SESSION_HOURS`, `OIDC_IDLE_MINUTES` | `8`, `60` | 0.25 to 72, 5 to 1440 | Absolute and idle session lifetime. |
 | `TRUSTED_GROUPS_HEADER` | unset | A header name such as `X-Forwarded-Groups` | Optional. Names the header in which the proxy sends the user's groups, comma separated (at most 50 groups of 100 characters, no control characters). Same trust rules as `TRUSTED_USER_HEADER`; a malformed value is answered with 401. Groups map people to project roles. |
 | `TRUSTED_PROXY_PEERS` | unset | Comma separated IP addresses or CIDR ranges such as `10.0.0.0/8, ::1` | Socket addresses of the proxies allowed to assert a user. Required with `TRUSTED_USER_HEADER`. A request from any other address gets 403 in `hybrid` or `on` mode, so a forged header from a direct connection never becomes an identity. Separate from `TRUST_PROXY`, which only decides whether `X-Forwarded-For` is believed. |
 | `ALLOW_UNAUTHENTICATED_TEAM_STORAGE` | `false` | `true`, `false` | Lets `LOGGING_MODE=hybrid` or `on` start without `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`. Only for a network that is already isolated; the server logs a warning at every start. |
@@ -71,7 +76,7 @@ The server validates its settings before it listens and exits with status 1 and 
 - `TRUSTED_USER_HEADER` is used with `TRUST_PROXY=true` but `TRUSTED_PROXY_PEERS` is empty (`PROXY_PEERS_MISSING`), or an entry of `TRUSTED_PROXY_PEERS` is not an IP address or CIDR range (`PROXY_PEERS_INVALID`)
 - `PORT` is not a number from 1 to 65535
 
-`LOGGING_MODE=off` (browser only, nothing stored on the server) needs no credentials. The messages carry stable codes (`BASIC_AUTH_PARTIAL`, `TEAM_STORAGE_UNAUTHENTICATED`, `PORT_INVALID`) and never print the password.
+`LOGGING_MODE=off` (browser only, nothing stored on the server) needs no credentials. The messages carry stable codes (`BASIC_AUTH_PARTIAL`, `TEAM_STORAGE_UNAUTHENTICATED`, `PORT_INVALID`, `OIDC_INVALID`) and never print the password.
 
 ## Deployment recipes and checklist
 

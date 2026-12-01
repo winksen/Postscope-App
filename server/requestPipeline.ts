@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { handleConfigApi, handleHealthApi, handleIdentityApi, handleLibraryApi } from './apiHandlers'
 import { parseRequestUrl, sendJson } from './http'
 import { applySecurityHeaders, checkBasicAuth, checkRateLimit, getClientIp, newRequestId, sendAuthChallenge } from './security'
-import { resolveActor, setRequestActor } from './identity'
+import { resolveActor, setRequestActor, setRequestSession } from './identity'
+import { handleOidcRoutes, hasValidCsrf, isOidcConfigured, resolveOidcActor } from './oidc'
 import { serveStatic } from './staticFiles'
 import { isAccessLogEnabled } from './runtimeConfig'
 import { isUploadAllowed } from './loggingConfig'
@@ -50,13 +51,28 @@ export function createRequestHandler(options: PipelineOptions) {
 
       if (await handleHealthApi(req, res, url)) return
 
+      if (await handleOidcRoutes(req, res, url)) return
+
       const auth = checkBasicAuth(req)
       if (auth === 'challenge' || auth === 'locked' || auth === 'backoff') {
         sendAuthChallenge(res, auth !== 'challenge', auth === 'backoff' ? 60 : 900)
         return
       }
 
-      if (isApi && isUploadAllowed()) {
+      if (isApi && isOidcConfigured()) {
+        const resolution = resolveOidcActor(req)
+        if (resolution.status === 'missing') {
+          sendJson(res, 401, { error: 'Authentication required.', loginUrl: '/auth/login' })
+          return
+        }
+        setRequestActor(req, resolution.actor)
+        const changes = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS'
+        if (changes && !hasValidCsrf(req, resolution.session)) {
+          sendJson(res, 403, { error: 'Missing or invalid CSRF token.' })
+          return
+        }
+        setRequestSession(req, resolution.session)
+      } else if (isApi && isUploadAllowed()) {
         // Team storage with proxy identity: a request without a verified actor never reaches the library.
         const actor = resolveActor(req)
         if (actor.status === 'ok') setRequestActor(req, actor.actor)

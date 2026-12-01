@@ -23,12 +23,43 @@ const API_BASE = '/api/collections'
 const MAX_COLLECTION_BYTES = 15_000_000
 const REQUEST_TIMEOUT_MS = 30_000
 
+let csrfToken: string | null = null
+
+/** With OIDC sign-in the server sends a CSRF token with the session; state changing calls must repeat it. */
+async function csrfHeader(): Promise<Record<string, string>> {
+  if (!csrfToken) {
+    const res = await fetch('/api/me', { credentials: 'same-origin' })
+    if (res.ok) csrfToken = ((await res.json()) as { csrfToken?: string }).csrfToken ?? null
+  }
+  return csrfToken ? { 'X-CSRF-Token': csrfToken } : {}
+}
+
+/** Where to send a person whose team session is missing or ended, set when the server answers 401 with a login URL. */
+export const signInRequired = { url: null as string | null }
+
 /** fetch with a timeout so a hung server never leaves the UI spinning forever. */
 async function request(input: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    return await fetch(input, { credentials: 'same-origin', ...init, signal: controller.signal })
+    const method = (init.method ?? 'GET').toUpperCase()
+    const extra = method === 'GET' || method === 'HEAD' ? {} : await csrfHeader()
+    const response = await fetch(input, {
+      credentials: 'same-origin',
+      ...init,
+      headers: { ...(init.headers as Record<string, string> | undefined), ...extra },
+      signal: controller.signal,
+    })
+    if (response.status === 401) {
+      csrfToken = null
+      try {
+        const body = (await response.clone().json()) as { loginUrl?: string }
+        signInRequired.url = typeof body.loginUrl === 'string' ? body.loginUrl : null
+      } catch {
+        signInRequired.url = null
+      }
+    }
+    return response
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw new Error('The server did not respond in time.')
     throw error

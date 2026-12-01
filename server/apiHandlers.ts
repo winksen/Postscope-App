@@ -10,7 +10,8 @@ import {
   saveCollection,
 } from './libraryStore'
 import { getAppVersion } from './appVersion'
-import { isTeamIdentityConfigured, requestActor } from './identity'
+import { requestActor, requestSession } from './identity'
+import { teamIdentityActive } from './oidc'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
 import { getLoggingMode, isLibraryVisible, isUploadAllowed } from './loggingConfig'
@@ -68,7 +69,7 @@ export async function handleConfigApi(req: IncomingMessage, res: ServerResponse,
     libraryRedactSecrets: isLibraryRedactionEnabled(),
     libraryEncrypted: libraryEncryptionStatus().enabled,
     libraryRetentionDays: getLibraryLimits().retentionDays,
-    teamIdentity: isTeamIdentityConfigured(),
+    teamIdentity: teamIdentityActive(),
     internalIdentifiers: getInternalIdentifiers(),
     auditPolicy: getAuditPolicy(),
     scoreWeights: getScoreWeights(),
@@ -85,10 +86,13 @@ export async function handleIdentityApi(req: IncomingMessage, res: ServerRespons
   }
   const actor = requestActor(req)
   if (!actor) {
-    sendJson(res, isTeamIdentityConfigured() ? 401 : 404, { error: isTeamIdentityConfigured() ? 'Authentication required.' : 'Not found' })
+    sendJson(res, teamIdentityActive() ? 401 : 404, { error: teamIdentityActive() ? 'Authentication required.' : 'Not found' })
     return true
   }
-  sendJson(res, 200, { actor: { id: actor.id, subject: actor.subject, groups: actor.groups, source: actor.source } })
+  sendJson(res, 200, {
+    actor: { id: actor.id, subject: actor.subject, groups: actor.groups, source: actor.source },
+    ...(requestSession(req)?.data.csrf ? { csrfToken: requestSession(req)?.data.csrf } : {}),
+  })
   return true
 }
 

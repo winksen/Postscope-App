@@ -89,6 +89,16 @@ export function setRequestActor(req: IncomingMessage, actor: Actor): void {
   resolved.set(req, actor)
 }
 
+const sessionOf = new WeakMap<IncomingMessage, SessionRecord>()
+
+export function setRequestSession(req: IncomingMessage, session: SessionRecord): void {
+  sessionOf.set(req, session)
+}
+
+export function requestSession(req: IncomingMessage): SessionRecord | null {
+  return sessionOf.get(req) ?? null
+}
+
 export function requestActor(req: IncomingMessage): Actor | null {
   return resolved.get(req) ?? null
 }
@@ -107,6 +117,8 @@ export interface SessionRecord {
   createdAt: number
   expiresAt: number
   lastSeenAt: number
+  /** Values the sign-in flow keeps with the session (the CSRF token, the ID token hint for logout). */
+  data: Record<string, string>
 }
 
 export interface SessionStoreOptions {
@@ -130,11 +142,11 @@ export function createSessionStore(options: SessionStoreOptions) {
   }
 
   return {
-    create(actor: Actor): SessionRecord {
+    create(actor: Actor, data: Record<string, string> = {}): SessionRecord {
       if (sessions.size >= maxSessions) this.sweep()
       if (sessions.size >= maxSessions) throw new Error('Too many active sessions.')
       const time = now()
-      const record: SessionRecord = { id: newId(), actor, createdAt: time, expiresAt: time + options.absoluteMs, lastSeenAt: time }
+      const record: SessionRecord = { id: newId(), actor, createdAt: time, expiresAt: time + options.absoluteMs, lastSeenAt: time, data }
       sessions.set(record.id, record)
       return record
     },
