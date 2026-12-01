@@ -6,10 +6,16 @@
  *   npm run bench -- --check       also fail when a number is more than 20 percent worse than scripts/bench-baseline.json
  *   npm run bench -- --update      record the current numbers as the baseline (do this in the commit that changes them on purpose)
  *   npm run bench -- --report f    write the measurements as JSON (CI uploads it as an artifact)
+ *   npm run bench -- --only id     measure one corpus case (ids: see scripts/benchCorpus.mjs); --no-corpus skips the corpus
  *
  * The input is public/samples/messy-large.postman_collection.json (written by scripts/generate-heavy-demo-collection.mjs),
  * repeated until it has about 6000 requests. Timings are divided by a fixed CPU calibration loop, so the budget compares
  * ratios and holds on machines of different speed. Bundle sizes need `npm run build` first.
+ *
+ * The corpus (scripts/benchCorpus.mjs) adds the inputs that behave differently from that one: a small file, IAM-heavy
+ * files, deeply nested folders, long request bodies and many environment files. Each case is reported on its own, with
+ * its size, the packs and number of rules that ran and the time per stage, so one slow case is visible instead of
+ * disappearing into an average.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,6 +25,9 @@ import { fileURLToPath } from 'node:url'
 import { parseCollection } from '../src/lib/parser.ts'
 import { runAuditDetailed } from '../src/lib/auditor.ts'
 import { compactParsed } from '../src/lib/compactResult.ts'
+import { attachEnvironments } from '../src/lib/environment.ts'
+import { RULE_LIST } from '../src/lib/rules.ts'
+import { CORPUS } from './benchCorpus.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(root, 'scripts', 'bench-baseline.json')
@@ -151,7 +160,58 @@ const BUDGETED = [
   ['bundle', 'cssGzip', 'CSS (gzip bytes)'],
 ]
 
-const result = { node: process.version, engine: measureEngine(), bundle: measureBundle() }
+/** One corpus case: parse (with its environment files) and audit, fastest of the configured runs after a warm-up. */
+function measureCase(testCase, scale = 1) {
+  const { text, environments } = testCase.build(scale)
+  const bytes = Buffer.byteLength(text) + environments.reduce((total, env) => total + Buffer.byteLength(env), 0)
+  const parse = []
+  const audit = []
+  let requests = 0
+  let packs = []
+  for (let run = 0; run < testCase.runs + 1; run += 1) {
+    const parsed = time(() => attachEnvironments(parseCollection(JSON.parse(text)), environments))
+    const audited = time(() => runAuditDetailed(parsed.value))
+    if (run >= 1) {
+      parse.push(parsed.ms)
+      audit.push(audited.ms)
+    }
+    requests = parsed.value.requests.length
+    packs = audited.value.packs
+  }
+  const parseMs = best(parse)
+  const auditMs = best(audit)
+  return {
+    id: testCase.id,
+    description: testCase.description,
+    bytes,
+    requests,
+    environmentFiles: environments.length,
+    packs,
+    rulesExecuted: RULE_LIST.filter((rule) => packs.includes(rule.pack)).length,
+    runs: testCase.runs,
+    parseMs: round(parseMs),
+    auditMs: round(auditMs),
+    totalMs: round(parseMs + auditMs),
+  }
+}
+
+function measureCorpus() {
+  const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
+  if (flag('--no-corpus')) return null
+  const cases = CORPUS.filter((testCase) => !only || testCase.id === only)
+  if (only && cases.length === 0) {
+    console.error(`Unknown corpus case "${only}". Cases: ${CORPUS.map((testCase) => testCase.id).join(', ')}`)
+    process.exit(2)
+  }
+  return cases.map((testCase) => {
+    const measured = measureCase(testCase)
+    const expected = [...testCase.packs].sort().join(',')
+    const actual = [...measured.packs].sort().join(',')
+    return { ...measured, packsExpected: testCase.packs, packsMatch: expected === actual }
+  })
+}
+
+const result = { node: process.version, engine: measureEngine(), corpus: measureCorpus(), bundle: measureBundle() }
 
 const lines = ['| Metric | Value | Baseline | Change |', '|---|---|---|---|']
 let baseline = null
@@ -176,6 +236,25 @@ console.log(
   `Engine: ${e.requests} requests (${e.collectionKB} KB): parse ${e.parseMs} ms, audit ${e.auditMs} ms, compact ${e.compactMs} ms, calibration ${e.calibrationMs} ms (fastest of ${RUNS})`
 )
 console.log(lines.join('\n'))
+
+if (result.corpus) {
+  const rows = [
+    '| Case | Size | Requests | Env files | Packs | Rules run | Parse ms | Audit ms | Total ms |',
+    '|---|---|---|---|---|---|---|---|---|',
+  ]
+  for (const c of result.corpus)
+    rows.push(
+      `| ${c.id} | ${round(c.bytes / 1024)} KB | ${c.requests} | ${c.environmentFiles} | ${c.packs.join(', ')} | ${c.rulesExecuted} | ${c.parseMs} | ${c.auditMs} | ${c.totalMs} |`
+    )
+  const slowest = [...result.corpus].sort((a, b) => b.totalMs - a.totalMs)[0]
+  console.log(
+    `\nCorpus (fastest of the runs per case, one row each):\n${rows.join('\n')}\nSlowest case: ${slowest.id} (${slowest.totalMs} ms)`
+  )
+  for (const c of result.corpus)
+    if (!c.packsMatch)
+      failures.push(`corpus case ${c.id} ran packs [${c.packs.join(', ')}] but is meant to run [${c.packsExpected.join(', ')}]`)
+  lines.push('', ...rows)
+}
 
 if (reportPath) fs.writeFileSync(reportPath, `${JSON.stringify(result, null, 2)}\n`)
 if (process.env.GITHUB_STEP_SUMMARY)

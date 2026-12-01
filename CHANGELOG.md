@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.13
+
+- Added representative IAM and hostile-input performance fixtures
+- Reported each case with its size, the packs and rules that ran and the time per stage, so a slow case is not averaged away
+- Added tests that keep the corpus deterministic and tied to the packs it stands for
+
 ## V0.3.12
 
 - Released analysis data when a collection is closed
