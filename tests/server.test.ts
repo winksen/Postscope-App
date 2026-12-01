@@ -536,3 +536,38 @@ test('the audit log can be switched off and config reports whether the library i
     delete process.env.PRIVACY_INTERNAL_IDENTIFIERS
   }
 })
+
+test('team APIs need a resolved actor with a stable opaque id, and offline paths need none', async () => {
+  process.env.TRUST_PROXY = 'true'
+  process.env.TRUSTED_USER_HEADER = 'X-Auth-Request-Email'
+  process.env.TRUSTED_GROUPS_HEADER = 'X-Auth-Request-Groups'
+  process.env.TRUSTED_PROXY_PEERS = '127.0.0.1, ::1'
+  try {
+    assert.equal((await raw('/api/me')).status, 401, 'no actor')
+    assert.equal(
+      (await raw('/api/me', { headers: { 'X-Auth-Request-Email': 'a@example.com', 'X-Auth-Request-Groups': 'ok,' + 'x'.repeat(101) } }))
+        .status,
+      401,
+      'malformed groups'
+    )
+    const first = await raw('/api/me', {
+      headers: { 'X-Auth-Request-Email': 'Alice@Example.com', 'X-Auth-Request-Groups': 'eng, ops,eng' },
+    })
+    const second = await raw('/api/me', { headers: { 'X-Auth-Request-Email': 'alice@example.com' } })
+    assert.equal(first.status, 200)
+    const a = JSON.parse(first.body).actor
+    const b = JSON.parse(second.body).actor
+    assert.match(a.id, /^act_[0-9a-f]{24}$/)
+    assert.equal(a.id, b.id, 'same person keeps the id')
+    assert.deepEqual(a.groups, ['eng', 'ops'])
+    assert.equal((await raw('/api/config')).status, 401, 'team API without actor')
+    assert.equal(JSON.parse((await raw('/api/config', { headers: { 'X-Auth-Request-Email': 'a@example.com' } })).body).teamIdentity, true)
+  } finally {
+    delete process.env.TRUST_PROXY
+    delete process.env.TRUSTED_USER_HEADER
+    delete process.env.TRUSTED_GROUPS_HEADER
+    delete process.env.TRUSTED_PROXY_PEERS
+  }
+  assert.equal((await raw('/api/me')).status, 404, 'no team identity configured')
+  assert.equal(JSON.parse((await raw('/api/config')).body).teamIdentity, false)
+})

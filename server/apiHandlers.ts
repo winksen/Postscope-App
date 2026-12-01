@@ -10,6 +10,7 @@ import {
   saveCollection,
 } from './libraryStore'
 import { getAppVersion } from './appVersion'
+import { isTeamIdentityConfigured, requestActor } from './identity'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
 import { getLoggingMode, isLibraryVisible, isUploadAllowed } from './loggingConfig'
@@ -67,10 +68,27 @@ export async function handleConfigApi(req: IncomingMessage, res: ServerResponse,
     libraryRedactSecrets: isLibraryRedactionEnabled(),
     libraryEncrypted: libraryEncryptionStatus().enabled,
     libraryRetentionDays: getLibraryLimits().retentionDays,
+    teamIdentity: isTeamIdentityConfigured(),
     internalIdentifiers: getInternalIdentifiers(),
     auditPolicy: getAuditPolicy(),
     scoreWeights: getScoreWeights(),
   })
+  return true
+}
+
+/** Who the server resolved for this request. Offline analysis never calls it; team screens do. */
+export async function handleIdentityApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  if (url.pathname !== '/api/me') return false
+  if (!isReadMethod(req.method)) {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  const actor = requestActor(req)
+  if (!actor) {
+    sendJson(res, isTeamIdentityConfigured() ? 401 : 404, { error: isTeamIdentityConfigured() ? 'Authentication required.' : 'Not found' })
+    return true
+  }
+  sendJson(res, 200, { actor: { id: actor.id, subject: actor.subject, groups: actor.groups, source: actor.source } })
   return true
 }
 

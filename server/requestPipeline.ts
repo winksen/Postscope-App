@@ -1,15 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { handleConfigApi, handleHealthApi, handleLibraryApi } from './apiHandlers'
+import { handleConfigApi, handleHealthApi, handleIdentityApi, handleLibraryApi } from './apiHandlers'
 import { parseRequestUrl, sendJson } from './http'
-import {
-  applySecurityHeaders,
-  checkBasicAuth,
-  checkRateLimit,
-  getClientIp,
-  newRequestId,
-  resolveProxyActor,
-  sendAuthChallenge,
-} from './security'
+import { applySecurityHeaders, checkBasicAuth, checkRateLimit, getClientIp, newRequestId, sendAuthChallenge } from './security'
+import { resolveActor, setRequestActor } from './identity'
 import { serveStatic } from './staticFiles'
 import { isAccessLogEnabled } from './runtimeConfig'
 import { isUploadAllowed } from './loggingConfig'
@@ -65,7 +58,8 @@ export function createRequestHandler(options: PipelineOptions) {
 
       if (isApi && isUploadAllowed()) {
         // Team storage with proxy identity: a request without a verified actor never reaches the library.
-        const actor = resolveProxyActor(req)
+        const actor = resolveActor(req)
+        if (actor.status === 'ok') setRequestActor(req, actor.actor)
         if (actor.status === 'untrusted') {
           sendJson(res, 403, { error: 'Requests must come through the configured identity proxy.' })
           return
@@ -85,6 +79,7 @@ export function createRequestHandler(options: PipelineOptions) {
           }
         }
         if (await handleConfigApi(req, res, url)) return
+        if (await handleIdentityApi(req, res, url)) return
         if (await handleLibraryApi(req, res, url)) return
         sendJson(res, 404, { error: 'Not found' })
         return

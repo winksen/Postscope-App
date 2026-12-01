@@ -225,6 +225,20 @@ export function getTrustedUserHeader(): string | null {
 }
 
 /**
+ * Name of the request header a trusted reverse proxy sets to the user's groups, comma separated (TRUSTED_GROUPS_HEADER,
+ * for example `X-Forwarded-Groups`). Same rules as TRUSTED_USER_HEADER; groups map people to project roles.
+ */
+export function getTrustedGroupsHeader(): string | null {
+  const name = env('TRUSTED_GROUPS_HEADER')
+  if (!name) return null
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(name)) {
+    warnOnce('TRUSTED_GROUPS_HEADER', `Ignoring invalid TRUSTED_GROUPS_HEADER "${name}".`)
+    return null
+  }
+  return name.toLowerCase()
+}
+
+/**
  * Socket addresses of the reverse proxies allowed to assert a user (TRUSTED_PROXY_PEERS, comma separated IPs or CIDR
  * ranges such as `10.0.0.0/8`). Trusting the forwarded client address (TRUST_PROXY) is a separate decision: the
  * identity header is believed only when the TCP peer itself is listed here.
