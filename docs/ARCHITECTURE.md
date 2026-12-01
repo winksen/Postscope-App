@@ -187,7 +187,7 @@ Derived data: `score` is memoized from `parsed` and `findings` inside `AnalyzeAp
 | Kind | Detail |
 |------|--------|
 | External HTTP APIs | **None**. PostScope never calls the APIs in a collection |
-| PostScope server API | `fetch` calls to the same origin only: `/api/config`, `/api/health`, `/api/collections` (team library) |
+| Collection revisions | A logical collection has a name that can change and immutable revisions. `POST /api/collections?project=` accepts `collectionId` (add a revision), `source` (`kind` upload, cli, git or api, with an optional printable `path` and `revision`) and `environments` (a list of `{ name, digest }`, never values). The server records the importer, the time, its own engine version and the revision number. `GET /api/collections/<id>?project=` returns the record with its `revision`; `GET /api/collections/<id>/revisions?project=` the full history; `PATCH /api/collections/<id>?project=` renames the logical collection and leaves every revision untouched. |\n| PostScope server API | `fetch` calls to the same origin only: `/api/config`, `/api/health`, `/api/collections` (team library) |
 | Browser APIs | `File.text()`, `JSON.parse`, Web Worker, `sessionStorage` / `localStorage` through safe wrappers |
 | Third-party scripts | None required for the stock offline build; Elms Sans font files are served locally from `public/fonts` |
 | npm libraries | React, React Router, Vite, Radix, Recharts, framer-motion, Phosphor Icons, Tailwind utilities |

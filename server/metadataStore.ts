@@ -60,6 +60,38 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX memberships_project ON memberships (project_id)')
     },
   },
+  {
+    version: 2,
+    up(tx) {
+      // A logical collection (name, owner) and its immutable revisions (what was imported, by whom, from where).
+      tx.run(`CREATE TABLE collections (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        created_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`)
+      tx.run(`CREATE TABLE revisions (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        content_hash TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        request_count INTEGER NOT NULL,
+        saved_at INTEGER NOT NULL,
+        imported_by TEXT NOT NULL,
+        source TEXT NOT NULL,
+        engine_version TEXT NOT NULL,
+        environments TEXT NOT NULL,
+        redacted_count INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (collection_id, seq)
+      )`)
+      tx.run('CREATE INDEX collections_project ON collections (project_id)')
+      tx.run('CREATE INDEX revisions_project ON revisions (project_id, saved_at)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

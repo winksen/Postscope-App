@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.26
+
+- Added immutable collection revisions with source information
+- Recorded importer, time, source, engine version and environment names with digests, never values
+- Kept revision history through renames and separate for every project
+
 ## V0.3.25
 
 - Migrated existing library records into a default project safely

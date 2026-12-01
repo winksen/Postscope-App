@@ -62,6 +62,11 @@ let queue: Promise<unknown> = Promise.resolve()
 const databaseFile = () => path.join(getDataDir(), 'team', 'postscope.db')
 const legacyFile = () => path.join(getDataDir(), 'team', 'projects.json')
 
+/** The shared metadata database (opened on first use). Revisions and policy records live next to the team state. */
+export function metadataDatabase(): MetadataStore {
+  return openStore()
+}
+
 /** For tests and shutdown: close the database and forget the cached state. */
 export function resetProjectStore(): void {
   store?.close()
@@ -111,21 +116,23 @@ function readState(tx: Tx): TeamState {
 
 function writeState(tx: Tx, state: TeamState): void {
   tx.run('DELETE FROM memberships')
-  tx.run('DELETE FROM projects')
   tx.run('DELETE FROM org_admins')
   tx.run("DELETE FROM meta WHERE key = 'bootstrap_claimed_at'")
   for (const admin of state.orgAdmins)
     tx.run('INSERT INTO org_admins (actor_id, subject, claimed_at) VALUES (?, ?, ?)', admin.actorId, admin.subject, admin.claimedAt)
   if (state.bootstrapClaimedAt !== null)
     tx.run("INSERT INTO meta (key, value) VALUES ('bootstrap_claimed_at', ?)", String(state.bootstrapClaimedAt))
-  for (const project of state.projects)
+  for (const project of state.projects) {
     tx.run(
-      'INSERT INTO projects (id, name, created_at, created_by) VALUES (?, ?, ?, ?)',
+      'INSERT INTO projects (id, name, created_at, created_by) SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = ?)',
       project.id,
       project.name,
       project.createdAt,
-      project.createdBy
+      project.createdBy,
+      project.id
     )
+    tx.run('UPDATE projects SET name = ? WHERE id = ?', project.name, project.id)
+  }
   for (const member of state.memberships)
     tx.run(
       'INSERT INTO memberships (project_id, actor_id, subject, grp, role, added_at, added_by) VALUES (?, ?, ?, ?, ?, ?, ?)',

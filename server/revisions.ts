@@ -1,0 +1,210 @@
+import crypto from 'node:crypto'
+import type { StoredCollectionMeta } from './libraryStore'
+import { getAppVersion } from './appVersion'
+import { metadataDatabase, ProjectError } from './projectStore'
+
+/**
+ * Logical collections and immutable revisions. A logical collection has a name that can change; every import is a
+ * revision that never changes: who imported it, when, from where, with which engine and with which environment files
+ * (names and digests only, never values). Payloads stay in the library files; the revision id is the record id.
+ * Revisions are recorded per project, so nothing here can relate records of two projects.
+ */
+export interface SourceInfo {
+  kind: 'upload' | 'cli' | 'git' | 'api'
+  path?: string
+  revision?: string
+}
+
+export interface EnvironmentRef {
+  name: string
+  digest: string
+}
+
+export interface Provenance {
+  importedBy: string
+  source: SourceInfo
+  engineVersion: string
+  environments: EnvironmentRef[]
+}
+
+export interface RevisionInfo extends Provenance {
+  id: string
+  collectionId: string
+  seq: number
+  savedAt: number
+  contentHash: string
+  sizeBytes: number
+  requestCount: number
+  redactedCount: number
+}
+
+const KINDS = ['upload', 'cli', 'git', 'api']
+const hasControl = (value: string) => [...value].some((char) => (char.codePointAt(0) as number) < 32 || char === '\u007f')
+
+/** Validates caller supplied provenance: bounded, printable, and environment entries are names with digests only. */
+export function parseProvenance(input: { source?: unknown; environments?: unknown }, importedBy: string): Provenance {
+  const bad = (message: string) => new ProjectError(400, message)
+  const source: SourceInfo = { kind: 'upload' }
+  if (input.source !== undefined) {
+    const raw = input.source as Record<string, unknown>
+    if (!raw || typeof raw !== 'object' || !KINDS.includes(String(raw.kind))) throw bad(`source.kind must be one of ${KINDS.join(', ')}.`)
+    source.kind = raw.kind as SourceInfo['kind']
+    for (const key of ['path', 'revision'] as const) {
+      const value = raw[key]
+      if (value === undefined) continue
+      if (typeof value !== 'string' || value.length > 300 || hasControl(value))
+        throw bad(`source.${key} is not a printable text of at most 300 characters.`)
+      source[key] = value
+    }
+  }
+  const environments: EnvironmentRef[] = []
+  if (input.environments !== undefined) {
+    if (!Array.isArray(input.environments) || input.environments.length > 50)
+      throw bad('environments must be a list of at most 50 entries.')
+    for (const entry of input.environments as Record<string, unknown>[]) {
+      const name = entry?.name
+      const digest = entry?.digest
+      if (typeof name !== 'string' || !name || name.length > 100 || hasControl(name))
+        throw bad('Every environment needs a printable name of at most 100 characters.')
+      if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest))
+        throw bad('Every environment needs a sha256 digest (64 hex characters); values are never sent.')
+      if (Object.keys(entry).some((key) => key !== 'name' && key !== 'digest'))
+        throw bad('Environment entries hold only a name and a digest.')
+      environments.push({ name, digest })
+    }
+  }
+  return { importedBy, source, engineVersion: getAppVersion(), environments }
+}
+
+interface RevisionRow {
+  id: string
+  collection_id: string
+  seq: number
+  content_hash: string
+  size_bytes: number
+  request_count: number
+  saved_at: number
+  imported_by: string
+  source: string
+  engine_version: string
+  environments: string
+  redacted_count: number
+}
+
+const toInfo = (row: RevisionRow): RevisionInfo => ({
+  id: row.id,
+  collectionId: row.collection_id,
+  seq: row.seq,
+  savedAt: row.saved_at,
+  contentHash: row.content_hash,
+  sizeBytes: row.size_bytes,
+  requestCount: row.request_count,
+  redactedCount: row.redacted_count,
+  importedBy: row.imported_by,
+  source: JSON.parse(row.source) as SourceInfo,
+  engineVersion: row.engine_version,
+  environments: JSON.parse(row.environments) as EnvironmentRef[],
+})
+
+/**
+ * Records the revision for a saved record. With `collectionId` the record becomes the next revision of that logical
+ * collection (which must exist in this project); without it, a new logical collection starts. A record that already
+ * has a revision (a duplicate upload) is returned unchanged.
+ */
+export function recordRevision(projectId: string, meta: StoredCollectionMeta, provenance: Provenance, collectionId?: string): RevisionInfo {
+  return metadataDatabase().transaction((tx) => {
+    const existing = tx.get<RevisionRow>('SELECT * FROM revisions WHERE id = ? AND project_id = ?', meta.id, projectId)
+    if (existing) return toInfo(existing)
+    let logical = collectionId
+    if (logical) {
+      if (!tx.get('SELECT 1 AS present FROM collections WHERE id = ? AND project_id = ?', logical, projectId))
+        throw new ProjectError(404, 'Collection not found')
+    } else {
+      logical = crypto.randomUUID()
+      tx.run(
+        'INSERT INTO collections (id, project_id, name, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        logical,
+        projectId,
+        meta.name,
+        meta.savedAt,
+        provenance.importedBy,
+        meta.savedAt
+      )
+    }
+    const seq = (tx.get<{ top: number | null }>('SELECT MAX(seq) AS top FROM revisions WHERE collection_id = ?', logical)?.top ?? 0) + 1
+    tx.run(
+      'INSERT INTO revisions (id, collection_id, project_id, seq, content_hash, size_bytes, request_count, saved_at, imported_by, source, engine_version, environments, redacted_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      meta.id,
+      logical,
+      projectId,
+      seq,
+      meta.contentHash,
+      meta.sizeBytes,
+      meta.requestCount,
+      meta.savedAt,
+      provenance.importedBy,
+      JSON.stringify(provenance.source),
+      provenance.engineVersion,
+      JSON.stringify(provenance.environments),
+      meta.redactedCount ?? 0
+    )
+    return toInfo(tx.get<RevisionRow>('SELECT * FROM revisions WHERE id = ?', meta.id) as RevisionRow)
+  })
+}
+
+export function revisionOf(projectId: string, recordId: string): RevisionInfo | null {
+  const row = metadataDatabase().transaction((tx) =>
+    tx.get<RevisionRow>('SELECT * FROM revisions WHERE id = ? AND project_id = ?', recordId, projectId)
+  )
+  return row ? toInfo(row) : null
+}
+
+/** Every revision of the logical collection the record belongs to, oldest first. */
+export function revisionsOfCollection(
+  projectId: string,
+  recordId: string
+): { name: string; collectionId: string; revisions: RevisionInfo[] } | null {
+  return metadataDatabase().transaction((tx) => {
+    const own = tx.get<{ collection_id: string }>(
+      'SELECT collection_id FROM revisions WHERE id = ? AND project_id = ?',
+      recordId,
+      projectId
+    )
+    if (!own) return null
+    const collection = tx.get<{ name: string }>(
+      'SELECT name FROM collections WHERE id = ? AND project_id = ?',
+      own.collection_id,
+      projectId
+    )
+    const rows = tx.all<RevisionRow>(
+      'SELECT * FROM revisions WHERE collection_id = ? AND project_id = ? ORDER BY seq',
+      own.collection_id,
+      projectId
+    )
+    return { name: collection?.name ?? '', collectionId: own.collection_id, revisions: rows.map(toInfo) }
+  })
+}
+
+/** Renames the logical collection. Revisions, and the provenance recorded in them, are untouched. */
+export function renameLogicalCollection(projectId: string, collectionId: string, name: string): boolean {
+  return metadataDatabase().transaction((tx) => {
+    if (!tx.get('SELECT 1 AS present FROM collections WHERE id = ? AND project_id = ?', collectionId, projectId)) return false
+    tx.run('UPDATE collections SET name = ?, updated_at = ? WHERE id = ? AND project_id = ?', name, Date.now(), collectionId, projectId)
+    return true
+  })
+}
+
+/** Forgets the revision of a deleted record; the logical collection goes with its last revision. */
+export function forgetRevision(projectId: string, recordId: string): void {
+  metadataDatabase().transaction((tx) => {
+    const own = tx.get<{ collection_id: string }>(
+      'SELECT collection_id FROM revisions WHERE id = ? AND project_id = ?',
+      recordId,
+      projectId
+    )
+    if (!own) return
+    tx.run('DELETE FROM revisions WHERE id = ? AND project_id = ?', recordId, projectId)
+    if (!tx.get('SELECT 1 AS present FROM revisions WHERE collection_id = ?', own.collection_id))
+      tx.run('DELETE FROM collections WHERE id = ?', own.collection_id)
+  })
+}

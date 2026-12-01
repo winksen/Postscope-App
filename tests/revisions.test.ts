@@ -1,0 +1,201 @@
+import { after, before, beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import type { AddressInfo } from 'node:net'
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'postscope-rev-'))
+const distDir = path.join(tmpRoot, 'dist')
+fs.mkdirSync(distDir, { recursive: true })
+fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>PostScope</title>')
+Object.assign(process.env, {
+  LOGGING_MODE: 'hybrid',
+  DATA_DIR: path.join(tmpRoot, 'data'),
+  TRUST_PROXY: 'true',
+  TRUSTED_USER_HEADER: 'X-Auth-Request-Email',
+  TRUSTED_PROXY_PEERS: '127.0.0.1, ::1',
+  TEAM_ADMINS: 'admin@example.com',
+  APP_VERSION: '9.9.9',
+  RATE_LIMIT_WRITES_PER_MIN: '1000',
+  RATE_LIMIT_READS_PER_MIN: '10000',
+  LOG_LEVEL: 'error',
+})
+
+const { createRequestHandler } = await import('../server/requestPipeline')
+const { resetProjectStore, setMembership } = await import('../server/projectStore')
+const { resetLibraryCache } = await import('../server/libraryStore')
+const { actorId } = await import('../server/identity')
+const { rateLimiter } = await import('../server/security')
+
+let server: http.Server
+let port = 0
+let projectA = ''
+let projectB = ''
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any
+function call(pathname: string, as: string, options: { method?: string; body?: unknown } = {}) {
+  return new Promise<{ status: number; json: Json }>((resolve, reject) => {
+    const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
+    const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
+    if (payload) headers['Content-Type'] = 'application/json'
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: options.method ?? 'GET', headers }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (c: Buffer) => chunks.push(c))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null })
+      })
+    })
+    req.on('error', reject)
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+const collection = (name: string, url: string) => JSON.stringify({ info: { name }, item: [{ name: 'A', request: { url } }] })
+const DIGEST = 'a'.repeat(64)
+
+before(async () => {
+  const handle = createRequestHandler({ mode: 'production', distDir })
+  server = http.createServer((req, res) => void handle(req, res))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+})
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  resetProjectStore()
+  fs.rmSync(tmpRoot, { recursive: true, force: true })
+})
+beforeEach(async () => {
+  resetProjectStore()
+  fs.rmSync(path.join(tmpRoot, 'data'), { recursive: true, force: true })
+  resetLibraryCache()
+  rateLimiter.sweep(Date.now() + 3_600_000)
+  projectA = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Alpha' } })).json.id
+  projectB = (await call('/api/projects', 'admin@example.com', { method: 'POST', body: { name: 'Bravo' } })).json.id
+  await setMembership(
+    projectA,
+    { type: 'user', actorId: actorId('proxy', 'dev@example.com'), subject: 'dev@example.com' },
+    'contributor',
+    'test'
+  )
+  await setMembership(
+    projectA,
+    { type: 'user', actorId: actorId('proxy', 'other@example.com'), subject: 'other@example.com' },
+    'contributor',
+    'test'
+  )
+})
+
+test('two revisions of one collection keep separate histories and provenance', async () => {
+  const first = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: {
+      rawJson: collection('Billing', 'https://billing.example.com/v1'),
+      name: 'Billing',
+      source: { kind: 'git', path: 'collections/billing.json', revision: 'abc1234' },
+      environments: [{ name: 'staging', digest: DIGEST }],
+    },
+  })
+  assert.equal(first.status, 201)
+  assert.equal(first.json.revision, 1)
+  const second = await call(`/api/collections?project=${projectA}`, 'other@example.com', {
+    method: 'POST',
+    body: {
+      rawJson: collection('Billing', 'https://billing.example.com/v2'),
+      name: 'Billing',
+      collectionId: first.json.collectionId,
+      source: { kind: 'cli' },
+    },
+  })
+  assert.equal(second.status, 201)
+  assert.equal(second.json.collectionId, first.json.collectionId)
+  assert.equal(second.json.revision, 2)
+  assert.notEqual(second.json.id, first.json.id)
+
+  const history = await call(`/api/collections/${second.json.id}/revisions?project=${projectA}`, 'dev@example.com')
+  assert.equal(history.status, 200)
+  assert.deepEqual(
+    history.json.revisions.map((r: Json) => [r.seq, r.importedBy, r.source.kind, r.engineVersion]),
+    [
+      [1, 'dev@example.com', 'git', '9.9.9'],
+      [2, 'other@example.com', 'cli', '9.9.9'],
+    ]
+  )
+  assert.deepEqual(history.json.revisions[0].source, { kind: 'git', path: 'collections/billing.json', revision: 'abc1234' })
+  assert.deepEqual(history.json.revisions[0].environments, [{ name: 'staging', digest: DIGEST }])
+  assert.deepEqual(history.json.revisions[1].environments, [])
+  // Each revision opens with its own content and provenance.
+  const open1 = await call(`/api/collections/${first.json.id}?project=${projectA}`, 'dev@example.com')
+  assert.ok(open1.json.rawJson.includes('/v1'))
+  assert.equal(open1.json.revision.seq, 1)
+  const open2 = await call(`/api/collections/${second.json.id}?project=${projectA}`, 'dev@example.com')
+  assert.ok(open2.json.rawJson.includes('/v2'))
+  assert.equal(open2.json.revision.importedBy, 'other@example.com')
+})
+
+test('provenance survives a rename, and identical content never links projects', async () => {
+  const saved = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Old name', 'https://x.example.com'), name: 'Old name' },
+  })
+  const renamed = await call(`/api/collections/${saved.json.id}?project=${projectA}`, 'dev@example.com', {
+    method: 'PATCH',
+    body: { name: 'New name' },
+  })
+  assert.equal(renamed.status, 200)
+  const history = await call(`/api/collections/${saved.json.id}/revisions?project=${projectA}`, 'dev@example.com')
+  assert.equal(history.json.name, 'New name')
+  assert.equal(history.json.revisions[0].importedBy, 'dev@example.com')
+  assert.equal(history.json.revisions[0].seq, 1)
+  // Same bytes in project B: a separate record with its own history, never a duplicate of A's.
+  await setMembership(projectB, { type: 'user', subject: 'dev@example.com' }, 'contributor', 'test')
+  const other = await call(`/api/collections?project=${projectB}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Old name', 'https://x.example.com'), name: 'Old name' },
+  })
+  assert.equal(other.status, 201)
+  assert.ok(!other.json.deduplicated)
+  assert.notEqual(other.json.collectionId, saved.json.collectionId)
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}/revisions?project=${projectB}`, 'dev@example.com')).status,
+    404,
+    'A history is not visible through B'
+  )
+  assert.equal(
+    (
+      await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+        method: 'POST',
+        body: { rawJson: collection('X', 'https://x.example.com'), name: 'X', collectionId: other.json.collectionId },
+      })
+    ).status,
+    404,
+    'cannot add a revision to a collection of another project'
+  )
+})
+
+test('provenance is validated and never carries environment values', async () => {
+  const post = (extra: Record<string, unknown>) =>
+    call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+      method: 'POST',
+      body: { rawJson: collection('P', `https://p${Math.random()}.example.com`), name: 'P', ...extra },
+    })
+  assert.equal((await post({ environments: [{ name: 'prod', digest: 'short' }] })).status, 400)
+  assert.equal((await post({ environments: [{ name: 'prod', digest: DIGEST, values: [{ key: 'token', value: 'secret' }] }] })).status, 400)
+  assert.equal((await post({ environments: 'staging' })).status, 400)
+  assert.equal((await post({ source: { kind: 'ftp' } })).status, 400)
+  assert.equal((await post({ source: { kind: 'git', path: 'x'.repeat(301) } })).status, 400)
+  assert.equal((await post({ source: { kind: 'git', path: 'a\u0000b' } })).status, 400)
+  assert.equal((await post({ source: { kind: 'api' }, environments: [{ name: 'dev', digest: DIGEST }] })).status, 201)
+})
+
+test('deleting the last revision removes the logical collection', async () => {
+  const saved = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Gone', 'https://gone.example.com'), name: 'Gone' },
+  })
+  assert.equal((await call(`/api/collections/${saved.json.id}?project=${projectA}`, 'admin@example.com', { method: 'DELETE' })).status, 200)
+  assert.equal((await call(`/api/collections/${saved.json.id}/revisions?project=${projectA}`, 'dev@example.com')).status, 404)
+})

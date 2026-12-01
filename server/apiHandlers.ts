@@ -9,11 +9,14 @@ import {
   listCollections,
   saveCollection,
   withLibraryScope,
+  currentLibraryProject,
+  sanitizeCollectionName,
 } from './libraryStore'
 import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { ProjectError } from './projectStore'
+import { forgetRevision, parseProvenance, recordRevision, renameLogicalCollection, revisionOf, revisionsOfCollection } from './revisions'
 import { getOidcSettings, teamIdentityActive } from './oidc'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
@@ -136,7 +139,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions)?$/.test(url.pathname)
       const action: Action =
         req.method === 'POST'
           ? 'collection.upload'
@@ -157,7 +160,8 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 }
 
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-  const idMatch = url.pathname.match(/^\/api\/collections\/([^/]+)$/)
+  const idMatch = url.pathname.match(/^\/api\/collections\/([^/]+)$/) ?? url.pathname.match(/^\/api\/collections\/([^/]+)\/revisions$/)
+  const wantsRevisions = /\/revisions$/.test(url.pathname)
   let id: string | null = null
   if (idMatch) {
     try {
@@ -177,7 +181,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   }
 
   try {
-    const mutating = req.method === 'POST' || req.method === 'DELETE'
+    const mutating = req.method === 'POST' || req.method === 'DELETE' || req.method === 'PATCH'
     if (mutating) {
       if (!isSameOriginRequest(req)) {
         sendJson(res, 403, { error: 'Cross-site request blocked.' })
@@ -195,6 +199,30 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       return true
     }
 
+    if (wantsRevisions) {
+      const project = currentLibraryProject()
+      const history = project && isReadMethod(req.method) ? revisionsOfCollection(project, id!.toLowerCase()) : null
+      sendJson(
+        res,
+        history ? 200 : isReadMethod(req.method) ? 404 : 405,
+        history ?? { error: isReadMethod(req.method) ? 'No revision history for this collection.' : 'Method not allowed' }
+      )
+      return true
+    }
+
+    if (req.method === 'PATCH' && id) {
+      const project = currentLibraryProject()
+      const patch = await readJsonBody<{ name?: unknown }>(req, 10_000)
+      const known = project ? revisionOf(project, id.toLowerCase()) : null
+      if (!project || !known) {
+        sendJson(res, 404, { error: 'Collection not found' })
+        return true
+      }
+      renameLogicalCollection(project, known.collectionId, sanitizeCollectionName(patch?.name))
+      sendJson(res, 200, { ok: true })
+      return true
+    }
+
     if (isReadMethod(req.method) && id) {
       const collection = isLibraryVisible() ? await getCollection(id) : null
       if (!collection) {
@@ -209,7 +237,9 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         ip: getClientIp(req),
         requestId: requestIdOf(res),
       })
-      sendJson(res, 200, collection)
+      const project = currentLibraryProject()
+      const revision = project ? revisionOf(project, collection.id) : null
+      sendJson(res, 200, revision ? { ...collection, revision } : collection)
       return true
     }
 
@@ -227,10 +257,21 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       }
 
       const user = getProxyUser(req)
+      const project = currentLibraryProject()
+      const importer = requestActor(req)?.subject ?? user ?? 'unknown'
+      const provenance = project ? parseProvenance(body as { source?: unknown; environments?: unknown }, importer) : null
+      const collectionId =
+        typeof (body as { collectionId?: unknown }).collectionId === 'string'
+          ? ((body as { collectionId: string }).collectionId as string)
+          : undefined
       const meta = await saveCollection(body.rawJson, typeof body.name === 'string' ? body.name : '', undefined, {
         transform: isLibraryRedactionEnabled() ? redactCollection : undefined,
         savedBy: user,
       })
+      if (project && provenance) {
+        const revision = recordRevision(project, meta, provenance, collectionId)
+        Object.assign(meta, { revision: revision.seq, collectionId: revision.collectionId })
+      }
       void recordAudit({
         action: 'save',
         id: meta.id,
@@ -256,6 +297,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       }
       const name = (await listCollections()).find((item) => item.id.toLowerCase() === id!.toLowerCase())?.name
       const removed = await deleteCollection(id)
+      if (removed && currentLibraryProject()) forgetRevision(currentLibraryProject() as string, id.toLowerCase())
       if (removed)
         void recordAudit({
           action: 'delete',
@@ -269,7 +311,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       return true
     }
 
-    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: id ? 'GET, HEAD, DELETE' : 'GET, HEAD, POST' })
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: id ? 'GET, HEAD, PATCH, DELETE' : 'GET, HEAD, POST' })
     return true
   } catch (error) {
     sendError(res, error)
