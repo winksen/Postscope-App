@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.14
+
+- Measured typical latency, slow runs and memory alongside throughput
+- Added median, 95th percentile, peak memory and worker result size budgets with their own tolerances
+- Disclosed the sample count, hardware and warm state with every measurement
+
 ## V0.3.13
 
 - Added representative IAM and hostile-input performance fixtures

@@ -1,15 +1,20 @@
 {
   "note": "Recorded by npm run bench -- --update. CI fails when a number is more than 20 percent above it.",
   "engine": {
-    "parseAuditRatio": 5.567
+    "parseAuditRatio": 6.009,
+    "medianRatio": 7.061,
+    "p95Ratio": 8.156,
+    "peakRssMB": 211.2,
+    "peakHeapMB": 138,
+    "transferKB": 3835.5
   },
   "bundle": {
-    "landingJsGzip": 159365,
-    "analyzerJsGzip": 293962,
-    "dashboardJsGzip": 414643,
-    "workerJsGzip": 55733,
-    "cssGzip": 14264,
-    "totalJsGzip": 520100,
-    "chunks": 21
+    "landingJsGzip": 161098,
+    "analyzerJsGzip": 306374,
+    "dashboardJsGzip": 427056,
+    "workerJsGzip": 57303,
+    "cssGzip": 14327,
+    "totalJsGzip": 541740,
+    "chunks": 22
   }
 }

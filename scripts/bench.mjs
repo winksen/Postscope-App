@@ -28,10 +28,12 @@ import { compactParsed } from '../src/lib/compactResult.ts'
 import { attachEnvironments } from '../src/lib/environment.ts'
 import { RULE_LIST } from '../src/lib/rules.ts'
 import { CORPUS } from './benchCorpus.mjs'
+import { median, percentile, compareToBaseline, TOLERANCES } from './benchStats.mjs'
+import os from 'node:os'
+import v8 from 'node:v8'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(root, 'scripts', 'bench-baseline.json')
-const TOLERANCE = 0.2
 const RUNS = 9
 const WARMUP = 2
 
@@ -77,17 +79,26 @@ function measureEngine() {
   const audit = []
   const compact = []
   let requests = 0
+  let peakHeap = 0
+  let peakRss = 0
+  let transferBytes = 0
   for (let run = 0; run < RUNS + WARMUP; run += 1) {
     const parsed = time(() => parseCollection(JSON.parse(text)))
     const audited = time(() => runAuditDetailed(parsed.value))
     const compacted = time(() => compactParsed(parsed.value))
+    const usage = process.memoryUsage()
+    peakHeap = Math.max(peakHeap, usage.heapUsed)
+    peakRss = Math.max(peakRss, usage.rss)
     if (run >= WARMUP) {
       parse.push(parsed.ms)
       audit.push(audited.ms)
       compact.push(compacted.ms)
+      // What the worker posts back: the compact result, measured as its structured-clone (V8 serialization) size.
+      transferBytes = v8.serialize(compacted.value).length
     }
     requests = parsed.value.requests.length
   }
+  const totals = parse.map((ms, index) => ms + audit[index])
   const parseMs = best(parse)
   const auditMs = best(audit)
   return {
@@ -98,6 +109,22 @@ function measureEngine() {
     auditMs: round(auditMs),
     compactMs: round(best(compact)),
     parseAuditRatio: round((parseMs + auditMs) / calibration, 3),
+    medianRatio: round(median(totals) / calibration, 3),
+    p95Ratio: round(percentile(totals, 95) / calibration, 3),
+    medianMs: round(median(totals)),
+    p95Ms: round(percentile(totals, 95)),
+    peakHeapMB: round(peakHeap / 1048576),
+    peakRssMB: round(peakRss / 1048576),
+    transferKB: round(transferBytes / 1024),
+    profile: {
+      samples: totals.length,
+      warmupRuns: WARMUP,
+      state: `warm: the first ${WARMUP} runs are discarded, the rest are measured in one process`,
+      node: process.version,
+      platform: `${process.platform} ${process.arch}`,
+      cpu: `${os.cpus()[0]?.model.trim() ?? 'unknown'} x${os.cpus().length}`,
+      memoryGB: round(os.totalmem() / 1073741824),
+    },
   }
 }
 
@@ -152,7 +179,12 @@ function measureBundle() {
 }
 
 const BUDGETED = [
-  ['engine', 'parseAuditRatio', 'parse + audit time, relative to the CPU calibration loop'],
+  ['engine', 'parseAuditRatio', 'parse + audit time, fastest run, relative to the CPU calibration loop'],
+  ['engine', 'medianRatio', 'parse + audit time, median run, relative to the CPU calibration loop'],
+  ['engine', 'p95Ratio', 'parse + audit time, 95th percentile, relative to the CPU calibration loop', TOLERANCES.p95],
+  ['engine', 'peakRssMB', 'peak resident memory (MB)', TOLERANCES.memory],
+  ['engine', 'peakHeapMB', 'peak JavaScript heap (MB)', TOLERANCES.memory],
+  ['engine', 'transferKB', 'worker result transfer (KB, structured clone)', TOLERANCES.memory],
   ['bundle', 'landingJsGzip', 'JavaScript for the landing page (gzip bytes)'],
   ['bundle', 'analyzerJsGzip', 'JavaScript to open the analyzer (gzip bytes)'],
   ['bundle', 'dashboardJsGzip', 'JavaScript for the first dashboard view (gzip bytes)'],
@@ -217,7 +249,7 @@ const lines = ['| Metric | Value | Baseline | Change |', '|---|---|---|---|']
 let baseline = null
 if (fs.existsSync(BASELINE_FILE)) baseline = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'))
 const failures = []
-for (const [group, key, label] of BUDGETED) {
+for (const [group, key, label, tolerance = TOLERANCES.default] of BUDGETED) {
   const value = result[group]?.[key]
   if (value === undefined) {
     lines.push(`| ${label} | not measured (run npm run build) | | |`)
@@ -225,10 +257,10 @@ for (const [group, key, label] of BUDGETED) {
     continue
   }
   const base = baseline?.[group]?.[key]
-  const change = base ? (value - base) / base : null
+  const { change, exceeded } = compareToBaseline(value, base, tolerance)
   lines.push(`| ${label} | ${value} | ${base ?? '-'} | ${change === null ? '-' : `${change >= 0 ? '+' : ''}${round(change * 100)}%`} |`)
-  if (flag('--check') && base && change > TOLERANCE)
-    failures.push(`${key} is ${round(change * 100)}% above the baseline (${value} vs ${base}, limit +${TOLERANCE * 100}%)`)
+  if (flag('--check') && exceeded)
+    failures.push(`${key} is ${round(change * 100)}% above the baseline (${value} vs ${base}, limit +${tolerance * 100}%)`)
 }
 
 const e = result.engine
@@ -262,10 +294,18 @@ if (process.env.GITHUB_STEP_SUMMARY)
 
 if (flag('--update')) {
   // The slowest of three passes, so the baseline is not a lucky run and the 20 percent margin sits above normal noise.
-  const slowest = Math.max(e.parseAuditRatio, ...Array.from({ length: 2 }, () => measureEngine().parseAuditRatio))
+  const measured = Array.from({ length: 2 }, () => measureEngine())
+  const slowest = Math.max(e.parseAuditRatio, ...measured.map((m) => m.parseAuditRatio))
   const next = {
     note: 'Recorded by npm run bench -- --update. CI fails when a number is more than 20 percent above it.',
-    engine: { parseAuditRatio: slowest },
+    engine: {
+      parseAuditRatio: slowest,
+      medianRatio: Math.max(e.medianRatio, ...measured.map((m) => m.medianRatio)),
+      p95Ratio: Math.max(e.p95Ratio, ...measured.map((m) => m.p95Ratio)),
+      peakRssMB: Math.max(e.peakRssMB, ...measured.map((m) => m.peakRssMB)),
+      peakHeapMB: Math.max(e.peakHeapMB, ...measured.map((m) => m.peakHeapMB)),
+      transferKB: e.transferKB,
+    },
     bundle: result.bundle,
   }
   fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`)
