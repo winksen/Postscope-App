@@ -9,6 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { bulkTriage } from './bulkTriage'
 import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
 import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
 import { etag, ifMatch } from './concurrency'
@@ -45,7 +46,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -95,6 +96,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
     if (projectId && match?.[2] === 'inbox') return await handleInbox(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'views') return await handleViews(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'assigned') return await handleAssigned(req, res, url, actor, projectId)
@@ -212,6 +214,32 @@ async function handleOwnership(
     return true
   }
   sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
+}
+
+/**
+ * `POST /api/projects/:id/bulk`: one status or owner change for many findings, chosen by `targets` or by a `query`.
+ * `dryRun: true` only previews. The role is checked for the project, each finding is rechecked on its own, and the
+ * answer lists every failure with a reason and a retry list; it is never reported as all or nothing.
+ */
+async function handleBulk(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  const body = await readJsonBody<{ action?: unknown; targets?: unknown; query?: unknown; dryRun?: unknown }>(req, 100_000)
+  await authorize(actor, projectId, body?.dryRun === true ? 'collection.list' : 'collection.upload')
+  const outcome = bulkTriage(projectId, body ?? {}, { subject: actor.subject, groups: actor.groups }, await membersOf(projectId), actor.id)
+  if (!outcome.dryRun)
+    void recordAudit({
+      action: 'bulk.triage',
+      id: projectId,
+      target: `applied:${outcome.applied};failed:${outcome.failed}`,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+  sendJson(res, 200, outcome)
   return true
 }
 

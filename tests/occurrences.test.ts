@@ -378,3 +378,80 @@ test('the inbox shows new, unowned and overdue findings, saved views reproduce t
   assert.equal((await call(`/api/projects/${projectA}/views?id=${saved.json.id}`, 'admin@example.com', { method: 'DELETE' })).status, 200)
   assert.equal((await call(`/api/projects/${projectA}/views?id=${shared.json.id}`, 'dev@example.com', { method: 'DELETE' })).status, 403)
 })
+
+const bulk = (body: Record<string, unknown>, as = 'dev@example.com', project = projectA) =>
+  call(`/api/projects/${project}/bulk`, as, { method: 'POST', body })
+
+test('bulk triage previews, applies per finding and reports partial failures with a retry list', async () => {
+  const { first } = await twoRevisions()
+  const items = (await post(first.id, [occ(1), occ(2), occ(3), occ(4)])).json.occurrences as Json[]
+  const ids = items.map((o) => o.workflowId as string)
+  await setStatus(first.id, ids[1], 'accepted_risk')
+
+  const action = { type: 'status', status: 'in_progress' }
+  const preview = await bulk({ action, targets: ids.map((workflowId) => ({ workflowId })), dryRun: true })
+  assert.equal(preview.status, 200, JSON.stringify(preview.json))
+  assert.equal(preview.json.applied, 0)
+  assert.equal(preview.json.scope.count, 4)
+  assert.equal(
+    (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json.counts.byStatus.in_progress,
+    0,
+    'a preview changes nothing'
+  )
+
+  // One finding changes after the person selected it; one is a stranger's workflow id; one is a viewer-forbidden change below.
+  await setStatus(first.id, ids[2], 'accepted_risk')
+  const outcome = await bulk({
+    action,
+    targets: [
+      { workflowId: ids[0], expectStatus: 'open' },
+      { workflowId: ids[2], expectStatus: 'open' },
+      { workflowId: ids[3], expectStatus: 'open' },
+      { workflowId: 'fo1_' + 'a'.repeat(24) },
+    ],
+  })
+  assert.equal(outcome.status, 200)
+  assert.equal(outcome.json.applied, 2)
+  assert.equal(outcome.json.failed, 2)
+  const byId = Object.fromEntries(outcome.json.results.map((r: Json) => [r.workflowId, r]))
+  assert.equal(byId[ids[0]].ok, true)
+  assert.match(byId[ids[2]].reason, /changed since you selected it \(now accepted_risk\)/)
+  assert.match(byId['fo1_' + 'a'.repeat(24)].reason, /not found/)
+  assert.deepEqual(outcome.json.retry.map((t: Json) => t.workflowId).sort(), [ids[2], 'fo1_' + 'a'.repeat(24)].sort())
+
+  // Bulk owner change by query; the owner must be a member.
+  assert.equal(
+    (await bulk({ action: { type: 'owner', owner: { subject: 'nobody@example.com' } }, targets: [{ workflowId: ids[0] }] })).status,
+    400
+  )
+  const owned = await bulk({
+    action: { type: 'owner', owner: { subject: 'dev@example.com' }, dueDate: '2099-05-05' },
+    query: { status: ['open', 'in_progress'] },
+  })
+  assert.equal(owned.status, 200, JSON.stringify(owned.json))
+  assert.equal(owned.json.scope.mode, 'query')
+  assert.equal(owned.json.applied, 2)
+  assert.equal((await call(`/api/projects/${projectA}/inbox?owner=me`, 'dev@example.com')).json.total, 2)
+})
+
+test('bulk triage checks the role, the project and the size', async () => {
+  const { first } = await twoRevisions()
+  const ids = ((await post(first.id, [occ(1)])).json.occurrences as Json[]).map((o) => o.workflowId as string)
+  const action = { type: 'status', status: 'in_progress' }
+  assert.equal((await bulk({ action, targets: [{ workflowId: ids[0] }] }, 'view@example.com')).status, 403)
+  assert.equal(
+    (await bulk({ action, targets: [{ workflowId: ids[0] }], dryRun: true }, 'view@example.com')).status,
+    200,
+    'a viewer may preview'
+  )
+  assert.equal((await bulk({ action, targets: [{ workflowId: ids[0] }] }, 'stranger@example.com')).status, 404)
+  const other = await bulk({ action, targets: [{ workflowId: ids[0] }] }, 'admin@example.com', projectB)
+  assert.equal(other.json.results[0].ok, false, 'another project cannot reach the finding')
+  assert.equal((await bulk({ action: { type: 'status', status: 'verified_resolved' }, targets: [{ workflowId: ids[0] }] })).status, 400)
+  assert.equal(
+    (await bulk({ action, targets: Array.from({ length: 201 }, (_, i) => ({ workflowId: 'fo1_' + i.toString(16).padStart(24, '0') })) }))
+      .status,
+    400
+  )
+  assert.equal((await bulk({ action, targets: [] })).status, 400)
+})

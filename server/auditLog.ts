@@ -9,7 +9,7 @@ import { currentLibraryProject } from './libraryStore'
  * `data/audit/library-YYYY-MM.jsonl`. Entries name the collection and the actor but never contain collection
  * content or credentials. A failure to write an entry is logged and does not block the request.
  */
-export type AuditAction = 'save' | 'open' | 'delete' | 'member.set' | 'member.remove' | 'policy.set'
+export type AuditAction = 'save' | 'open' | 'delete' | 'member.set' | 'member.remove' | 'policy.set' | 'bulk.triage'
 
 export interface AuditEntry {
   action: AuditAction
