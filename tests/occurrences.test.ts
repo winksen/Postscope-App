@@ -455,3 +455,48 @@ test('bulk triage checks the role, the project and the size', async () => {
   )
   assert.equal((await bulk({ action, targets: [] })).status, 400)
 })
+
+test('notes and tracker links are sanitized, attributed and removable only by their author or an administrator', async () => {
+  const { first } = await twoRevisions()
+  const wf = (await post(first.id, [occ(1)])).json.occurrences[0].workflowId as string
+  const note = (body: Record<string, unknown>, as = 'dev@example.com') =>
+    call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}`, as, { method: 'POST', body: { workflowId: wf, ...body } })
+
+  assert.equal((await note({ text: '<script>alert(1)</script>' })).status, 400)
+  assert.equal((await note({ kind: 'reference', url: 'http://tracker.example.com/1' })).status, 400)
+  assert.equal((await note({ text: 'fine' }, 'view@example.com')).status, 403)
+  const token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+  const saved = await note({ kind: 'rationale', text: `Token ${token} was rotated` })
+  assert.equal(saved.status, 201, JSON.stringify(saved.json))
+  assert.equal(saved.json.redacted, 1)
+  assert.ok(!JSON.stringify(saved.json).includes(token))
+  const link = await note({ kind: 'reference', url: 'https://tracker.example.com/PAY-7?auth=abc', label: 'PAY-7' })
+  assert.equal(link.json.url, 'https://tracker.example.com/PAY-7')
+  assert.equal(link.json.strippedLink, true)
+
+  const listed = (await call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}&workflowId=${wf}`, 'view@example.com'))
+    .json.notes as Json[]
+  assert.deepEqual(
+    listed.map((n) => [n.kind, n.author === actorId('proxy', 'dev@example.com')]),
+    [
+      ['rationale', true],
+      ['reference', true],
+    ]
+  )
+  assert.ok(!JSON.stringify(listed).includes(token))
+
+  const remove = (id: string, as: string) =>
+    call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}`, as, { method: 'POST', body: { workflowId: wf, remove: id } })
+  assert.equal((await remove(listed[0].id, 'view@example.com')).status, 403)
+  assert.equal((await remove(listed[0].id, 'dev@example.com')).status, 200)
+  assert.equal((await remove(listed[1].id, 'admin@example.com')).status, 200)
+  assert.equal(
+    (await call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}&workflowId=${wf}`, 'dev@example.com')).json.notes
+      .length,
+    0
+  )
+  assert.equal(
+    (await call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}&workflowId=fo1_nope`, 'dev@example.com')).status,
+    404
+  )
+})

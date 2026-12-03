@@ -27,7 +27,8 @@ import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
-import { ProjectError, membersOf } from './projectStore'
+import { ProjectError, membersOf, roleIn } from './projectStore'
+import { addNote, listNotes, removeNote } from './findingNotes'
 import { isMember, isOverdue, ownerState, parseDueDate, parseOwner, type FindingOwner } from '../src/lib/findingOwner'
 import {
   decorationFor,
@@ -194,7 +195,9 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner))?$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner|notes))?$/.test(
+        url.pathname
+      )
       const action: Action =
         req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
@@ -217,10 +220,13 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
-    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner)$/)
+    url.pathname.match(
+      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes)$/
+    )
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
   const wantsOwner = /\/occurrences\/owner$/.test(url.pathname)
+  const wantsNotes = /\/occurrences\/notes$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -294,6 +300,40 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         { collections: capped ? all.slice(0, LEGACY_LIST_CAP) : all, ...(capped ? { truncated: true, total: all.length } : {}) },
         { Deprecation: 'true', Link: '</api/collections?limit=25>; rel="successor-version"' }
       )
+      return true
+    }
+
+    if (wantsNotes) {
+      const project = currentLibraryProject()
+      if (!project) {
+        sendJson(res, 404, { error: 'Not found' })
+        return true
+      }
+      const actor = requestActor(req)
+      const by = actor?.id ?? getProxyUser(req) ?? 'unknown'
+      if (isReadMethod(req.method)) {
+        sendJson(res, 200, { notes: listNotes(project, id!.toLowerCase(), url.searchParams.get('workflowId') ?? '') })
+        return true
+      }
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+        return true
+      }
+      const body = await readJsonBody<{
+        workflowId?: unknown
+        remove?: unknown
+        kind?: unknown
+        text?: unknown
+        url?: unknown
+        label?: unknown
+      }>(req, 20_000)
+      if (typeof body?.workflowId !== 'string') throw new ProjectError(400, 'workflowId is required.')
+      if (typeof body.remove === 'string') {
+        removeNote(project, id!.toLowerCase(), body.workflowId, body.remove, by, !!actor && (await roleIn(actor, project)) === 'admin')
+        sendJson(res, 200, { ok: true })
+        return true
+      }
+      sendJson(res, 201, addNote(project, id!.toLowerCase(), body.workflowId, body, by))
       return true
     }
 

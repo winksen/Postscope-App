@@ -227,6 +227,26 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX saved_views_project ON saved_views (project_id)')
     },
   },
+  {
+    version: 11,
+    up(tx) {
+      // Short sanitized notes, rationales and tracker links on an occurrence. Removal keeps the row and who removed it.
+      tx.run(`CREATE TABLE finding_notes (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES finding_occurrences(workflow_id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        body TEXT,
+        url TEXT,
+        label TEXT,
+        redacted INTEGER NOT NULL DEFAULT 0,
+        author TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        removed_at INTEGER,
+        removed_by TEXT
+      )`)
+      tx.run('CREATE INDEX finding_notes_workflow ON finding_notes (workflow_id)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
