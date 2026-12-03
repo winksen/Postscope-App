@@ -1,3 +1,4 @@
+import type { FindingOwner } from './findingOwner'
 import type { FindingStatus } from './findingLifecycle'
 import { sha256Hex } from './sha256'
 
@@ -31,6 +32,8 @@ export interface OccurrenceRecord extends SeenOccurrence {
   aliasOf?: string
   /** Human status (see findingLifecycle.ts). Not set by reconciliation itself. */
   status?: FindingStatus
+  owner?: FindingOwner
+  dueDate?: string
 }
 
 export interface ReconcileSummary {

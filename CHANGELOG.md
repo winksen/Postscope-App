@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.2
+
+- Added accountable owners and due dates for findings
+- Validated owners against project membership and kept every reassignment in a history
+- Added an assigned-work view and an explicit unassigned state for removed members
+
 ## V0.4.1
 
 - Added open, in-progress, accepted-risk and verified-resolved states

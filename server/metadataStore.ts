@@ -175,6 +175,27 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 8,
+    up(tx) {
+      // Accountable owner (person or team) and due date of an occurrence, and every reassignment.
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN owner_type TEXT')
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN owner_ref TEXT')
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN due_date TEXT')
+      tx.run('CREATE INDEX finding_occurrences_owner ON finding_occurrences (project_id, owner_type, owner_ref)')
+      tx.run(`CREATE TABLE finding_assignment_history (
+        workflow_id TEXT NOT NULL REFERENCES finding_occurrences(workflow_id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        owner_type TEXT,
+        owner_ref TEXT,
+        due_date TEXT,
+        changed_at INTEGER NOT NULL,
+        changed_by TEXT NOT NULL,
+        reason TEXT,
+        PRIMARY KEY (workflow_id, seq)
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

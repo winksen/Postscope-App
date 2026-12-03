@@ -10,6 +10,8 @@ import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
 import { etag, ifMatch } from './concurrency'
+import { assignedTo } from './occurrenceStore'
+import { isOverdue, ownerState } from '../src/lib/findingOwner'
 import { PolicyInvalidError, getProjectPolicy, projectPolicyHistory, setProjectPolicy } from './projectPolicy'
 import {
   ConflictError,
@@ -39,7 +41,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 /** `/api/bootstrap` and `/api/projects`. Every answer needs a resolved actor; a non member learns nothing about a project. */
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
-  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy))?)?$/)
+  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned))?)?$/)
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
@@ -87,6 +89,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     const projectId = match?.[1] ? decodeURIComponent(match[1]) : null
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'assigned') return await handleAssigned(req, res, url, actor, projectId)
     if (!projectId) {
       if (req.method === 'GET' || req.method === 'HEAD') {
         const entries = await projectsFor(actor)
@@ -148,6 +151,30 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+/** `GET /api/projects/:id/assigned`: open work assigned to the caller (or to a person, for reviewers) and their teams. */
+async function handleAssigned(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  const role = await authorize(actor, projectId, 'collection.list')
+  const asked = url.searchParams.get('owner')
+  let who = { subject: actor.subject, groups: actor.groups }
+  if (asked && asked !== 'me') {
+    if (role !== 'admin' && role !== 'reviewer')
+      throw new ProjectError(403, "Only reviewers and administrators can look at another person's work.")
+    who = { subject: asked, groups: [] }
+  }
+  const members = await membersOf(projectId)
+  const items = assignedTo(projectId, who).map((item) => ({
+    ...item,
+    ownerState: ownerState(item.owner, members),
+    overdue: isOverdue(item.dueDate, item.status ?? 'open'),
+  }))
+  sendJson(res, 200, { items })
+  return true
 }
 
 /** `GET/PUT /api/projects/:id/policy`: the project's published policy. Reading needs policy.read, publishing policy.write. */

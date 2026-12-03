@@ -13,6 +13,7 @@ import {
   statusAfterScan,
   type FindingStatus,
 } from '../src/lib/findingLifecycle'
+import type { FindingOwner } from '../src/lib/findingOwner'
 import { RULES } from '../src/lib/rules'
 import { ProjectError, metadataDatabase } from './projectStore'
 
@@ -30,6 +31,9 @@ interface Row {
   resolved_revision: number | null
   alias_of: string | null
   status: string
+  owner_type: string | null
+  owner_ref: string | null
+  due_date: string | null
 }
 
 const toRecord = (row: Row): OccurrenceRecord => ({
@@ -44,6 +48,9 @@ const toRecord = (row: Row): OccurrenceRecord => ({
   ...(row.resolved_revision !== null ? { resolvedRevision: row.resolved_revision } : {}),
   ...(row.alias_of ? { aliasOf: row.alias_of } : {}),
   status: isFindingStatus(row.status) ? row.status : 'open',
+  ...(row.owner_type === 'user' && row.owner_ref ? { owner: { type: 'user' as const, subject: row.owner_ref } } : {}),
+  ...(row.owner_type === 'group' && row.owner_ref ? { owner: { type: 'group' as const, group: row.owner_ref } } : {}),
+  ...(row.due_date ? { dueDate: row.due_date } : {}),
 })
 
 /** Validates what a client sends. Only fingerprints, rule ids, request ids and locations are accepted; there is no field for a value. */
@@ -169,6 +176,129 @@ export function setOccurrenceStatus(
     if (!canTransition(from, to)) throw new ProjectError(400, `A finding cannot move from ${from} to ${to}.`)
     writeStatus(tx, workflow, from, to, by, typeof note === 'string' ? note : null, Date.now())
     return toRecord(tx.get<Row>('SELECT * FROM finding_occurrences WHERE workflow_id = ?', workflow) as Row)
+  })
+}
+
+export function assignmentHistory(projectId: string, workflow: string) {
+  return metadataDatabase().transaction((tx) =>
+    tx
+      .all<{
+        seq: number
+        owner_type: string | null
+        owner_ref: string | null
+        due_date: string | null
+        changed_at: number
+        changed_by: string
+        reason: string | null
+      }>(
+        `SELECT h.* FROM finding_assignment_history h JOIN finding_occurrences o ON o.workflow_id = h.workflow_id
+         WHERE h.workflow_id = ? AND o.project_id = ? ORDER BY h.seq`,
+        workflow,
+        projectId
+      )
+      .map((row) => ({
+        seq: row.seq,
+        owner:
+          row.owner_type && row.owner_ref
+            ? row.owner_type === 'group'
+              ? { type: 'group', group: row.owner_ref }
+              : { type: 'user', subject: row.owner_ref }
+            : null,
+        dueDate: row.due_date ?? undefined,
+        at: row.changed_at,
+        by: row.changed_by,
+        reason: row.reason ?? undefined,
+      }))
+  )
+}
+
+/**
+ * Sets the owner and the due date. The caller has already checked that the owner is a project member. `undefined` keeps
+ * the current value, `null` clears it. Every change is recorded with who made it.
+ */
+export function assignOccurrence(
+  projectId: string,
+  recordId: string,
+  workflow: string,
+  change: { owner?: FindingOwner | null; dueDate?: string | null; reason?: string },
+  by: string
+): OccurrenceRecord {
+  return metadataDatabase().transaction((tx) => {
+    const own = tx.get<{ collection_id: string }>(
+      'SELECT collection_id FROM revisions WHERE id = ? AND project_id = ?',
+      recordId,
+      projectId
+    )
+    if (!own) throw new ProjectError(404, 'Collection not found')
+    const row = tx.get<Row>(
+      'SELECT * FROM finding_occurrences WHERE workflow_id = ? AND project_id = ? AND collection_id = ?',
+      workflow,
+      projectId,
+      own.collection_id
+    )
+    if (!row) throw new ProjectError(404, 'Occurrence not found')
+    const ownerType = change.owner === undefined ? row.owner_type : change.owner ? change.owner.type : null
+    const ownerRef =
+      change.owner === undefined
+        ? row.owner_ref
+        : change.owner
+          ? change.owner.type === 'group'
+            ? change.owner.group
+            : change.owner.subject
+          : null
+    const due = change.dueDate === undefined ? row.due_date : change.dueDate
+    if (ownerType === row.owner_type && ownerRef === row.owner_ref && due === row.due_date) return toRecord(row)
+    const seq =
+      (tx.get<{ n: number }>('SELECT COALESCE(MAX(seq), 0) AS n FROM finding_assignment_history WHERE workflow_id = ?', workflow)?.n ?? 0) +
+      1
+    const now = Date.now()
+    tx.run(
+      'UPDATE finding_occurrences SET owner_type = ?, owner_ref = ?, due_date = ?, updated_at = ? WHERE workflow_id = ?',
+      ownerType,
+      ownerRef,
+      due,
+      now,
+      workflow
+    )
+    tx.run(
+      'INSERT INTO finding_assignment_history (workflow_id, seq, owner_type, owner_ref, due_date, changed_at, changed_by, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      workflow,
+      seq,
+      ownerType,
+      ownerRef,
+      due,
+      now,
+      by,
+      change.reason ?? null
+    )
+    return toRecord(tx.get<Row>('SELECT * FROM finding_occurrences WHERE workflow_id = ?', workflow) as Row)
+  })
+}
+
+/** Work assigned to a person or one of their teams, across the collections of a project. */
+export function assignedTo(projectId: string, who: { subject: string; groups: readonly string[] }) {
+  const refs = [['user', who.subject.trim().toLowerCase()], ...who.groups.map((group) => ['group', group])]
+  return metadataDatabase().transaction((tx) => {
+    const found: Array<OccurrenceRecord & { collectionId: string; collectionName: string; recordId: string }> = []
+    for (const [type, ref] of refs) {
+      const rows = tx.all<Row & { collection_id: string }>(
+        'SELECT * FROM finding_occurrences WHERE project_id = ? AND owner_type = ? AND owner_ref = ? AND status != ? ORDER BY due_date IS NULL, due_date, rule_id LIMIT 500',
+        projectId,
+        type,
+        ref,
+        'verified_resolved'
+      )
+      for (const row of rows) {
+        const latest = tx.get<{ id: string }>(
+          'SELECT id FROM revisions WHERE collection_id = ? AND project_id = ? ORDER BY seq DESC LIMIT 1',
+          row.collection_id,
+          projectId
+        )
+        const name = tx.get<{ name: string }>('SELECT name FROM collections WHERE id = ?', row.collection_id)?.name ?? ''
+        found.push({ ...toRecord(row), collectionId: row.collection_id, collectionName: name, recordId: latest?.id ?? '' })
+      }
+    }
+    return found
   })
 }
 

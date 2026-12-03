@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
+  assignOccurrence,
+  assignmentHistory,
   listOccurrences,
   occurrenceCounts,
   parseSeenOccurrences,
@@ -25,7 +27,8 @@ import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
-import { ProjectError } from './projectStore'
+import { ProjectError, membersOf } from './projectStore'
+import { isMember, isOverdue, ownerState, parseDueDate, parseOwner, type FindingOwner } from '../src/lib/findingOwner'
 import {
   decorationFor,
   forgetRevision,
@@ -191,7 +194,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/status)?$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner))?$/.test(url.pathname)
       const action: Action =
         req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
@@ -214,9 +217,10 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
-    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status)$/)
+    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner)$/)
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
+  const wantsOwner = /\/occurrences\/owner$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -293,6 +297,37 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       return true
     }
 
+    if (wantsOwner) {
+      const project = currentLibraryProject()
+      if (!project || req.method !== 'POST') {
+        sendJson(res, project ? 405 : 404, { error: project ? 'Method not allowed' : 'Not found' })
+        return true
+      }
+      const body = await readJsonBody<{ workflowId?: unknown; owner?: unknown; dueDate?: unknown; reason?: unknown }>(req, 20_000)
+      if (typeof body?.workflowId !== 'string') throw new ProjectError(400, 'workflowId is required.')
+      let owner: FindingOwner | null | undefined
+      let dueDate: string | null | undefined
+      try {
+        owner = Object.hasOwn(body, 'owner') ? parseOwner(body.owner) : undefined
+        dueDate = Object.hasOwn(body, 'dueDate') ? parseDueDate(body.dueDate) : undefined
+      } catch (error) {
+        throw new ProjectError(400, error instanceof Error ? error.message : 'Invalid owner or due date.')
+      }
+      if (owner && !isMember(owner, await membersOf(project))) throw new ProjectError(400, 'The owner must be a member of this project.')
+      if (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 300))
+        throw new ProjectError(400, 'reason must be text of at most 300 characters.')
+      const actor = requestActor(req)
+      const record = assignOccurrence(
+        project,
+        id!.toLowerCase(),
+        body.workflowId,
+        { owner, dueDate, reason: body.reason as string | undefined },
+        actor?.id ?? getProxyUser(req) ?? 'unknown'
+      )
+      sendJson(res, 200, { occurrence: record, history: assignmentHistory(project, record.workflowId) })
+      return true
+    }
+
     if (wantsStatus) {
       const project = currentLibraryProject()
       if (!project || req.method !== 'POST') {
@@ -326,7 +361,16 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         if (!history) sendJson(res, 404, { error: 'Collection not found' })
         else {
           const occurrences = listOccurrences(project, history.collectionId)
-          sendJson(res, 200, { collectionId: history.collectionId, occurrences, counts: occurrenceCounts(occurrences) })
+          const members = await membersOf(project)
+          sendJson(res, 200, {
+            collectionId: history.collectionId,
+            occurrences: occurrences.map((item) => ({
+              ...item,
+              ownerState: ownerState(item.owner, members),
+              overdue: isOverdue(item.dueDate, item.status ?? 'open'),
+            })),
+            counts: occurrenceCounts(occurrences),
+          })
         }
         return true
       }

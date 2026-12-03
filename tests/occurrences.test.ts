@@ -24,7 +24,7 @@ Object.assign(process.env, {
 })
 
 const { createRequestHandler } = await import('../server/requestPipeline')
-const { resetProjectStore, setMembership } = await import('../server/projectStore')
+const { resetProjectStore, setMembership, removeMembership } = await import('../server/projectStore')
 const { resetLibraryCache } = await import('../server/libraryStore')
 const { actorId } = await import('../server/identity')
 const { rateLimiter } = await import('../server/security')
@@ -207,4 +207,56 @@ test('status changes are role checked and guard against concurrent edits', async
   assert.equal((await setStatus(first.id, id, 'bogus')).status, 400)
   assert.equal((await setStatus(first.id, id, 'in_progress', 'dev@example.com', { expectedStatus: 'open' })).status, 200)
   assert.equal((await setStatus(first.id, id, 'accepted_risk', 'dev@example.com', { expectedStatus: 'open' })).status, 409)
+})
+
+const assign = (id: string, workflowId: string, body: Record<string, unknown>, as = 'dev@example.com') =>
+  call(`/api/collections/${id}/occurrences/owner?project=${projectA}`, as, { method: 'POST', body: { workflowId, ...body } })
+
+test('owners must be project members, due dates are validated and every reassignment is kept', async () => {
+  const { first } = await twoRevisions()
+  const wf = (await post(first.id, [occ(1), occ(2)])).json.occurrences[0].workflowId as string
+
+  assert.equal((await assign(first.id, wf, { owner: { subject: 'nobody@example.com' } })).status, 400, 'not a member')
+  assert.equal((await assign(first.id, wf, { owner: { subject: 'dev@example.com' }, dueDate: '2026-02-30' })).status, 400)
+  assert.equal((await assign(first.id, wf, { owner: { subject: 'dev@example.com' }, dueDate: 'soon' })).status, 400)
+  assert.equal((await assign(first.id, wf, { owner: { subject: 'dev@example.com' } }, 'view@example.com')).status, 403)
+
+  const one = await assign(first.id, wf, { owner: { subject: 'dev@example.com' }, dueDate: '2099-01-31', reason: 'payments owner' })
+  assert.equal(one.status, 200, JSON.stringify(one.json))
+  assert.deepEqual(one.json.occurrence.owner, { type: 'user', subject: 'dev@example.com' })
+  const two = await assign(first.id, wf, { owner: { subject: 'view@example.com' } })
+  assert.equal(two.json.occurrence.dueDate, '2099-01-31', 'the due date is kept when only the owner changes')
+  const cleared = await assign(first.id, wf, { owner: null, dueDate: null })
+  assert.equal(cleared.json.occurrence.owner, undefined)
+  assert.deepEqual(
+    cleared.json.history.map((h: Json) => [h.owner?.subject ?? null, h.dueDate ?? null]),
+    [
+      ['dev@example.com', '2099-01-31'],
+      ['view@example.com', '2099-01-31'],
+      [null, null],
+    ]
+  )
+})
+
+test('an owner finds their work, and a removed member leaves an explicit unassigned state', async () => {
+  const { first } = await twoRevisions()
+  const items = (await post(first.id, [occ(1), occ(2)])).json.occurrences as Json[]
+  await assign(first.id, items[0].workflowId, { owner: { subject: 'dev@example.com' }, dueDate: '2000-01-01' })
+  await assign(first.id, items[1].workflowId, { owner: { subject: 'view@example.com' } })
+
+  const mine = (await call(`/api/projects/${projectA}/assigned?owner=me`, 'dev@example.com')).json.items as Json[]
+  assert.equal(mine.length, 1)
+  assert.equal(mine[0].workflowId, items[0].workflowId)
+  assert.equal(mine[0].overdue, true)
+  assert.equal(mine[0].collectionName, 'Billing')
+  assert.equal((await call(`/api/projects/${projectA}/assigned?owner=view@example.com`, 'dev@example.com')).status, 403)
+  assert.equal((await call(`/api/projects/${projectA}/assigned?owner=view@example.com`, 'admin@example.com')).json.items.length, 1)
+  assert.equal((await call(`/api/projects/${projectA}/assigned`, 'stranger@example.com')).status, 404)
+
+  assert.equal(await removeMembership(projectA, { type: 'user', subject: 'view@example.com' }), true)
+  const listed = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json.occurrences as Json[]
+  const orphan = listed.find((o) => o.workflowId === items[1].workflowId)
+  assert.equal(orphan.ownerState, 'unassigned')
+  assert.equal(orphan.owner.subject, 'view@example.com', 'the previous owner stays visible')
+  assert.equal(listed.find((o) => o.workflowId === items[0].workflowId).ownerState, 'active')
 })
