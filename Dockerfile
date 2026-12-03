@@ -14,7 +14,7 @@ RUN npm run build && npm run build:node
 FROM node:24-alpine AS runtime
 WORKDIR /app
 
-ARG APP_VERSION=0.3.30
+ARG APP_VERSION=0.3.31
 
 LABEL org.opencontainers.image.title="PostScope"
 LABEL org.opencontainers.image.description="Offline-capable Postman collection analyzer"
@@ -41,7 +41,7 @@ EXPOSE 3010
 VOLUME ["/app/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3010)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3010)+'/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Run node directly (not via npm) so SIGTERM reaches the server for a graceful shutdown.
 CMD ["node", "dist-node/server.js"]

@@ -59,6 +59,7 @@ Set these variables on the container or host process:
 | `ALLOW_UNAUTHENTICATED_TEAM_STORAGE` | `false` | `true`, `false` | Lets `LOGGING_MODE=hybrid` or `on` start without `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`. Only for a network that is already isolated; the server logs a warning at every start. |
 | `TRUST_PROXY` | `false` | `true`, `false` | Trust `X-Forwarded-For` / `X-Forwarded-Host` from a reverse proxy. Leave `false` when clients connect directly. |
 | `TRUST_PROXY_HOPS` | `1` | Integer 1 to 10 | Number of trusted proxies in front of PostScope (only with `TRUST_PROXY=true`). The client IP is the entry that many positions from the right of `X-Forwarded-For`; entries further left are client-controlled and ignored. Use `2` for a CDN plus a load balancer. |
+| `STORAGE_MIN_FREE_MB` | `100` | 0 to 100000000 | Free space on the data volume below which `/api/ready` reports `not_ready` (`low_space`) and saves are refused with an explanation. `0` turns the check off. |
 | `HEALTH_EXPOSE_VERSION` | `true` | `true`, `false` | When `false`, the unauthenticated `/api/health` endpoint omits `version`. `/api/config` is behind Basic auth when it is enabled. |
 
 Logging modes:
@@ -476,6 +477,17 @@ npm run library:migrate -- --owner first.admin@example.com --finalize
 ```
 
 The dry run prints how many records are plaintext, encrypted or unreadable and changes nothing. The real run backs up every record with a manifest of hashes (`DATA_DIR/library-backup/<time>/`), creates the project, makes `--owner` its administrator, copies each record byte for byte (same id, same encryption), verifies every copy by hash and reads it back through the library, and records progress in `library/migration.json`. If it is interrupted, run the same command again: it resumes and creates no second copy. A copy that differs from an existing record is reported as a conflict and nothing is marked complete. Originals are never deleted; `--finalize` (after a complete run) moves them to `library/legacy-migrated/`. From a compiled install use `node dist-node/library.js migrate ...`.
+
+### Liveness and readiness
+
+Two public probes, neither needs a login:
+
+| Endpoint | Answers | Use it for |
+|---|---|---|
+| `GET /api/health` | `200` while the process answers: `status`, `version` (unless hidden), `uptimeSeconds`. It does no disk or key work. | Liveness: restart the container when this stops answering. |
+| `GET /api/ready` | `200` `ready` or `503` `not_ready`, with `checks` for `schema`, `encryption`, `storage`, `capacity` and `audit`, each `ok`, `fail` or `skipped` and, on failure, a reason code. | Readiness: stop routing traffic to an instance that cannot do its job. The Docker `HEALTHCHECK` uses it. |
+
+Reason codes: `key_invalid` (the library encryption key is missing, malformed or unreadable), `key_failed` (the key cannot encrypt and decrypt), `read_only` (the library or audit folder cannot be written), `low_space` (less than `STORAGE_MIN_FREE_MB` free), `schema_newer` (the metadata database was written by a newer PostScope), `schema_unreadable`, `timeout`. The answer never includes paths, key ids or settings, and each check is stopped after 2 seconds; results are cached for 2 seconds and concurrent probes share one run, so probing often costs almost nothing. The server log records a change of state once, with the same codes. When a save fails because of the volume, the person sees why (`507` out of disk space, `503` volume read-only) instead of a generic error.
 
 ### Backup, verification and restore
 

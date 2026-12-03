@@ -3,7 +3,15 @@ import { INPUT_LIMITS, jsonNestingDepth, utf8ByteLength } from '../src/lib/input
 import fs from 'node:fs/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import path from 'node:path'
-import { getDataDir, getLibraryDir, getLibraryEncryption, getLibraryLimits, getMaxCollectionBytes } from './runtimeConfig'
+import {
+  getDataDir,
+  getLibraryDir,
+  getLibraryEncryption,
+  getLibraryLimits,
+  getMaxCollectionBytes,
+  getStorageMinFreeBytes,
+} from './runtimeConfig'
+import { freeBytes } from './readiness'
 import { log } from './logger'
 import { DecryptionError, decryptRecord, encryptRecord, isEnvelope, keyedHash, warnOnce, type EncryptionKeys } from './libraryCrypto'
 
@@ -412,6 +420,19 @@ export interface SaveOptions {
   savedBy?: string | null
 }
 
+/** A write that failed because of the volume, in words a person can act on. Anything else is passed on unchanged. */
+function storageFailure(error: unknown): unknown {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'ENOSPC' || code === 'EDQUOT')
+    return new LibraryError(507, 'The server is out of disk space, so this could not be saved. Ask an administrator to free space.')
+  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM')
+    return new LibraryError(
+      503,
+      'The library cannot be written to right now (read-only or no permission). Ask an administrator to check the data volume.'
+    )
+  return error
+}
+
 export async function saveCollection(
   rawJson: string,
   name: string,
@@ -453,6 +474,10 @@ export async function saveCollection(
     const existing = [...state.items.values()].find((item) => item.contentHash === contentHash)
     if (existing) return { ...existing, deduplicated: true }
 
+    const free = await freeBytes()
+    if (free !== null && free < getStorageMinFreeBytes())
+      throw new LibraryError(507, 'The server is almost out of disk space, so nothing can be saved. Ask an administrator to free space.')
+
     const { maxTotalBytes } = getLibraryLimits()
     if (maxTotalBytes > 0) {
       const used = [...state.items.values()].reduce((sum, item) => sum + item.sizeBytes, 0)
@@ -476,12 +501,16 @@ export async function saveCollection(
       ...(options.savedBy ? { savedBy: options.savedBy } : {}),
     }
 
-    await ensureDir(state.dir)
-    const serialized = JSON.stringify(record)
-    await writeAtomic(
-      collectionPath(state.dir, record.id),
-      keys ? JSON.stringify(encryptRecord(serialized, record.id, keys.current)) : serialized
-    )
+    try {
+      await ensureDir(state.dir)
+      const serialized = JSON.stringify(record)
+      await writeAtomic(
+        collectionPath(state.dir, record.id),
+        keys ? JSON.stringify(encryptRecord(serialized, record.id, keys.current)) : serialized
+      )
+    } catch (error) {
+      throw storageFailure(error)
+    }
     state.items.set(record.id, toMeta(record))
     await pruneUnlocked()
     return toMeta(record)

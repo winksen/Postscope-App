@@ -151,7 +151,8 @@ test('config and health endpoints', async () => {
 
   const health = await raw('/api/health')
   assert.equal(health.status, 200)
-  assert.equal(JSON.parse(health.body).storage, 'writable')
+  assert.equal(JSON.parse(health.body).status, 'ok')
+  assert.equal(JSON.parse((await raw('/api/ready')).body).checks.storage.status, 'ok')
   assert.equal((await raw('/api/nope')).status, 404)
 })
 

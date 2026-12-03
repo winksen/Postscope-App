@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   LibraryError,
-  checkLibraryWritable,
   deleteCollection,
   getCollection,
   libraryEncryptionStatus,
@@ -41,6 +40,7 @@ import { getLoggingMode, isLibraryVisible, isUploadAllowed } from './loggingConf
 import { HttpError, readJsonBody, sendJson } from './http'
 import { checkRateLimit, getClientIp, getProxyUser, isSameOriginRequest } from './security'
 import { recordAudit } from './auditLog'
+import { readiness } from './readiness'
 import {
   getAuditPolicy,
   getMaxCollectionBytes,
@@ -126,22 +126,24 @@ export async function handleIdentityApi(req: IncomingMessage, res: ServerRespons
   return true
 }
 
-/** Liveness/readiness probe. Exempt from auth so container orchestrators can call it. */
+/** Liveness: the process answers. No I/O, so a slow or full disk never makes it look dead. Exempt from auth. */
 export async function handleHealthApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-  if (url.pathname !== '/api/health') return false
+  if (url.pathname !== '/api/health' && url.pathname !== '/api/ready') return false
   if (!isReadMethod(req.method)) {
     sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
     return true
   }
-  const storageEnabled = isUploadAllowed()
-  const storageWritable = storageEnabled ? await checkLibraryWritable() : null
-  const healthy = storageWritable !== false
-  sendJson(res, healthy ? 200 : 503, {
-    status: healthy ? 'ok' : 'degraded',
-    ...(isHealthVersionExposed() ? { version: getAppVersion() } : {}),
-    uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
-    storage: storageEnabled ? (storageWritable ? 'writable' : 'unwritable') : 'disabled',
-  })
+  if (url.pathname === '/api/health') {
+    sendJson(res, 200, {
+      status: 'ok',
+      ...(isHealthVersionExposed() ? { version: getAppVersion() } : {}),
+      uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+    })
+    return true
+  }
+  // Readiness: schema, encryption, volume, capacity and audit. Bounded, cached briefly, check names and reason codes only.
+  const report = await readiness()
+  sendJson(res, report.ready ? 200 : 503, { status: report.ready ? 'ready' : 'not_ready', checks: report.checks })
   return true
 }
 

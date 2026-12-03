@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.31
+
+- Separated liveness from storage readiness
+- Added /api/ready with schema, encryption, volume, capacity and audit checks that never reveal paths or keys
+- Explained full and read-only volumes when a save fails
+
 ## V0.3.30
 
 - Added backup manifests and verified restores

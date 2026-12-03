@@ -70,6 +70,11 @@ export function getLibraryLimits() {
   }
 }
 
+/** Free space below which the service reports not ready and refuses saves with a clear message. Default 100 MB. */
+export function getStorageMinFreeBytes(): number {
+  return Math.round(parseNumber('STORAGE_MIN_FREE_MB', 100, { min: 0, max: 100_000_000 }) * 1_000_000)
+}
+
 export function isLibraryDeleteAllowed(): boolean {
   return parseFlag(env('LIBRARY_ALLOW_DELETE'), true)
 }
