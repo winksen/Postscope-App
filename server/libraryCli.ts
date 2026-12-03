@@ -9,22 +9,30 @@
  * From a clone: `npm run library:encrypt`.
  */
 import fs from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureAppEnv } from './loadEnv'
-import { getLibraryDir, getLibraryEncryption } from './runtimeConfig'
+import { getDataDir, getLibraryDir, getLibraryEncryption } from './runtimeConfig'
+import { BackupError, createBackup, restoreBackup, verifyBackup } from './backup'
 import { libraryStatus, migrateLibrary } from './libraryMaintenance'
 import { migrateLegacyLibrary } from './libraryMigration'
 import { resetProjectStore } from './projectStore'
 
 const HELP = `PostScope library maintenance
 
-Usage: library <status | encrypt | migrate> [--dry-run]
+Usage: library <status | encrypt | migrate | backup | verify | restore> [--dry-run]
 
   status     Count records by storage (plaintext, encrypted, per key)
   encrypt    Encrypt plaintext records and rewrite records sealed with an older key (--dry-run shows what would change)
 
   migrate    Copy a library from before projects into one project (--owner <email> [--project <name>] [--finalize]; --dry-run first).
              Backs up and verifies before anything is final; originals are only moved aside with --finalize.
+
+  backup     Write a backup of the metadata, library records and audit trail to a new folder (--out <folder>).
+             Encryption keys are never included; keep them somewhere else.
+  verify     Check a backup folder: manifest, every file's hash, snapshot integrity and counts (verify <folder>).
+  restore    Restore a backup into a new, empty data folder (restore <folder> --to <folder> [--dry-run]).
+             Needs the same encryption keys; an existing data folder is never overwritten.
 
 Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
@@ -126,6 +134,70 @@ export async function main(argv: string[]): Promise<number> {
       resetProjectStore()
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
       return 2
+    }
+  }
+
+  if (command === 'backup' || command === 'verify' || command === 'restore') {
+    const value = (flag: string) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined)
+    try {
+      if (command === 'backup') {
+        const out = value('--out')
+        if (!out) {
+          process.stderr.write('Name the folder for the backup with --out <folder>.\n')
+          return 2
+        }
+        const manifest = await createBackup({ dataDir: getDataDir(), outDir: path.resolve(out) })
+        const { counts } = manifest
+        process.stdout.write(
+          `Backup written to ${path.resolve(out)}\n${counts.projects} project(s), ${counts.collections} collection(s), ${counts.revisions} revision(s), ${counts.records} record(s) (${counts.encrypted} encrypted), ${counts.auditFiles} audit file(s)\n`
+        )
+        if (manifest.keyIds.length)
+          process.stdout.write(
+            `Records are sealed with key ${manifest.keyIds.join(', ')}. The keys are not in the backup; store them separately.\n`
+          )
+        return 0
+      }
+      const folder = rest.find((arg, index) => !arg.startsWith('--') && rest[index - 1] !== '--to' && rest[index - 1] !== '--out')
+      if (!folder) {
+        process.stderr.write(`Name the backup folder.\n\n${HELP}`)
+        return 2
+      }
+      if (command === 'verify') {
+        const report = await verifyBackup(path.resolve(folder))
+        for (const problem of report.problems) process.stderr.write(`  ${problem}\n`)
+        process.stdout.write(
+          report.ok ? `Backup is intact (${report.manifest?.files.length ?? 0} files).\n` : 'Backup failed verification.\n'
+        )
+        return report.ok ? 0 : 1
+      }
+      const to = value('--to')
+      if (!to) {
+        process.stderr.write('Name the new data folder with --to <folder>.\n')
+        return 2
+      }
+      const state = getLibraryEncryption()
+      if (state.enabled && 'error' in state) {
+        process.stderr.write(`Library encryption is misconfigured: ${state.error}\n`)
+        return 2
+      }
+      const dryRun = rest.includes('--dry-run')
+      const report = await restoreBackup({
+        backupDir: path.resolve(folder),
+        targetDir: path.resolve(to),
+        keys: state.enabled ? state.keys : null,
+        dryRun,
+      })
+      process.stdout.write(
+        `${dryRun ? 'Dry run: the backup can be restored. ' : `Restored to ${path.resolve(to)}. `}${report.counts.projects} project(s), ${report.counts.collections} collection(s), ${report.counts.revisions} revision(s), ${report.counts.records} record(s).\n`
+      )
+      if (report.needsMigration)
+        process.stdout.write('The metadata is from an older schema and is upgraded when the server first opens it.\n')
+      if (!dryRun) process.stdout.write('Point DATA_DIR at the restored folder and start the server when you are ready.\n')
+      return 0
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+      if (error instanceof BackupError) for (const problem of error.problems) process.stderr.write(`  ${problem}\n`)
+      return error instanceof BackupError ? 1 : 2
     }
   }
 
