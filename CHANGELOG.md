@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.33
+
+- Recorded the engine and effective policy behind each result
+- Added ruleset digest, policy digest, active packs, input digest and environment names to reports
+- Printed a one line scan summary in the CLI and kept environment values out of every report
+
 ## V0.3.32
 
 - Added one versioned policy model for browser and CLI

@@ -169,6 +169,65 @@
       "required": ["hiddenOccurrences"],
       "properties": { "hiddenOccurrences": { "type": "integer", "minimum": 0 } },
       "additionalProperties": false
+    },
+    "provenance": {
+      "description": "What the result was made with: engine, ruleset, effective policy, packs, input and environments. Names, counts and digests only; never values.",
+      "type": "object",
+      "required": ["engine", "policy", "packs", "input", "environments"],
+      "properties": {
+        "engine": {
+          "type": "object",
+          "required": ["version", "ruleset"],
+          "properties": {
+            "version": { "type": "string" },
+            "ruleset": {
+              "type": "object",
+              "required": ["rules", "digest"],
+              "properties": { "rules": { "type": "integer", "minimum": 0 }, "digest": { "type": "string" } },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "policy": {
+          "type": "object",
+          "required": ["version", "digest", "disabledRules", "severityOverrides", "suppressions"],
+          "properties": {
+            "version": { "type": "integer", "minimum": 1 },
+            "digest": { "type": "string" },
+            "disabledRules": { "type": "integer", "minimum": 0 },
+            "severityOverrides": { "type": "integer", "minimum": 0 },
+            "suppressions": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "packs": { "type": "array", "items": { "$ref": "#/definitions/pack" } },
+        "input": {
+          "type": "object",
+          "required": ["sha256", "bytes"],
+          "properties": {
+            "sha256": { "type": "string" },
+            "bytes": { "type": "integer", "minimum": 0 },
+            "revision": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "kind", "variables", "namesDigest"],
+            "properties": {
+              "name": { "type": "string" },
+              "kind": { "type": "string" },
+              "variables": { "type": "integer", "minimum": 0 },
+              "namesDigest": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,

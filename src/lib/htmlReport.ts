@@ -169,6 +169,15 @@ ${counts.map(({ severity, count }) => `<div class="card"><span class="muted smal
     }
   }
   if (ctx.baselined) sections.push(`<p class="muted">${ctx.baselined} known occurrence(s) are hidden by the baseline.</p>`)
+  if (ctx.provenance) {
+    const p = ctx.provenance
+    const environments = p.environments.length ? `, environments ${p.environments.map((environment) => environment.name).join(', ')}` : ''
+    sections.push(
+      `<p class="muted small">${escapeHtml(
+        `Scan provenance: engine ${p.engine.version}, ruleset ${p.engine.ruleset.digest} (${p.engine.ruleset.rules} rules), policy ${p.policy.digest}, packs ${p.packs.join(', ')}, input sha256 ${p.input.sha256}${environments}`
+      )}</p>`
+    )
+  }
   return sections.join('\n')
 }
 

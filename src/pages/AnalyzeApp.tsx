@@ -61,10 +61,13 @@ import {
   loadAuditPreferences,
   saveAuditPreferences,
 } from '../lib/auditPreferences'
-import { calculateScore } from '../lib/scorer'
+import { calculateScore, getActiveScoreWeights } from '../lib/scorer'
 import { createRepairPlan } from '../lib/repairEngine'
 import type { AuditOptions, Finding } from '../lib/auditor'
 import type { SuppressedFinding } from '../lib/suppressions'
+import { buildProvenance } from '../lib/provenance'
+import { resolveEnabledPacks } from '../lib/rulePacks'
+import { detectIdentitySignals } from '../lib/iam/signals'
 import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
 import type { ReportPrivacy } from '../lib/reportPrivacy'
 import { redactCollection, redactEnvironment } from '../lib/redaction'
@@ -854,6 +857,14 @@ export function AnalyzeApp({
           appVersion,
           sourceText: rawJson,
           privacy,
+          provenance: buildProvenance({
+            appVersion,
+            parsed,
+            audit: auditOptionsRef.current,
+            weights: getActiveScoreWeights(),
+            packs: [...resolveEnabledPacks(auditOptionsRef.current.rulePacks, detectIdentitySignals(parsed))],
+            sourceText: rawJson,
+          }),
         })
         downloadTextFile(reportFileName(externalProfile ? 'collection' : parsed.name, reportFormat), content, reportMimeType(reportFormat))
       } catch (e) {

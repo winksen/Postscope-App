@@ -33,6 +33,7 @@ import {
   type ProjectConfig,
 } from '../src/lib/projectConfig'
 import { resolvePolicy } from '../src/lib/policy'
+import { buildProvenance, provenanceSummary } from '../src/lib/provenance'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
@@ -457,7 +458,8 @@ function analyzeFile(
   const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
   const config = configFile ? loadProjectConfig(configFile) : undefined
   const policy = effectivePolicy(options, config)
-  const { findings: allActive, suppressed } = runAuditDetailed(parsed, policy.audit)
+  const { findings: allActive, suppressed, packs } = runAuditDetailed(parsed, policy.audit)
+  const provenance = buildProvenance({ appVersion, parsed, audit: policy.audit, weights: policy.weights, packs, sourceText })
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
   const score = calculateScore(parsed, findings, policy.weights)
@@ -477,6 +479,7 @@ function analyzeFile(
         baselined: applied?.hidden,
         sourceText,
         compliance: options.compliance,
+        provenance,
         privacy: {
           profile: options.profile ?? config?.privacy?.profile ?? 'internal',
           internalIdentifiers: [...(config?.privacy?.internalIdentifiers ?? []), ...options.internalIdentifiers],
@@ -858,6 +861,7 @@ export function main(argv: string[]): number {
     )
     const baselinedCount = files.reduce((total, { ctx }) => total + (ctx.baselined ?? 0), 0)
     for (const file of files) if (file.configFile) process.stderr.write(`Config: ${file.configFile}\n`)
+    for (const { ctx } of files) if (ctx.provenance) process.stderr.write(`Scan: ${provenanceSummary(ctx.provenance)}\n`)
     if (suppressedCount) process.stderr.write(`Suppressed: ${suppressedCount} occurrence(s) with a reviewed reason (not scored)\n`)
     if (baselinedCount) process.stderr.write(`Baseline: ${baselinedCount} known occurrence(s) hidden\n`)
     const reasons = [

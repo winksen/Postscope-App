@@ -11,6 +11,7 @@ import type { SuppressedFinding } from './suppressions'
 import { locatePointers } from './jsonPositions'
 import { buildHtmlReport } from './htmlReport'
 import { applyReportProfile, type ReportPrivacy } from './reportPrivacy'
+import type { ScanProvenance } from './provenance'
 
 export type ReportFormat = 'json' | 'sarif' | 'markdown' | 'html' | 'identity-csv'
 
@@ -38,6 +39,8 @@ export interface ReportContext {
   compliance?: ComplianceFramework
   /** Sharing profile. Without it, or with `internal`, the report keeps names, hosts and paths as they are. */
   privacy?: ReportPrivacy
+  /** What the result was made with (engine, ruleset, policy, packs, input, environments). */
+  provenance?: ScanProvenance
 }
 
 const TOOL_NAME = 'PostScope'
@@ -186,6 +189,7 @@ function buildJsonReportBase(ctx: ReportContext): string {
         })),
       })),
       baseline: ctx.baselined === undefined ? undefined : { hiddenOccurrences: ctx.baselined },
+      provenance: ctx.provenance,
     },
     null,
     2
@@ -311,7 +315,7 @@ function buildSarifReportBase(ctx: ReportContext): string {
                 : {}),
             },
           ],
-          properties: sarifIdentityProperties(ctx),
+          properties: ctx.provenance ? { ...sarifIdentityProperties(ctx), provenance: ctx.provenance } : sarifIdentityProperties(ctx),
           tool: {
             driver: {
               name: TOOL_NAME,
@@ -461,8 +465,25 @@ function buildMarkdownReportBase(ctx: ReportContext): string {
     }
   }
   if (ctx.baselined) lines.push(`${ctx.baselined} known occurrence(s) are hidden by the baseline.`, '')
+  if (ctx.provenance) lines.push(...markdownProvenance(ctx.provenance))
 
   return lines.join('\n')
+}
+
+function markdownProvenance(provenance: ScanProvenance): string[] {
+  return [
+    '## Scan provenance',
+    '',
+    `- Engine: PostScope ${provenance.engine.version}, ${provenance.engine.ruleset.rules} rules (ruleset ${provenance.engine.ruleset.digest})`,
+    `- Policy: version ${provenance.policy.version}, digest ${provenance.policy.digest} (${provenance.policy.disabledRules} rules disabled, ${provenance.policy.severityOverrides} severity overrides, ${provenance.policy.suppressions} suppressions)`,
+    `- Rule packs: ${provenance.packs.join(', ')}`,
+    `- Input: sha256 ${provenance.input.sha256}, ${provenance.input.bytes} bytes${provenance.input.revision !== undefined ? `, revision ${provenance.input.revision}` : ''}`,
+    ...provenance.environments.map(
+      (environment) =>
+        `- Environment: ${escapeMarkdown(environment.name)} (${environment.kind}, ${environment.variables} variables, names ${environment.namesDigest})`
+    ),
+    '',
+  ]
 }
 
 export function buildReport(format: ReportFormat, ctx: ReportContext): string {
