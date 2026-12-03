@@ -312,3 +312,69 @@ test('ownership rules preview exactly what changes, apply only to unowned or rul
     'nothing left to change'
   )
 })
+
+test('the inbox shows new, unowned and overdue findings, saved views reproduce the same authorized query', async () => {
+  const { first, second } = await twoRevisions()
+  await post(first.id, [occ(1), occ(2)])
+  const scan = (await post(second.id, [occ(2), occ(3), occ(4)])).json.occurrences as Json[]
+  const wf = (n: number) => scan.find((o) => o.fingerprint === fp(n)).workflowId as string
+  await assign(second.id, wf(2), { owner: { subject: 'dev@example.com' }, dueDate: '2000-01-01' })
+  await setStatus(second.id, wf(4), 'accepted_risk')
+  const inbox = (query: string, as = 'dev@example.com', project = projectA) => call(`/api/projects/${project}/inbox?${query}`, as)
+
+  const all = (await inbox('')).json
+  assert.equal(all.total, 3, 'resolved occurrences are not in the default inbox')
+  const fresh = (await inbox('preset=new')).json
+  assert.deepEqual(fresh.items.map((i: Json) => i.workflowId).sort(), [wf(3), wf(4)].sort())
+  assert.equal((await inbox('preset=unowned')).json.total, 2)
+  const overdue = (await inbox('preset=overdue')).json
+  assert.deepEqual(
+    overdue.items.map((i: Json) => i.workflowId),
+    [wf(2)]
+  )
+  assert.equal(overdue.items[0].collectionName, 'Billing')
+  assert.equal((await inbox('owner=me')).json.total, 1)
+  assert.equal((await inbox('owner=none')).json.total, 2)
+  assert.equal((await inbox('status=accepted_risk')).json.total, 1)
+  assert.equal((await inbox('status=verified_resolved')).json.total, 0, 'only present occurrences are listed')
+  assert.equal((await inbox('severity=info,warning,critical&limit=1')).json.items.length, 1)
+  assert.equal((await inbox('status=bogus')).status, 400)
+
+  const saved = await call(`/api/projects/${projectA}/views`, 'dev@example.com', {
+    method: 'POST',
+    body: { name: 'Mine', query: { owner: 'me' } },
+  })
+  assert.equal(saved.status, 201)
+  assert.equal(
+    (await call(`/api/projects/${projectA}/views`, 'dev@example.com', { method: 'POST', body: { name: 'Team', query: {}, shared: true } }))
+      .status,
+    403
+  )
+  const shared = await call(`/api/projects/${projectA}/views`, 'admin@example.com', {
+    method: 'POST',
+    body: { name: 'Overdue', query: { preset: 'overdue' }, shared: true },
+  })
+  assert.equal(shared.status, 201)
+  assert.deepEqual(
+    (await call(`/api/projects/${projectA}/views`, 'view@example.com')).json.views.map((v: Json) => v.name),
+    ['Overdue'],
+    'others see only shared views'
+  )
+  const opened = (await inbox(`view=${saved.json.id}`)).json
+  assert.equal(opened.total, 1)
+  assert.equal((await inbox(`view=${saved.json.id}`, 'view@example.com')).status, 404, 'a personal view is private')
+  assert.equal((await inbox(`view=${shared.json.id}`, 'view@example.com')).json.total, 1, 'the shared view gives the same project data')
+  assert.equal((await inbox('', 'stranger@example.com')).status, 404)
+  assert.equal((await inbox('', 'other@example.com')).status, 404, 'another project member sees nothing')
+
+  const stale = await call(`/api/projects/${projectA}/views`, 'dev@example.com', {
+    method: 'POST',
+    body: { name: 'Gone', query: { owner: { subject: 'left@example.com' } } },
+  })
+  const recovered = (await inbox(`view=${stale.json.id}`)).json
+  assert.equal(recovered.empty, true)
+  assert.match(recovered.stale[0], /no longer a member/)
+  assert.match(recovered.hint, /no longer exist/)
+  assert.equal((await call(`/api/projects/${projectA}/views?id=${saved.json.id}`, 'admin@example.com', { method: 'DELETE' })).status, 200)
+  assert.equal((await call(`/api/projects/${projectA}/views?id=${shared.json.id}`, 'dev@example.com', { method: 'DELETE' })).status, 403)
+})

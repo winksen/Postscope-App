@@ -211,6 +211,22 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 10,
+    up(tx) {
+      // Saved inbox views: a name and a query, personal or shared with the project.
+      tx.run(`CREATE TABLE saved_views (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        query TEXT NOT NULL,
+        shared INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`)
+      tx.run('CREATE INDEX saved_views_project ON saved_views (project_id)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

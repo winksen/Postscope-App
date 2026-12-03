@@ -9,6 +9,8 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
+import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
 import { etag, ifMatch } from './concurrency'
 import { applyProjectOwnership, assignedTo, getOwnershipRules, previewProjectOwnership, setOwnershipRules } from './occurrenceStore'
 import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
@@ -42,7 +44,9 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 /** `/api/bootstrap` and `/api/projects`. Every answer needs a resolved actor; a non member learns nothing about a project. */
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
-  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|ownership(?:\/(?:preview|apply))?))?)?$/)
+  const match = url.pathname.match(
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|ownership(?:\/(?:preview|apply))?))?)?$/
+  )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
@@ -91,6 +95,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2] === 'inbox') return await handleInbox(req, res, url, actor, projectId)
+    if (projectId && match?.[2] === 'views') return await handleViews(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'assigned') return await handleAssigned(req, res, url, actor, projectId)
     if (!projectId) {
       if (req.method === 'GET' || req.method === 'HEAD') {
@@ -206,6 +212,78 @@ async function handleOwnership(
     return true
   }
   sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
+}
+
+/**
+ * `GET /api/projects/:id/inbox`: findings of the project that need attention, filtered on the server by owner, status,
+ * severity, rule and the presets new, unowned and overdue (query string, or `view=<id>` for a saved view).
+ */
+async function handleInbox(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  const members = await membersOf(projectId)
+  const viewId = url.searchParams.get('view')
+  let view: SavedView | null = null
+  let query: InboxQuery
+  try {
+    if (viewId) {
+      view = getView(projectId, viewId, actor.id)
+      if (!view) throw new ProjectError(404, 'This saved view does not exist or is not shared with you.')
+      query = view.query
+    } else query = inboxQueryFromParams(url.searchParams)
+  } catch (error) {
+    if (error instanceof ProjectError) throw error
+    throw new ProjectError(400, error instanceof Error ? error.message : 'The filter is not valid.')
+  }
+  const limit = Number(url.searchParams.get('limit') ?? 50)
+  const offset = Number(url.searchParams.get('offset') ?? 0)
+  const { items, total } = runInbox(projectId, query, { subject: actor.subject, groups: actor.groups }, members, {
+    limit: Number.isFinite(limit) ? limit : 50,
+    offset: Number.isFinite(offset) ? offset : 0,
+  })
+  const stale = staleParts(query, members)
+  sendJson(res, 200, {
+    view: view ?? undefined,
+    query,
+    items,
+    total,
+    stale,
+    empty: total === 0,
+    hint:
+      total === 0
+        ? stale.length
+          ? 'This view refers to things that no longer exist; edit the filters.'
+          : 'Nothing matches. Clear a filter to see more.'
+        : undefined,
+  })
+  return true
+}
+
+/** `GET/POST/DELETE /api/projects/:id/views`: the caller's saved views and the shared ones. Only reviewers and administrators share. */
+async function handleViews(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  const role = await authorize(actor, projectId, 'collection.list')
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    sendJson(res, 200, { views: listViews(projectId, actor.id) })
+    return true
+  }
+  if (req.method === 'POST') {
+    const body = await readJsonBody<{ name?: unknown; query?: unknown; shared?: unknown }>(req, 20_000)
+    if (body?.shared === true && role !== 'reviewer' && role !== 'admin')
+      throw new ProjectError(403, 'Only reviewers and administrators can share a view.')
+    sendJson(res, 201, createView(projectId, actor.id, body ?? {}))
+    return true
+  }
+  if (req.method === 'DELETE') {
+    const id = url.searchParams.get('id') ?? ''
+    if (!deleteView(projectId, id, actor.id, role === 'admin')) throw new ProjectError(404, 'View not found')
+    sendJson(res, 200, { ok: true })
+    return true
+  }
+  sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST, DELETE' })
   return true
 }
 
