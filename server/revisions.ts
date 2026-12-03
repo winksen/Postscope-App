@@ -208,3 +208,98 @@ export function forgetRevision(projectId: string, recordId: string): void {
       tx.run('DELETE FROM collections WHERE id = ?', own.collection_id)
   })
 }
+
+const TAG = /^[a-z0-9][a-z0-9-]{0,29}$/
+
+/** Normalizes tags to lower case slugs; refuses anything that is not a short plain label. */
+export function parseTags(input: unknown): string[] {
+  if (!Array.isArray(input) || input.length > 10) throw new ProjectError(400, 'tags must be a list of at most 10 labels.')
+  const tags = new Set<string>()
+  for (const raw of input) {
+    const tag = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    if (!TAG.test(tag)) throw new ProjectError(400, 'A tag has 1 to 30 letters, digits or hyphens.')
+    tags.add(tag)
+  }
+  return [...tags].sort()
+}
+
+/** Replaces the tags of the logical collection the record belongs to. */
+export function setTags(projectId: string, recordId: string, tags: string[]): boolean {
+  return metadataDatabase().transaction((tx) => {
+    const own = tx.get<{ collection_id: string }>(
+      'SELECT collection_id FROM revisions WHERE id = ? AND project_id = ?',
+      recordId,
+      projectId
+    )
+    if (!own) return false
+    tx.run('DELETE FROM collection_tags WHERE collection_id = ?', own.collection_id)
+    for (const tag of tags) tx.run('INSERT INTO collection_tags (collection_id, tag) VALUES (?, ?)', own.collection_id, tag)
+    return true
+  })
+}
+
+/** Record ids of the project whose logical collection carries the tag. */
+export function recordIdsWithTag(projectId: string, tag: string): Set<string> {
+  return new Set(
+    metadataDatabase()
+      .transaction((tx) =>
+        tx.all<{ id: string }>(
+          'SELECT r.id AS id FROM revisions r JOIN collection_tags t ON t.collection_id = r.collection_id WHERE r.project_id = ? AND t.tag = ?',
+          projectId,
+          tag
+        )
+      )
+      .map((row) => row.id)
+  )
+}
+
+/** Record ids that have a newer revision, for a "latest revision only" view. */
+export function supersededRecordIds(projectId: string): Set<string> {
+  return new Set(
+    metadataDatabase()
+      .transaction((tx) =>
+        tx.all<{ id: string }>(
+          'SELECT r.id AS id FROM revisions r WHERE r.project_id = ? AND r.seq < (SELECT MAX(seq) FROM revisions WHERE collection_id = r.collection_id)',
+          projectId
+        )
+      )
+      .map((row) => row.id)
+  )
+}
+
+export interface ListDecoration {
+  collectionId: string
+  revision: number
+  revisions: number
+  tags: string[]
+  importedBy: string
+}
+
+/** Collection, revision number, revision count, tags and importer for the given record ids (those that have them). */
+export function decorationFor(projectId: string, recordIds: string[]): Map<string, ListDecoration> {
+  const result = new Map<string, ListDecoration>()
+  if (recordIds.length === 0) return result
+  metadataDatabase().transaction((tx) => {
+    const marks = recordIds.map(() => '?').join(',')
+    const rows = tx.all<{ id: string; collection_id: string; seq: number; imported_by: string; total: number }>(
+      `SELECT r.id AS id, r.collection_id AS collection_id, r.seq AS seq, r.imported_by AS imported_by,
+              (SELECT COUNT(*) FROM revisions x WHERE x.collection_id = r.collection_id) AS total
+       FROM revisions r WHERE r.project_id = ? AND r.id IN (${marks})`,
+      projectId,
+      ...recordIds
+    )
+    const tagRows = tx.all<{ collection_id: string; tag: string }>(
+      `SELECT collection_id, tag FROM collection_tags WHERE collection_id IN (${rows.map(() => '?').join(',') || "''"}) ORDER BY tag`,
+      ...rows.map((row) => row.collection_id)
+    )
+    for (const row of rows)
+      result.set(row.id, {
+        collectionId: row.collection_id,
+        revision: row.seq,
+        revisions: row.total,
+        importedBy: row.imported_by,
+        tags: tagRows.filter((tag) => tag.collection_id === row.collection_id).map((tag) => tag.tag),
+      })
+  })
+  return result
+}

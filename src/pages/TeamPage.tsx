@@ -77,6 +77,11 @@ export function TeamPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-8">
       <h1 className="text-2xl font-semibold">Team administration</h1>
+      <p className="text-sm">
+        <a className="underline" href="/library">
+          Project library
+        </a>
+      </p>
       {projects.length === 0 ? (
         <p className="text-muted-foreground">You are not a member of any project yet. Ask an administrator to add you.</p>
       ) : (

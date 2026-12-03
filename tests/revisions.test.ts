@@ -199,3 +199,45 @@ test('deleting the last revision removes the logical collection', async () => {
   assert.equal((await call(`/api/collections/${saved.json.id}?project=${projectA}`, 'admin@example.com', { method: 'DELETE' })).status, 200)
   assert.equal((await call(`/api/collections/${saved.json.id}/revisions?project=${projectA}`, 'dev@example.com')).status, 404)
 })
+
+test('tags, the latest-only view and decorated pages for the project workspace', async () => {
+  const first = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Billing v1', 'https://b1.example.com'), name: 'Billing' },
+  })
+  const second = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Billing v2', 'https://b2.example.com'), name: 'Billing', collectionId: first.json.collectionId },
+  })
+  const other = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Search', 'https://s.example.com'), name: 'Search' },
+  })
+  const tags = (id: string, body: unknown, as = 'dev@example.com') =>
+    call(`/api/collections/${id}/tags?project=${projectA}`, as, { method: 'PUT', body })
+  assert.equal((await tags(first.json.id, { tags: ['Payments', 'prod', 'payments'] })).status, 200)
+  assert.equal((await tags(first.json.id, { tags: ['bad tag'] })).status, 400)
+  assert.equal((await tags(first.json.id, { tags: Array.from({ length: 11 }, (_, i) => `t${i}`) })).status, 400)
+  assert.equal((await tags('00000000-0000-4000-8000-000000000000', { tags: [] })).status, 404)
+  await setMembership(projectA, { type: 'user', subject: 'view@example.com' }, 'viewer', 'test')
+  assert.equal((await tags(first.json.id, { tags: ['x'] }, 'view@example.com')).status, 403, 'viewers cannot tag')
+
+  const all = await call(`/api/collections?project=${projectA}&limit=10`, 'dev@example.com')
+  assert.equal(all.json.total, 3)
+  const latest = await call(`/api/collections?project=${projectA}&latest=true`, 'dev@example.com')
+  assert.deepEqual(
+    latest.json.collections.map((c: Json) => c.id).sort(),
+    [second.json.id, other.json.id].sort(),
+    'the superseded revision is hidden'
+  )
+  const billing = latest.json.collections.find((c: Json) => c.id === second.json.id)
+  assert.deepEqual([billing.revision, billing.revisions, billing.tags, billing.importedBy], [2, 2, ['payments', 'prod'], 'dev@example.com'])
+  const tagged = await call(`/api/collections?project=${projectA}&tag=PAYMENTS`, 'dev@example.com')
+  assert.equal(tagged.json.total, 2, 'the tag belongs to the logical collection, so both revisions match')
+  const taggedLatest = await call(`/api/collections?project=${projectA}&tag=payments&latest=true`, 'dev@example.com')
+  assert.deepEqual(
+    taggedLatest.json.collections.map((c: Json) => c.id),
+    [second.json.id]
+  )
+  assert.equal((await call(`/api/collections?project=${projectA}&tag=nothing`, 'dev@example.com')).json.total, 0)
+})

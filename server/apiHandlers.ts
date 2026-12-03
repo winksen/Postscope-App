@@ -18,7 +18,19 @@ import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { ProjectError } from './projectStore'
-import { forgetRevision, parseProvenance, recordRevision, renameLogicalCollection, revisionOf, revisionsOfCollection } from './revisions'
+import {
+  decorationFor,
+  forgetRevision,
+  parseProvenance,
+  parseTags,
+  recordIdsWithTag,
+  recordRevision,
+  renameLogicalCollection,
+  revisionOf,
+  revisionsOfCollection,
+  setTags,
+  supersededRecordIds,
+} from './revisions'
 import { getOidcSettings, teamIdentityActive } from './oidc'
 import { getExternalLinksConfig } from './externalLinksConfig'
 import { isPublicLandingEnabled } from './landingConfig'
@@ -143,9 +155,9 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions)?$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags)?$/.test(url.pathname)
       const action: Action =
-        req.method === 'POST'
+        req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
           : req.method === 'DELETE'
             ? 'collection.delete'
@@ -164,8 +176,10 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 }
 
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-  const idMatch = url.pathname.match(/^\/api\/collections\/([^/]+)$/) ?? url.pathname.match(/^\/api\/collections\/([^/]+)\/revisions$/)
+  const idMatch =
+    url.pathname.match(/^\/api\/collections\/([^/]+)$/) ?? url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags)$/)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
+  const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
   if (idMatch) {
     try {
@@ -185,7 +199,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   }
 
   try {
-    const mutating = req.method === 'POST' || req.method === 'DELETE' || req.method === 'PATCH'
+    const mutating = ['POST', 'DELETE', 'PATCH', 'PUT'].includes(req.method ?? '')
     if (mutating) {
       if (!isSameOriginRequest(req)) {
         sendJson(res, 403, { error: 'Cross-site request blocked.' })
@@ -200,8 +214,10 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
 
     if (isReadMethod(req.method) && !id) {
       const params = url.searchParams
-      const paged = ['limit', 'cursor', 'q', 'sort', 'order'].some((name) => params.has(name))
+      const paged = ['limit', 'cursor', 'q', 'sort', 'order', 'tag', 'latest'].some((name) => params.has(name))
       if (paged) {
+        const project = currentLibraryProject()
+        const tag = params.get('tag')
         const page = isLibraryVisible()
           ? await listCollectionsPage({
               q: params.get('q') ?? undefined,
@@ -209,9 +225,21 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
               order: (params.get('order') as 'asc' | 'desc' | null) ?? undefined,
               limit: params.has('limit') ? Number(params.get('limit')) : undefined,
               cursor: params.get('cursor'),
+              onlyIds: project && tag ? recordIdsWithTag(project, tag.trim().toLowerCase()) : undefined,
+              excludeIds: project && params.get('latest') === 'true' ? supersededRecordIds(project) : undefined,
             })
           : { items: [], nextCursor: null, total: 0 }
-        sendJson(res, 200, { collections: page.items, nextCursor: page.nextCursor, total: page.total })
+        const extra = project
+          ? decorationFor(
+              project,
+              page.items.map((item) => item.id)
+            )
+          : new Map()
+        sendJson(res, 200, {
+          collections: page.items.map((item) => ({ ...item, ...(extra.get(item.id) ?? {}) })),
+          nextCursor: page.nextCursor,
+          total: page.total,
+        })
         return true
       }
       // Compatibility period: the unpaged list still works but is capped and marked as deprecated. Use `limit` and `cursor`.
@@ -234,6 +262,18 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         history ? 200 : isReadMethod(req.method) ? 404 : 405,
         history ?? { error: isReadMethod(req.method) ? 'No revision history for this collection.' : 'Method not allowed' }
       )
+      return true
+    }
+
+    if (wantsTags) {
+      const project = currentLibraryProject()
+      if (req.method !== 'PUT' || !project) {
+        sendJson(res, project ? 405 : 404, { error: project ? 'Method not allowed' : 'Not found' })
+        return true
+      }
+      const body = await readJsonBody<{ tags?: unknown }>(req, 10_000)
+      const ok = setTags(project, id!.toLowerCase(), parseTags(body?.tags))
+      sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'Collection not found' })
       return true
     }
 

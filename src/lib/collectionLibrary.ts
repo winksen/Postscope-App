@@ -1,5 +1,6 @@
 import { downloadTextFile } from './download'
 import { clearCollectionSession } from './collectionSession'
+import { getSelectedProject } from './teamProject'
 
 export interface SavedCollectionMeta {
   id: string
@@ -39,7 +40,16 @@ async function csrfHeader(): Promise<Record<string, string>> {
 export const signInRequired = { url: null as string | null }
 
 /** fetch with a timeout so a hung server never leaves the UI spinning forever. */
+/** Library calls carry the selected project; the server refuses them without one once projects exist. */
+function withProject(input: string): string {
+  if (!input.startsWith('/api/collections')) return input
+  const project = getSelectedProject()
+  if (!project || input.includes('project=')) return input
+  return `${input}${input.includes('?') ? '&' : '?'}project=${project}`
+}
+
 export async function request(input: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+  input = withProject(input)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {

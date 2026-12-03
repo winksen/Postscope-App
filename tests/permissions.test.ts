@@ -126,3 +126,24 @@ test('project details and the member list follow the matrix', async () => {
   assert.ok((await call(`/api/projects/${projectId}`, ROLE_USERS.admin)).json.members.length >= 4)
   assert.equal((await call(`/api/projects/${projectId}`, 'outsider@example.com')).status, 404)
 })
+
+test('renaming and tagging need upload rights, so a viewer is refused', async () => {
+  const saved = await call(`/api/collections?project=${projectId}`, ROLE_USERS.contributor, { method: 'POST', body: body('Rename me') })
+  const q = `?project=${projectId}`
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}${q}`, ROLE_USERS.viewer, { method: 'PATCH', body: { name: 'Hijacked' } })).status,
+    403
+  )
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}/tags${q}`, ROLE_USERS.viewer, { method: 'PUT', body: { tags: ['x'] } })).status,
+    403
+  )
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}${q}`, ROLE_USERS.contributor, { method: 'PATCH', body: { name: 'Renamed' } })).status,
+    200
+  )
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}/tags${q}`, ROLE_USERS.contributor, { method: 'PUT', body: { tags: ['ok'] } })).status,
+    200
+  )
+})

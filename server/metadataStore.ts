@@ -92,6 +92,17 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX revisions_project ON revisions (project_id, saved_at)')
     },
   },
+  {
+    version: 3,
+    up(tx) {
+      tx.run(`CREATE TABLE collection_tags (
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (collection_id, tag)
+      )`)
+      tx.run('CREATE INDEX collection_tags_tag ON collection_tags (tag)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

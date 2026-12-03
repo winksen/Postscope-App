@@ -311,6 +311,10 @@ export interface ListQuery {
   order?: 'asc' | 'desc'
   limit?: number
   cursor?: string | null
+  /** Only these record ids (for example the ones with a tag). */
+  onlyIds?: Set<string>
+  /** Never these record ids (for example superseded revisions). */
+  excludeIds?: Set<string>
 }
 
 export interface ListPage {
@@ -371,6 +375,8 @@ export async function listCollectionsPage(query: ListQuery = {}): Promise<ListPa
   const state = await loadCache()
   const matching = [...state.items.values()]
     .filter((item) => !needle || item.name.toLowerCase().includes(needle))
+    .filter((item) => !query.onlyIds || query.onlyIds.has(item.id))
+    .filter((item) => !query.excludeIds?.has(item.id))
     .sort((a, b) => compareEntries(a, b, sort, order))
   const start = after
     ? matching.findIndex((item) => {

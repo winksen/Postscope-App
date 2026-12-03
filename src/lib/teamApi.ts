@@ -51,3 +51,56 @@ export async function removeMember(projectId: string, who: { subject?: string; g
   const query = who.group ? `group=${encodeURIComponent(who.group)}` : `subject=${encodeURIComponent(who.subject ?? '')}`
   await json(await send(`/api/projects/${encodeURIComponent(projectId)}/members?${query}`, 'DELETE'))
 }
+
+export interface LibraryItem {
+  id: string
+  name: string
+  sizeBytes: number
+  savedAt: number
+  requestCount: number
+  collectionId?: string
+  revision?: number
+  revisions?: number
+  tags?: string[]
+  importedBy?: string
+}
+
+export interface LibraryPage {
+  collections: LibraryItem[]
+  nextCursor: string | null
+  total: number
+}
+
+export interface RevisionSummary {
+  id: string
+  seq: number
+  savedAt: number
+  importedBy: string
+  source: { kind: string; path?: string; revision?: string }
+  engineVersion: string
+  environments: { name: string; digest: string }[]
+}
+
+export async function listLibrary(query: {
+  q?: string
+  tag?: string
+  sort?: string
+  order?: string
+  cursor?: string | null
+  limit?: number
+  latest?: boolean
+}): Promise<LibraryPage> {
+  const params = new URLSearchParams()
+  params.set('limit', String(query.limit ?? 25))
+  for (const key of ['q', 'tag', 'sort', 'order', 'cursor'] as const) if (query[key]) params.set(key, String(query[key]))
+  if (query.latest) params.set('latest', 'true')
+  return json<LibraryPage>(await request(`/api/collections?${params}`))
+}
+
+export async function listRevisions(id: string): Promise<{ name: string; revisions: RevisionSummary[] }> {
+  return json(await request(`/api/collections/${encodeURIComponent(id)}/revisions`))
+}
+
+export async function saveTags(id: string, tags: string[]): Promise<void> {
+  await json(await send(`/api/collections/${encodeURIComponent(id)}/tags`, 'PUT', { tags }))
+}

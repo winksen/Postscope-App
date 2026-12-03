@@ -36,6 +36,7 @@ import {
   saveCollectionSession,
   setSessionRetention,
 } from '../lib/collectionSession'
+import { takeRequestedOpen } from '../lib/teamProject'
 import { getSavedCollection, listSavedCollections, saveToLibrary, type SavedCollectionMeta } from '../lib/collectionLibrary'
 import { getStorageMode, setStorageMode, type StorageMode } from '../lib/storagePreferences'
 import {
@@ -667,6 +668,13 @@ export function AnalyzeApp({
     },
     [applyCollectionJson, refreshSavedCollections, notify]
   )
+
+  // A collection chosen in the project library opens as soon as the analyzer is ready.
+  useEffect(() => {
+    const requested = takeRequestedOpen()
+    if (requested) void handleLoadFromLibrary(requested)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleCompareWithLibrary = useCallback(
     async (id: string) => {

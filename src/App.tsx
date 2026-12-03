@@ -8,6 +8,7 @@ import { LandingPage } from '@/pages/LandingPage'
 // engine or the dashboard.
 const AnalyzeApp = lazy(() => import('@/pages/AnalyzeApp').then((module) => ({ default: module.AnalyzeApp })))
 const TeamPage = lazy(() => import('@/pages/TeamPage').then((module) => ({ default: module.TeamPage })))
+const LibraryPage = lazy(() => import('@/pages/LibraryPage').then((module) => ({ default: module.LibraryPage })))
 const SamplesApp = lazy(() => import('@/pages/SamplesApp').then((module) => ({ default: module.SamplesApp })))
 
 function RouteFallback() {
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="/analyze/*" element={analyzer} />
               <Route path="/samples" element={<SamplesApp analyzePath="/analyze" />} />
               <Route path="/team" element={<TeamPage />} />
+              <Route path="/library" element={<LibraryPage analyzerPath="/analyze" />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </>
           ) : (
@@ -82,6 +84,7 @@ export default function App() {
               <Route path="/analyze/*" element={<Navigate to="/" replace />} />
               <Route path="/samples" element={<SamplesApp analyzePath="/" />} />
               <Route path="/team" element={<TeamPage />} />
+              <Route path="/library" element={<LibraryPage analyzerPath="/" />} />
               <Route path="/*" element={analyzer} />
             </>
           )}
