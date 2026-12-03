@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.39
+
+- Validated the first complete secure team workflow
+- Added an end-to-end acceptance test covering sign-in, isolation, revisions, policy, environments, backup and restore
+- Published the Milestone C acceptance guide and evidence table
+
 ## V0.3.38
 
 - Bound baselines to collection identity, analysis policy and ruleset (baseline version 2)
