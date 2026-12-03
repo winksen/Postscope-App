@@ -5,6 +5,14 @@ import {
   type ReconcileSummary,
   type SeenOccurrence,
 } from '../src/lib/occurrenceReconcile'
+import {
+  canTransition,
+  countsForSecurity,
+  FINDING_STATUSES,
+  isFindingStatus,
+  statusAfterScan,
+  type FindingStatus,
+} from '../src/lib/findingLifecycle'
 import { RULES } from '../src/lib/rules'
 import { ProjectError, metadataDatabase } from './projectStore'
 
@@ -21,6 +29,7 @@ interface Row {
   present: number
   resolved_revision: number | null
   alias_of: string | null
+  status: string
 }
 
 const toRecord = (row: Row): OccurrenceRecord => ({
@@ -34,6 +43,7 @@ const toRecord = (row: Row): OccurrenceRecord => ({
   present: row.present === 1,
   ...(row.resolved_revision !== null ? { resolvedRevision: row.resolved_revision } : {}),
   ...(row.alias_of ? { aliasOf: row.alias_of } : {}),
+  status: isFindingStatus(row.status) ? row.status : 'open',
 })
 
 /** Validates what a client sends. Only fingerprints, rule ids, request ids and locations are accepted; there is no field for a value. */
@@ -55,6 +65,110 @@ export function parseSeenOccurrences(input: unknown): SeenOccurrence[] {
         throw new ProjectError(400, `occurrences[${index}].${key} is not valid.`)
     }
     return { fingerprint: entry.fingerprint, ruleId: entry.ruleId, requestId: entry.requestId, location: entry.location }
+  })
+}
+
+type TxLike = Parameters<Parameters<ReturnType<typeof metadataDatabase>['transaction']>[0]>[0]
+
+function writeStatus(
+  tx: TxLike,
+  workflow: string,
+  from: FindingStatus,
+  to: FindingStatus,
+  by: string,
+  note: string | null,
+  now: number
+): void {
+  const seq =
+    (tx.get<{ n: number }>('SELECT COALESCE(MAX(seq), 0) AS n FROM finding_status_history WHERE workflow_id = ?', workflow)?.n ?? 0) + 1
+  tx.run(
+    'UPDATE finding_occurrences SET status = ?, status_updated_at = ?, status_updated_by = ? WHERE workflow_id = ?',
+    to,
+    now,
+    by,
+    workflow
+  )
+  tx.run(
+    'INSERT INTO finding_status_history (workflow_id, seq, from_status, to_status, changed_at, changed_by, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    workflow,
+    seq,
+    from,
+    to,
+    now,
+    by,
+    note
+  )
+}
+
+export interface OccurrenceCounts {
+  /** Occurrences the latest scan still finds. Every one counts for security, whatever its human status. */
+  present: number
+  byStatus: Record<FindingStatus, number>
+}
+
+export function occurrenceCounts(records: readonly OccurrenceRecord[]): OccurrenceCounts {
+  const byStatus = Object.fromEntries(FINDING_STATUSES.map((status) => [status, 0])) as Record<FindingStatus, number>
+  let present = 0
+  for (const record of records) {
+    byStatus[record.status ?? 'open'] += 1
+    if (countsForSecurity(record.present)) present += 1
+  }
+  return { present, byStatus }
+}
+
+export function statusHistory(projectId: string, workflow: string) {
+  return metadataDatabase().transaction((tx) =>
+    tx
+      .all<{ seq: number; from_status: string; to_status: string; changed_at: number; changed_by: string; note: string | null }>(
+        `SELECT h.* FROM finding_status_history h JOIN finding_occurrences o ON o.workflow_id = h.workflow_id
+         WHERE h.workflow_id = ? AND o.project_id = ? ORDER BY h.seq`,
+        workflow,
+        projectId
+      )
+      .map((row) => ({
+        seq: row.seq,
+        from: row.from_status,
+        to: row.to_status,
+        at: row.changed_at,
+        by: row.changed_by,
+        note: row.note ?? undefined,
+      }))
+  )
+}
+
+/** A person changes the status. Only the transitions in findingLifecycle.ts are allowed, and `expected` guards against a concurrent change. */
+export function setOccurrenceStatus(
+  projectId: string,
+  recordId: string,
+  workflow: string,
+  to: unknown,
+  by: string,
+  note?: unknown,
+  expected?: unknown
+): OccurrenceRecord {
+  if (!isFindingStatus(to)) throw new ProjectError(400, `status must be one of ${FINDING_STATUSES.join(', ')}.`)
+  if (note !== undefined && (typeof note !== 'string' || note.length > 500))
+    throw new ProjectError(400, 'note must be text of at most 500 characters.')
+  return metadataDatabase().transaction((tx) => {
+    const own = tx.get<{ collection_id: string }>(
+      'SELECT collection_id FROM revisions WHERE id = ? AND project_id = ?',
+      recordId,
+      projectId
+    )
+    if (!own) throw new ProjectError(404, 'Collection not found')
+    const row = tx.get<Row>(
+      'SELECT * FROM finding_occurrences WHERE workflow_id = ? AND project_id = ? AND collection_id = ?',
+      workflow,
+      projectId,
+      own.collection_id
+    )
+    if (!row) throw new ProjectError(404, 'Occurrence not found')
+    const from = isFindingStatus(row.status) ? row.status : 'open'
+    if (expected !== undefined && expected !== from) throw new ProjectError(409, `The status is now ${from}; reload and try again.`)
+    if (from === to) return toRecord(row)
+    if (!canTransition(from, to)) throw new ProjectError(400, `A finding cannot move from ${from} to ${to}.`)
+    writeStatus(tx, workflow, from, to, by, typeof note === 'string' ? note : null, Date.now())
+    return toRecord(tx.get<Row>('SELECT * FROM finding_occurrences WHERE workflow_id = ?', workflow) as Row)
   })
 }
 
@@ -114,6 +228,20 @@ export function reconcileRevision(
         now
       )
     }
-    return { collectionId: own.collection_id, revision: own.seq, summary, occurrences: records }
+    const before = new Map(previous.map((record) => [record.fingerprint, record]))
+    for (const record of records) {
+      const was = before.get(record.fingerprint)
+      if (!was) continue
+      const next = statusAfterScan(was.status ?? 'open', was.present, record.present)
+      if (next === (was.status ?? 'open')) continue
+      writeStatus(tx, record.workflowId, was.status ?? 'open', next, 'scan', `revision ${own.seq}`, now)
+      record.status = next
+    }
+    return {
+      collectionId: own.collection_id,
+      revision: own.seq,
+      summary,
+      occurrences: records.map((r) => ({ ...r, status: r.status ?? 'open' })),
+    }
   })
 }

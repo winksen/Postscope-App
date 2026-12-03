@@ -1,5 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { listOccurrences, parseSeenOccurrences, reconcileRevision } from './occurrenceStore'
+import {
+  listOccurrences,
+  occurrenceCounts,
+  parseSeenOccurrences,
+  reconcileRevision,
+  setOccurrenceStatus,
+  statusHistory,
+} from './occurrenceStore'
 import {
   LibraryError,
   deleteCollection,
@@ -184,7 +191,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences)?$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/status)?$/.test(url.pathname)
       const action: Action =
         req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
@@ -207,8 +214,9 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
-    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences)$/)
+    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status)$/)
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
+  const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -285,6 +293,28 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       return true
     }
 
+    if (wantsStatus) {
+      const project = currentLibraryProject()
+      if (!project || req.method !== 'POST') {
+        sendJson(res, project ? 405 : 404, { error: project ? 'Method not allowed' : 'Not found' })
+        return true
+      }
+      const body = await readJsonBody<{ workflowId?: unknown; status?: unknown; note?: unknown; expectedStatus?: unknown }>(req, 20_000)
+      if (typeof body?.workflowId !== 'string') throw new ProjectError(400, 'workflowId is required.')
+      const actor = requestActor(req)
+      const record = setOccurrenceStatus(
+        project,
+        id!.toLowerCase(),
+        body.workflowId,
+        body.status,
+        actor?.id ?? getProxyUser(req) ?? 'unknown',
+        body.note,
+        body.expectedStatus
+      )
+      sendJson(res, 200, { occurrence: record, history: statusHistory(project, record.workflowId) })
+      return true
+    }
+
     if (wantsOccurrences) {
       const project = currentLibraryProject()
       if (!project) {
@@ -294,7 +324,10 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       if (isReadMethod(req.method)) {
         const history = revisionsOfCollection(project, id!.toLowerCase())
         if (!history) sendJson(res, 404, { error: 'Collection not found' })
-        else sendJson(res, 200, { collectionId: history.collectionId, occurrences: listOccurrences(project, history.collectionId) })
+        else {
+          const occurrences = listOccurrences(project, history.collectionId)
+          sendJson(res, 200, { collectionId: history.collectionId, occurrences, counts: occurrenceCounts(occurrences) })
+        }
         return true
       }
       if (req.method !== 'POST') {

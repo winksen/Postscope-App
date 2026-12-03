@@ -156,6 +156,25 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX finding_occurrences_collection ON finding_occurrences (project_id, collection_id)')
     },
   },
+  {
+    version: 7,
+    up(tx) {
+      // Human status of an occurrence, separate from scanner presence, and every change to it.
+      tx.run("ALTER TABLE finding_occurrences ADD COLUMN status TEXT NOT NULL DEFAULT 'open'")
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN status_updated_at INTEGER')
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN status_updated_by TEXT')
+      tx.run(`CREATE TABLE finding_status_history (
+        workflow_id TEXT NOT NULL REFERENCES finding_occurrences(workflow_id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        from_status TEXT NOT NULL,
+        to_status TEXT NOT NULL,
+        changed_at INTEGER NOT NULL,
+        changed_by TEXT NOT NULL,
+        note TEXT,
+        PRIMARY KEY (workflow_id, seq)
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

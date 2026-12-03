@@ -155,3 +155,56 @@ test('roles and project isolation apply', async () => {
   assert.equal((await post(first.id, [occ(1)], 'admin@example.com', projectB)).status, 404, 'another project cannot reach the record')
   assert.equal((await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'view@example.com')).status, 200)
 })
+
+const setStatus = (id: string, workflowId: string, status: string, as = 'dev@example.com', extra: Record<string, unknown> = {}) =>
+  call(`/api/collections/${id}/occurrences/status?project=${projectA}`, as, { method: 'POST', body: { workflowId, status, ...extra } })
+
+test('human status stays apart from scanner presence and only a later scan verifies resolution', async () => {
+  const { first, second } = await twoRevisions()
+  const one = await post(first.id, [occ(1), occ(2)])
+  const wf = (n: number) => one.json.occurrences.find((o: Json) => o.fingerprint === fp(n)).workflowId as string
+  assert.equal(one.json.occurrences[0].status, 'open')
+
+  const progress = await setStatus(first.id, wf(1), 'in_progress', 'dev@example.com', { note: 'looking at it' })
+  assert.equal(progress.status, 200, JSON.stringify(progress.json))
+  assert.equal(progress.json.occurrence.status, 'in_progress')
+  assert.equal(progress.json.history.length, 1)
+  assert.equal((await setStatus(first.id, wf(1), 'verified_resolved')).status, 400, 'a person cannot verify')
+  assert.equal((await setStatus(first.id, wf(2), 'accepted_risk')).status, 200)
+
+  const listed = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'view@example.com')).json
+  assert.equal(listed.counts.present, 2, 'in progress and accepted risk still count')
+  assert.deepEqual([listed.counts.byStatus.in_progress, listed.counts.byStatus.accepted_risk], [1, 1])
+
+  const scan = await post(second.id, [occ(2)])
+  const byFp = Object.fromEntries(scan.json.occurrences.map((o: Json) => [o.fingerprint, o]))
+  assert.equal(byFp[fp(1)].status, 'verified_resolved')
+  assert.equal(byFp[fp(1)].present, false)
+  assert.equal(byFp[fp(2)].status, 'accepted_risk', 'still found, so still accepted')
+
+  const back = await post(second.id, [occ(1), occ(2)])
+  const reopened = back.json.occurrences.find((o: Json) => o.fingerprint === fp(1))
+  assert.equal(reopened.status, 'open')
+  assert.equal(reopened.workflowId, wf(1), 'the same tracked occurrence reopens')
+  const history = (await setStatus(second.id, wf(1), 'in_progress')).json.history
+  assert.deepEqual(
+    history.map((h: Json) => [h.from, h.to, h.by === 'scan' ? 'scan' : 'person']),
+    [
+      ['open', 'in_progress', 'person'],
+      ['in_progress', 'verified_resolved', 'scan'],
+      ['verified_resolved', 'open', 'scan'],
+      ['open', 'in_progress', 'person'],
+    ]
+  )
+})
+
+test('status changes are role checked and guard against concurrent edits', async () => {
+  const { first } = await twoRevisions()
+  const id = (await post(first.id, [occ(1)])).json.occurrences[0].workflowId as string
+  assert.equal((await setStatus(first.id, id, 'in_progress', 'view@example.com')).status, 403)
+  assert.equal((await setStatus(first.id, id, 'in_progress', 'stranger@example.com')).status, 404)
+  assert.equal((await setStatus(first.id, 'fo1_nope', 'in_progress')).status, 404)
+  assert.equal((await setStatus(first.id, id, 'bogus')).status, 400)
+  assert.equal((await setStatus(first.id, id, 'in_progress', 'dev@example.com', { expectedStatus: 'open' })).status, 200)
+  assert.equal((await setStatus(first.id, id, 'accepted_risk', 'dev@example.com', { expectedStatus: 'open' })).status, 409)
+})

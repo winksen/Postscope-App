@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.1
+
+- Added open, in-progress, accepted-risk and verified-resolved states
+- Kept scanner presence separate from human status, only a later scan verifies a resolution
+- Reopened the same tracked occurrence when it reappears and recorded every change in a history
+
 ## V0.4.0
 
 - Added durable records for individual finding occurrences

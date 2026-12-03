@@ -1,3 +1,4 @@
+import type { FindingStatus } from './findingLifecycle'
 import { sha256Hex } from './sha256'
 
 /**
@@ -28,6 +29,8 @@ export interface OccurrenceRecord extends SeenOccurrence {
   resolvedRevision?: number
   /** The earlier workflow id when the id scheme changed. */
   aliasOf?: string
+  /** Human status (see findingLifecycle.ts). Not set by reconciliation itself. */
+  status?: FindingStatus
 }
 
 export interface ReconcileSummary {
