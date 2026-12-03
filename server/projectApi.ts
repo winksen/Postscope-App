@@ -10,6 +10,7 @@ import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
 import { etag, ifMatch } from './concurrency'
+import { PolicyInvalidError, getProjectPolicy, projectPolicyHistory, setProjectPolicy } from './projectPolicy'
 import {
   ConflictError,
   ProjectError,
@@ -38,7 +39,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 /** `/api/bootstrap` and `/api/projects`. Every answer needs a resolved actor; a non member learns nothing about a project. */
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
-  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members))?)?$/)
+  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy))?)?$/)
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
@@ -84,7 +85,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
 
     const projectId = match?.[1] ? decodeURIComponent(match[1]) : null
-    if (projectId && match?.[2]) return await handleMembers(req, res, url, actor, projectId)
+    if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
+    if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (!projectId) {
       if (req.method === 'GET' || req.method === 'HEAD') {
         const entries = await projectsFor(actor)
@@ -132,6 +134,10 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     })
     return true
   } catch (error) {
+    if (error instanceof PolicyInvalidError) {
+      sendJson(res, 400, { error: error.message, code: 'invalid_policy', errors: error.errors })
+      return true
+    }
     if (error instanceof ConflictError) {
       sendJson(res, 409, { error: error.message, code: 'conflict', current: { token: error.current } }, { ETag: etag(error.current) })
       return true
@@ -142,6 +148,41 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+/** `GET/PUT /api/projects/:id/policy`: the project's published policy. Reading needs policy.read, publishing policy.write. */
+async function handlePolicy(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!read && req.method !== 'PUT') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'policy.read' : 'policy.write')
+  if (read) {
+    const published = getProjectPolicy(projectId)
+    sendJson(
+      res,
+      200,
+      { published, history: projectPolicyHistory(projectId), version: published?.version ?? 0 },
+      { ETag: etag(published?.version ?? 0) }
+    )
+    return true
+  }
+  const body = await readJsonBody<{ policy?: unknown }>(req, 250_000)
+  const token = ifMatch(req)
+  if (token !== undefined && !/^\d{1,9}$/.test(token)) throw new ProjectError(400, 'If-Match must be the policy version you were given.')
+  const published = setProjectPolicy(projectId, body?.policy, actor.id, token === undefined ? undefined : Number(token))
+  void recordAudit({
+    action: 'policy.set',
+    id: projectId,
+    target: `version:${published.version}`,
+    role: published.digest,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
+  })
+  sendJson(res, 200, { published, version: published.version }, { ETag: etag(published.version) })
+  return true
 }
 
 function principalOf(source: { subject?: unknown; group?: unknown }): Principal {

@@ -66,6 +66,9 @@ import { createRepairPlan } from '../lib/repairEngine'
 import type { AuditOptions, Finding } from '../lib/auditor'
 import type { SuppressedFinding } from '../lib/suppressions'
 import { buildProvenance } from '../lib/provenance'
+import type { PolicyLayer } from '../lib/policy'
+import { getPolicy } from '../lib/teamApi'
+import { getSelectedProject } from '../lib/teamProject'
 import { resolveEnabledPacks } from '../lib/rulePacks'
 import { detectIdentitySignals } from '../lib/iam/signals'
 import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
@@ -194,9 +197,24 @@ export function AnalyzeApp({
   const uploadConsent = consentState === 'accepted'
   const [userAuditPrefs, setUserAuditPrefs] = useState<AuditOptions | null>(() => loadAuditPreferences())
 
+  // The published policy of the project in use (team deployments); nothing happens without a team project.
+  const [projectPolicy, setProjectPolicy] = useState<PolicyLayer | undefined>(undefined)
+  useEffect(() => {
+    const projectId = getSelectedProject()
+    if (!projectId) return
+    let cancelled = false
+    getPolicy(projectId)
+      .then((state) => {
+        if (!cancelled && state.published) setProjectPolicy(state.published.policy as PolicyLayer)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const resolvedPolicy = useMemo(
-    () => resolveAuditPolicy(auditPolicy, userAuditPrefs, policyMode === 'governed', requiredRules),
-    [auditPolicy, userAuditPrefs, policyMode, requiredRules]
+    () => resolveAuditPolicy(auditPolicy, userAuditPrefs, policyMode === 'governed', requiredRules, projectPolicy),
+    [auditPolicy, userAuditPrefs, policyMode, requiredRules, projectPolicy]
   )
   const auditOptions = resolvedPolicy.audit
   const auditOptionsRef = useRef(auditOptions)

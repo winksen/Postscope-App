@@ -8,6 +8,7 @@ import { LandingPage } from '@/pages/LandingPage'
 // engine or the dashboard.
 const AnalyzeApp = lazy(() => import('@/pages/AnalyzeApp').then((module) => ({ default: module.AnalyzeApp })))
 const TeamPage = lazy(() => import('@/pages/TeamPage').then((module) => ({ default: module.TeamPage })))
+const PolicyPage = lazy(() => import('@/pages/PolicyPage').then((module) => ({ default: module.PolicyPage })))
 const LibraryPage = lazy(() => import('@/pages/LibraryPage').then((module) => ({ default: module.LibraryPage })))
 const SamplesApp = lazy(() => import('@/pages/SamplesApp').then((module) => ({ default: module.SamplesApp })))
 
@@ -79,6 +80,16 @@ export default function App() {
               <Route path="/samples" element={<SamplesApp analyzePath="/analyze" />} />
               <Route path="/team" element={<TeamPage />} />
               <Route path="/library" element={<LibraryPage analyzerPath="/analyze" />} />
+              <Route
+                path="/policy"
+                element={
+                  <PolicyPage
+                    deployment={config.auditPolicy}
+                    governed={config.policyMode === 'governed'}
+                    requiredRules={config.requiredRules}
+                  />
+                }
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </>
           ) : (
@@ -87,6 +98,16 @@ export default function App() {
               <Route path="/samples" element={<SamplesApp analyzePath="/" />} />
               <Route path="/team" element={<TeamPage />} />
               <Route path="/library" element={<LibraryPage analyzerPath="/" />} />
+              <Route
+                path="/policy"
+                element={
+                  <PolicyPage
+                    deployment={config.auditPolicy}
+                    governed={config.policyMode === 'governed'}
+                    requiredRules={config.requiredRules}
+                  />
+                }
+              />
               <Route path="/*" element={analyzer} />
             </>
           )}

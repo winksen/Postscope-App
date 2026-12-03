@@ -110,6 +110,29 @@ export const MIGRATIONS: Migration[] = [
       tx.run('ALTER TABLE collections ADD COLUMN version INTEGER NOT NULL DEFAULT 1')
     },
   },
+  {
+    version: 5,
+    up(tx) {
+      // The published project policy and every earlier version of it (who changed what, and the exact document).
+      tx.run(`CREATE TABLE project_policy (
+        project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL
+      )`)
+      tx.run(`CREATE TABLE policy_history (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        PRIMARY KEY (project_id, version)
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

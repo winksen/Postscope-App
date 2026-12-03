@@ -144,3 +144,26 @@ test('a concurrent tag change is reported and the person decides what to keep', 
   await expect(alert).toHaveCount(0)
   await expect(page.getByRole('row', { name: /^Search,/ })).toContainText('mine')
 })
+
+test('an administrator edits, validates and publishes the project policy', async ({ page }) => {
+  await page.setExtraHTTPHeaders(ADMIN)
+  await page.goto(`${BASE}/policy`)
+  await expect(page.getByRole('heading', { name: 'Project policy' })).toBeVisible()
+
+  // A file with an unknown rule is never loaded, and the reasons are listed.
+  await page.getByLabel('Import a .postscope.json file').setInputFiles({
+    name: 'bad.postscope.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ disabledRules: ['NOT_A_RULE'] })),
+  })
+  await expect(page.getByRole('alert')).toContainText('NOT_A_RULE')
+  await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled()
+
+  // Structured edits show what would change, and publishing is explicit.
+  await page.getByLabel('Filter rules').fill('GET_WITH_BODY')
+  await page.getByLabel('Switch off GET_WITH_BODY').check()
+  await expect(page.getByRole('list', { name: 'Change summary' })).toContainText('Switches off GET_WITH_BODY')
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published version 1.')).toBeVisible()
+  await expect(page.getByText('Version 1 is published.')).toBeVisible()
+})

@@ -127,3 +127,46 @@ export async function listRevisions(id: string): Promise<{ name: string; revisio
 export async function saveTags(id: string, tags: string[], version?: number): Promise<void> {
   await json(await send(`/api/collections/${encodeURIComponent(id)}/tags`, 'PUT', { tags }, version))
 }
+
+export interface PublishedPolicy {
+  version: number
+  policy: Record<string, unknown>
+  digest: string
+  updatedAt: number
+  updatedBy: string
+}
+
+export interface PolicyState {
+  published: PublishedPolicy | null
+  history: { version: number; digest: string; updatedAt: number; updatedBy: string }[]
+  version: number
+}
+
+/** Thrown when the server refuses a policy; `errors` lists every reason. */
+export class PolicyInvalidError extends Error {
+  constructor(readonly errors: string[]) {
+    super('The policy is not valid.')
+  }
+}
+
+export async function getPolicy(projectId: string): Promise<PolicyState> {
+  return json<PolicyState>(await request(`/api/projects/${encodeURIComponent(projectId)}/policy`))
+}
+
+export async function publishPolicy(projectId: string, policy: unknown, version: number): Promise<PublishedPolicy> {
+  const res = await send(`/api/projects/${encodeURIComponent(projectId)}/policy`, 'PUT', { policy }, version)
+  if (res.status === 400) {
+    const body = (await res
+      .clone()
+      .json()
+      .catch(() => ({}))) as { code?: string; errors?: string[] }
+    if (body.code === 'invalid_policy') throw new PolicyInvalidError(body.errors ?? [])
+  }
+  return (await json<{ published: PublishedPolicy }>(res)).published
+}
+
+/** The saved text of one library record, for previewing a policy against a real collection. */
+export async function loadCollectionText(projectId: string, id: string): Promise<string> {
+  const res = await request(`/api/collections/${encodeURIComponent(id)}?project=${encodeURIComponent(projectId)}`)
+  return (await json<{ rawJson: string }>(res)).rawJson
+}

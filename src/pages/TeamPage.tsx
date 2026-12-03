@@ -104,6 +104,10 @@ export function TeamPage() {
       <p className="text-sm">
         <a className="underline" href="/library">
           Project library
+        </a>{' '}
+        ·{' '}
+        <a className="underline" href="/policy">
+          Project policy
         </a>
       </p>
       {projects.length === 0 ? (

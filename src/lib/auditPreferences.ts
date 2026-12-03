@@ -1,5 +1,5 @@
 import { sanitizeAuditOptions, type AuditOptions } from './auditor'
-import { resolvePolicy, type PolicyMode } from './policy'
+import { resolvePolicy, type PolicyLayer, type PolicyMode } from './policy'
 import { readStorage, removeStorage, writeStorage } from './safeStorage'
 
 const STORAGE_KEY = 'postscope:audit-rules'
@@ -33,10 +33,12 @@ export function resolveAuditPolicy(
   serverPolicy: AuditOptions,
   userPreferences: AuditOptions | null,
   governed = false,
-  requiredRules: readonly string[] = []
+  requiredRules: readonly string[] = [],
+  projectPolicy?: PolicyLayer
 ): { audit: AuditOptions; mode: PolicyMode; overruled: string[]; governedAudit: AuditOptions } {
   const layers = {
     deployment: serverPolicy,
+    ...(projectPolicy ? { project: projectPolicy } : {}),
     ...(governed ? { minimums: { ...serverPolicy, requiredRules } } : {}),
   }
   const resolution = resolvePolicy({
