@@ -33,13 +33,14 @@ let server: http.Server
 let port = 0
 let projectId = ''
 
-function call(pathname: string, as: string, options: { method?: string; body?: unknown; groups?: string } = {}) {
+function call(pathname: string, as: string, options: { method?: string; body?: unknown; groups?: string; ifMatch?: string } = {}) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Promise<{ status: number; json: any }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
     if (options.groups) headers['X-Auth-Request-Groups'] = options.groups
     if (payload) headers['Content-Type'] = 'application/json'
+    if (options.ifMatch !== undefined) headers['If-Match'] = options.ifMatch
     const req = http.request({ host: '127.0.0.1', port, path: pathname, method: options.method ?? 'GET', headers }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
@@ -143,4 +144,34 @@ test('membership changes are written to the audit log with the acting person', a
   assert.equal(set.id, projectId)
   assert.match(set.actor, /^act_/)
   assert.ok(lines.some((l) => l.action === 'member.remove' && l.target === 'audit@example.com'))
+})
+
+test('two administrators changing the member list get one success and one conflict', async () => {
+  const first = (await call(members(), 'admin@example.com')).json.token as string
+  assert.match(first, /^[0-9a-f]{16}$/)
+  const add = await call(members(), 'admin@example.com', {
+    method: 'PUT',
+    body: { subject: 'one@example.com', role: 'viewer' },
+    ifMatch: first,
+  })
+  assert.equal(add.status, 200)
+  assert.notEqual(add.json.token, first)
+  const stale = await call(members(), 'admin@example.com', {
+    method: 'PUT',
+    body: { subject: 'two@example.com', role: 'viewer' },
+    ifMatch: first,
+  })
+  assert.equal(stale.status, 409)
+  assert.equal(stale.json.current.token, add.json.token)
+  assert.equal((await call(`${members()}?subject=two@example.com`, 'admin@example.com', { method: 'DELETE', ifMatch: first })).status, 409)
+  const names = (await call(members(), 'admin@example.com')).json.members.map((x: { subject?: string }) => x.subject)
+  assert.ok(names.includes('one@example.com') && !names.includes('two@example.com'), 'the refused change was not applied')
+  const retry = await call(members(), 'admin@example.com', {
+    method: 'PUT',
+    body: { subject: 'two@example.com', role: 'viewer' },
+    ifMatch: add.json.token,
+  })
+  assert.equal(retry.status, 200)
+  const after = (await call(members(), 'admin@example.com')).json.members.map((x: { subject?: string }) => x.subject)
+  assert.ok(after.includes('one@example.com') && after.includes('two@example.com'), 'retry kept both edits')
 })

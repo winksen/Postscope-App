@@ -36,17 +36,18 @@ let projectB = ''
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any
-function call(pathname: string, as: string, options: { method?: string; body?: unknown } = {}) {
-  return new Promise<{ status: number; json: Json }>((resolve, reject) => {
+function call(pathname: string, as: string, options: { method?: string; body?: unknown; ifMatch?: string } = {}) {
+  return new Promise<{ status: number; json: Json; etag?: string }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const headers: Record<string, string> = { 'X-Auth-Request-Email': as }
     if (payload) headers['Content-Type'] = 'application/json'
+    if (options.ifMatch !== undefined) headers['If-Match'] = options.ifMatch
     const req = http.request({ host: '127.0.0.1', port, path: pathname, method: options.method ?? 'GET', headers }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8')
-        resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null })
+        resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null, etag: res.headers.etag })
       })
     })
     req.on('error', reject)
@@ -240,4 +241,57 @@ test('tags, the latest-only view and decorated pages for the project workspace',
     [second.json.id]
   )
   assert.equal((await call(`/api/collections?project=${projectA}&tag=nothing`, 'dev@example.com')).json.total, 0)
+})
+
+test('two editors of the same revision get one success and one conflict, and a retry keeps both edits', async () => {
+  const saved = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Race', 'https://r.example.com'), name: 'Race' },
+  })
+  const q = `?project=${projectA}`
+  const opened = await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com')
+  const token = String(opened.json.version)
+  assert.equal(opened.etag, `"${token}"`)
+
+  const rename = await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com', {
+    method: 'PATCH',
+    body: { name: 'Race renamed' },
+    ifMatch: token,
+  })
+  assert.equal(rename.status, 200)
+  const tag = await call(`/api/collections/${saved.json.id}/tags${q}`, 'other@example.com', {
+    method: 'PUT',
+    body: { tags: ['mine'] },
+    ifMatch: token,
+  })
+  assert.equal(tag.status, 409, 'the second editor still holds the old token')
+  assert.equal(tag.json.code, 'conflict')
+  assert.equal(tag.json.current.name, 'Race renamed', 'the conflict shows what the other editor saved')
+  assert.deepEqual(tag.json.current.tags, [])
+
+  const unchanged = await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com')
+  assert.deepEqual(unchanged.json.tags, [], 'the refused write changed nothing')
+
+  const retry = await call(`/api/collections/${saved.json.id}/tags${q}`, 'other@example.com', {
+    method: 'PUT',
+    body: { tags: ['mine'] },
+    ifMatch: String(tag.json.current.version),
+  })
+  assert.equal(retry.status, 200)
+  const final = await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com')
+  assert.equal((await call(`/api/collections/${saved.json.id}/revisions${q}`, 'dev@example.com')).json.name, 'Race renamed')
+  assert.deepEqual(final.json.tags, ['mine'], 'both intentional edits survived')
+
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com', { method: 'PATCH', body: { name: 'No token' } })).status,
+    200,
+    'a write without a token stays unconditional'
+  )
+  assert.equal(
+    (await call(`/api/collections/${saved.json.id}${q}`, 'dev@example.com', { method: 'PATCH', body: { name: 'x' }, ifMatch: 'bad token' }))
+      .status,
+    400
+  )
+  const listed = await call(`/api/collections?project=${projectA}&q=Race`, 'dev@example.com')
+  assert.equal(typeof listed.json.collections[0].version, 'number')
 })

@@ -17,6 +17,7 @@ import {
 import { getAppVersion } from './appVersion'
 import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
+import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
 import { ProjectError } from './projectStore'
 import {
   decorationFor,
@@ -25,7 +26,9 @@ import {
   parseTags,
   recordIdsWithTag,
   recordRevision,
+  collectionState,
   renameLogicalCollection,
+  type Guarded,
   revisionOf,
   revisionsOfCollection,
   setTags,
@@ -146,6 +149,25 @@ interface SaveBody {
   rawJson?: unknown
   name?: unknown
   requestCount?: unknown
+}
+
+function expectedVersion(req: IncomingMessage): number | undefined {
+  const token = ifMatch(req)
+  if (token === undefined) return undefined
+  if (!/^\d{1,9}$/.test(token)) throw new ProjectError(400, 'If-Match must be the revision token you were given.')
+  return Number(token)
+}
+
+function sendGuarded(res: ServerResponse, outcome: Guarded): void {
+  if (outcome.status === 'missing') sendJson(res, 404, { error: 'Collection not found' })
+  else if (outcome.status === 'conflict')
+    sendJson(
+      res,
+      409,
+      { error: CONFLICT_MESSAGE, code: 'conflict', current: { name: outcome.name, tags: outcome.tags, version: outcome.version } },
+      { ETag: etag(outcome.version) }
+    )
+  else sendJson(res, 200, { ok: true, version: outcome.version }, { ETag: etag(outcome.version) })
 }
 
 export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
@@ -272,21 +294,19 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         return true
       }
       const body = await readJsonBody<{ tags?: unknown }>(req, 10_000)
-      const ok = setTags(project, id!.toLowerCase(), parseTags(body?.tags))
-      sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'Collection not found' })
+      const outcome = setTags(project, id!.toLowerCase(), parseTags(body?.tags), expectedVersion(req))
+      sendGuarded(res, outcome)
       return true
     }
 
     if (req.method === 'PATCH' && id) {
       const project = currentLibraryProject()
       const patch = await readJsonBody<{ name?: unknown }>(req, 10_000)
-      const known = project ? revisionOf(project, id.toLowerCase()) : null
-      if (!project || !known) {
+      if (!project) {
         sendJson(res, 404, { error: 'Collection not found' })
         return true
       }
-      renameLogicalCollection(project, known.collectionId, sanitizeCollectionName(patch?.name))
-      sendJson(res, 200, { ok: true })
+      sendGuarded(res, renameLogicalCollection(project, id.toLowerCase(), sanitizeCollectionName(patch?.name), expectedVersion(req)))
       return true
     }
 
@@ -306,7 +326,13 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       })
       const project = currentLibraryProject()
       const revision = project ? revisionOf(project, collection.id) : null
-      sendJson(res, 200, revision ? { ...collection, revision } : collection)
+      const state = project ? collectionState(project, collection.id) : null
+      sendJson(
+        res,
+        200,
+        revision ? { ...collection, revision, ...(state ? { version: state.version, tags: state.tags } : {}) } : collection,
+        state ? { ETag: etag(state.version) } : {}
+      )
       return true
     }
 

@@ -103,6 +103,13 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX collection_tags_tag ON collection_tags (tag)')
     },
   },
+  {
+    version: 4,
+    up(tx) {
+      // Revision token of the logical collection's editable metadata (name, tags); every change adds one.
+      tx.run('ALTER TABLE collections ADD COLUMN version INTEGER NOT NULL DEFAULT 1')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

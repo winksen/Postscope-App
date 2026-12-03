@@ -9,9 +9,12 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { etag, ifMatch } from './concurrency'
 import {
+  ConflictError,
   ProjectError,
   bootstrapStatus,
+  membersToken,
   claimBootstrap,
   createProject,
   isOrgAdmin,
@@ -129,6 +132,10 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     })
     return true
   } catch (error) {
+    if (error instanceof ConflictError) {
+      sendJson(res, 409, { error: error.message, code: 'conflict', current: { token: error.current } }, { ETag: etag(error.current) })
+      return true
+    }
     if (error instanceof ProjectError || error instanceof HttpError) {
       sendJson(res, error.status, { error: error.message }, error instanceof HttpError ? error.headers : {})
       return true
@@ -153,13 +160,15 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
   const audit = (action: 'member.set' | 'member.remove', target: string, role?: string) =>
     void recordAudit({ action, id: projectId, target, role, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
   if (read) {
-    const members = (await membersOf(projectId)).map((m) => ({
+    const all = await membersOf(projectId)
+    const members = all.map((m) => ({
       subject: m.subject || undefined,
       group: m.group,
       role: m.role,
       addedAt: m.addedAt,
     }))
-    sendJson(res, 200, { members })
+    const token = membersToken(all)
+    sendJson(res, 200, { members, token }, { ETag: etag(token) })
     return true
   }
   if (req.method === 'PUT') {
@@ -167,9 +176,10 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
     const role = body?.role as ProjectRole
     if (!PROJECT_ROLES.includes(role)) throw new ProjectError(400, `Role must be one of ${PROJECT_ROLES.join(', ')}.`)
     const principal = principalOf(body ?? {})
-    await setMembership(projectId, principal, role, actor.id)
+    await setMembership(projectId, principal, role, actor.id, ifMatch(req))
+    const token = membersToken(await membersOf(projectId))
     audit('member.set', principal.type === 'group' ? `group:${principal.group}` : principal.subject, role)
-    sendJson(res, 200, { ok: true })
+    sendJson(res, 200, { ok: true, token }, { ETag: etag(token) })
     return true
   }
   if (req.method === 'DELETE') {
@@ -177,11 +187,12 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
       subject: url.searchParams.get('subject') ?? undefined,
       group: url.searchParams.get('group') ?? undefined,
     })
-    const removed = await removeMembership(projectId, principal)
+    const removed = await removeMembership(projectId, principal, ifMatch(req))
     // Removing a person ends their sessions, so nothing they loaded stays usable and the next sign-in is evaluated afresh.
     if (removed && principal.type === 'user') oidcSessions().revokeSubject(principal.subject)
     if (removed) audit('member.remove', principal.type === 'group' ? `group:${principal.group}` : principal.subject)
-    sendJson(res, removed ? 200 : 404, { ok: removed })
+    const token = membersToken(await membersOf(projectId))
+    sendJson(res, removed ? 200 : 404, { ok: removed, token }, { ETag: etag(token) })
     return true
   }
   sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT, DELETE' })

@@ -8,6 +8,7 @@ import {
   SignInRequiredError,
   listMembers,
   listProjects,
+  ConflictError,
   removeMember,
   setMember,
   type ProjectRole,
@@ -20,6 +21,8 @@ export function TeamPage() {
   const [projects, setProjects] = useState<TeamProject[]>([])
   const [projectId, setProjectId] = useState<string>('')
   const [members, setMembers] = useState<TeamMember[]>([])
+  const [token, setToken] = useState<string | undefined>()
+  const [pending, setPending] = useState<((token?: string) => Promise<void>) | null>(null)
   const [who, setWho] = useState('')
   const [kind, setKind] = useState<'subject' | 'group'>('subject')
   const [role, setRole] = useState<ProjectRole>('contributor')
@@ -46,18 +49,39 @@ export function TeamPage() {
   const refresh = useCallback(() => {
     if (!projectId || !isAdmin) {
       setMembers([])
+      setToken(undefined)
       return
     }
-    listMembers(projectId).then(setMembers).catch(fail)
+    listMembers(projectId)
+      .then((result) => {
+        setMembers(result.members)
+        setToken(result.token)
+      })
+      .catch(fail)
   }, [projectId, isAdmin, fail])
   useEffect(refresh, [refresh])
 
-  const act = async (task: () => Promise<void>, done: string) => {
+  const act = async (task: (token?: string) => Promise<void>, done: string, useToken: string | undefined = token) => {
     setMessage(null)
+    setPending(null)
     try {
-      await task()
+      await task(useToken)
       setMessage(done)
       refresh()
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        // Someone changed the member list since this page loaded. Show the current list and let the person decide.
+        setPending(() => async (fresh?: string) => act(task, done, fresh))
+        setMessage('Someone else changed the members first. Reload to see their change, or apply yours again on top of it.')
+        refresh()
+      } else fail(error)
+    }
+  }
+  const applyAgain = async () => {
+    if (!pending || !projectId) return
+    try {
+      const latest = await listMembers(projectId)
+      await pending(latest.token)
     } catch (error) {
       fail(error)
     }
@@ -128,7 +152,8 @@ export function TeamPage() {
                             size="sm"
                             onClick={() =>
                               void act(
-                                () => removeMember(projectId, member.group ? { group: member.group } : { subject: member.subject }),
+                                (token) =>
+                                  removeMember(projectId, member.group ? { group: member.group } : { subject: member.subject }, token),
                                 'Member removed.'
                               )
                             }
@@ -146,7 +171,7 @@ export function TeamPage() {
                     event.preventDefault()
                     if (!who.trim()) return
                     void act(
-                      () => setMember(projectId, kind === 'group' ? { group: who.trim() } : { subject: who.trim() }, role),
+                      (token) => setMember(projectId, kind === 'group' ? { group: who.trim() } : { subject: who.trim() }, role, token),
                       'Access saved.'
                     ).then(() => setWho(''))
                   }}
@@ -189,6 +214,16 @@ export function TeamPage() {
               <p role="status" className="text-sm">
                 {message}
               </p>
+            )}
+            {pending && (
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => setPending(null)}>
+                  Keep their version
+                </Button>
+                <Button size="sm" onClick={() => void applyAgain()}>
+                  Apply my change again
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>

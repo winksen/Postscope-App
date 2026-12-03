@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -51,6 +52,24 @@ export class ProjectError extends Error {
     super(message)
     this.name = 'ProjectError'
   }
+}
+
+export const CONFLICT_MESSAGE = 'Someone else changed this first. Reload to see their change, then apply yours again.'
+
+/** A write based on an out of date revision token. `current` is the token the caller should reload to. */
+export class ConflictError extends ProjectError {
+  constructor(readonly current: string) {
+    super(409, CONFLICT_MESSAGE)
+    this.name = 'ConflictError'
+  }
+}
+
+/** Revision token of a project's member list: it changes whenever anyone is added, removed or given another role. */
+export function membersToken(members: Membership[]): string {
+  const rows = members
+    .map((m) => [m.group ? `group:${m.group}` : `user:${m.subject || m.actorId}`, m.role])
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16)
 }
 
 const emptyState = (): TeamState => ({ orgAdmins: [], bootstrapClaimedAt: null, projects: [], memberships: [] })
@@ -285,13 +304,26 @@ function adminCount(state: TeamState, projectId: string, except?: Membership): n
   return state.memberships.filter((m) => m.projectId === projectId && m.role === 'admin' && m !== except).length
 }
 
+function checkToken(state: TeamState, projectId: string, expected: string | undefined): void {
+  if (expected === undefined) return
+  const current = membersToken(state.memberships.filter((m) => m.projectId === projectId))
+  if (current !== expected) throw new ConflictError(current)
+}
+
 /** Adds a member or changes the role. The last administrator of a project cannot be demoted. */
-export function setMembership(projectId: string, principal: Principal, role: ProjectRole, addedBy: string): Promise<void> {
+export function setMembership(
+  projectId: string,
+  principal: Principal,
+  role: ProjectRole,
+  addedBy: string,
+  expectedToken?: string
+): Promise<void> {
   if (!PROJECT_ROLES.includes(role)) throw new ProjectError(400, 'Unknown role.')
   const label = principal.type === 'group' ? principal.group.trim() : principal.subject.trim()
   if (!label || label.length > 200) throw new ProjectError(400, 'A member needs a subject or a group.')
   return mutate((state) => {
     if (!state.projects.some((project) => project.id === projectId)) throw new ProjectError(404, 'Project not found')
+    checkToken(state, projectId, expectedToken)
     const existing = state.memberships.find((m) => m.projectId === projectId && samePrincipal(m, principal))
     if (existing) {
       if (existing.role === 'admin' && role !== 'admin' && adminCount(state, projectId, existing) === 0)
@@ -312,9 +344,10 @@ export function setMembership(projectId: string, principal: Principal, role: Pro
 }
 
 /** Removes a member. Refuses to remove the last administrator of the project. */
-export function removeMembership(projectId: string, principal: Principal): Promise<boolean> {
+export function removeMembership(projectId: string, principal: Principal, expectedToken?: string): Promise<boolean> {
   return mutate((state) => {
     if (!state.projects.some((project) => project.id === projectId)) throw new ProjectError(404, 'Project not found')
+    checkToken(state, projectId, expectedToken)
     const index = state.memberships.findIndex((m) => m.projectId === projectId && samePrincipal(m, principal))
     if (index === -1) return false
     const member = state.memberships[index]

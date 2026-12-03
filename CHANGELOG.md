@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.29
+
+- Prevented concurrent edits from silently overwriting each other
+- Added revision tokens (ETag and If-Match) to collection names, tags and project membership
+- Showed conflicts with the current values and a choice to reload or apply again
+
 ## V0.3.28
 
 - Added a project library with search, tags and revision history

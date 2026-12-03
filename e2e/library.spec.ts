@@ -13,6 +13,8 @@ const ADMIN = { 'X-Auth-Request-Email': 'admin@example.com' }
 const DEV = { 'X-Auth-Request-Email': 'dev@example.com' }
 let server: ChildProcess
 let data: string
+let projectId = ''
+let searchId = ''
 
 const collection = (name: string, host: string) =>
   JSON.stringify({
@@ -60,10 +62,15 @@ test.beforeAll(async ({ request }) => {
     headers: DEV,
     data: { rawJson: collection('Billing current', 'billing.example.com'), name: 'Billing', collectionId: first.collectionId },
   })
-  await request.post(`${BASE}/api/collections?project=${project.id}`, {
-    headers: DEV,
-    data: { rawJson: collection('Search service', 'search.example.com'), name: 'Search' },
-  })
+  projectId = project.id
+  searchId = (
+    await (
+      await request.post(`${BASE}/api/collections?project=${project.id}`, {
+        headers: DEV,
+        data: { rawJson: collection('Search service', 'search.example.com'), name: 'Search' },
+      })
+    ).json()
+  ).id
   await request.put(`${BASE}/api/collections/${first.id}/tags?project=${project.id}`, {
     headers: DEV,
     data: { tags: ['payments', 'prod'] },
@@ -113,4 +120,27 @@ test('empty and unauthorized states say what to do next', async ({ page }) => {
   await expect(
     page.getByText('You are not a member of any project. Ask a project administrator to add you, then reload this page.')
   ).toBeVisible()
+})
+
+test('a concurrent tag change is reported and the person decides what to keep', async ({ page, request }) => {
+  await page.setExtraHTTPHeaders(DEV)
+  await page.goto(`${BASE}/library`)
+  await expect(page.getByRole('heading', { name: 'Project library' })).toBeVisible()
+  const row = page.getByRole('row', { name: /^Search,/ })
+  await row.getByRole('button', { name: 'Tags' }).click()
+  await page.getByLabel('Tags, separated by commas').fill('mine')
+
+  // Another teammate tags the same collection while this page is open.
+  const theirs = await request.put(`${BASE}/api/collections/${searchId}/tags?project=${projectId}`, {
+    headers: ADMIN,
+    data: { tags: ['theirs'] },
+  })
+  expect(theirs.ok()).toBe(true)
+
+  await row.getByRole('button', { name: 'Save tags' }).click()
+  const alert = page.getByRole('alert').filter({ hasText: 'Someone else changed' })
+  await expect(alert).toContainText('Its tags are now theirs')
+  await alert.getByRole('button', { name: 'Save my tags anyway' }).click()
+  await expect(alert).toHaveCount(0)
+  await expect(page.getByRole('row', { name: /^Search,/ })).toContainText('mine')
 })

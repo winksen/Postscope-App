@@ -10,6 +10,7 @@ import {
   listProjects,
   listRevisions,
   saveTags,
+  ConflictError,
   type LibraryItem,
   type RevisionSummary,
   type TeamProject,
@@ -40,6 +41,7 @@ export function LibraryPage({ analyzerPath }: LibraryPageProps) {
   const [history, setHistory] = useState<RevisionSummary[]>([])
   const [editing, setEditing] = useState<string | null>(null)
   const [tagText, setTagText] = useState('')
+  const [conflict, setConflict] = useState<{ item: LibraryItem; mine: string[]; current: ConflictError['current'] } | null>(null)
   const rows = useRef<(HTMLTableRowElement | null)[]>([])
 
   const fail = useCallback((error: unknown) => {
@@ -110,19 +112,22 @@ export function LibraryPage({ analyzerPath }: LibraryPageProps) {
     else return
     event.preventDefault()
   }
-  const submitTags = async (item: LibraryItem) => {
+  const submitTags = async (item: LibraryItem, version = item.version, mine?: string[]) => {
+    const wanted =
+      mine ??
+      tagText
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
     try {
-      await saveTags(
-        item.id,
-        tagText
-          .split(',')
-          .map((part) => part.trim())
-          .filter(Boolean)
-      )
+      await saveTags(item.id, wanted, version)
       setEditing(null)
+      setConflict(null)
+      setMessage(null)
       void load(null)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Tags were not saved.')
+      if (error instanceof ConflictError) setConflict({ item, mine: wanted, current: error.current })
+      else setMessage(error instanceof Error ? error.message : 'Tags were not saved.')
     }
   }
 
@@ -205,6 +210,31 @@ export function LibraryPage({ analyzerPath }: LibraryPageProps) {
                 Latest revisions only
               </label>
             </div>
+
+            {conflict && (
+              <div role="alert" className="space-y-2 rounded-md border p-3 text-sm">
+                <p>
+                  Someone else changed {conflict.current.name ?? 'this collection'} first. Its tags are now{' '}
+                  {(conflict.current.tags ?? []).join(', ') || 'none'}; you were saving {conflict.mine.join(', ') || 'none'}.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setConflict(null)
+                      setEditing(null)
+                      void load(null)
+                    }}
+                  >
+                    Reload and discard mine
+                  </Button>
+                  <Button size="sm" onClick={() => void submitTags(conflict.item, conflict.current.version, conflict.mine)}>
+                    Save my tags anyway
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {state === 'denied' && (
               <p role="alert" className="text-sm">
