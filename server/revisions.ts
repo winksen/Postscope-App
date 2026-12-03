@@ -255,8 +255,10 @@ export function forgetRevision(projectId: string, recordId: string): void {
     )
     if (!own) return
     tx.run('DELETE FROM revisions WHERE id = ? AND project_id = ?', recordId, projectId)
-    if (!tx.get('SELECT 1 AS present FROM revisions WHERE collection_id = ?', own.collection_id))
+    if (!tx.get('SELECT 1 AS present FROM revisions WHERE collection_id = ?', own.collection_id)) {
+      tx.run('DELETE FROM finding_occurrences WHERE project_id = ? AND collection_id = ?', projectId, own.collection_id)
       tx.run('DELETE FROM collections WHERE id = ?', own.collection_id)
+    }
   })
 }
 

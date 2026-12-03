@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { listOccurrences, parseSeenOccurrences, reconcileRevision } from './occurrenceStore'
 import {
   LibraryError,
   deleteCollection,
@@ -183,7 +184,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags)?$/.test(url.pathname)
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences)?$/.test(url.pathname)
       const action: Action =
         req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
@@ -205,7 +206,9 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
 
 async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const idMatch =
-    url.pathname.match(/^\/api\/collections\/([^/]+)$/) ?? url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags)$/)
+    url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
+    url.pathname.match(/^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences)$/)
+  const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -279,6 +282,27 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         { collections: capped ? all.slice(0, LEGACY_LIST_CAP) : all, ...(capped ? { truncated: true, total: all.length } : {}) },
         { Deprecation: 'true', Link: '</api/collections?limit=25>; rel="successor-version"' }
       )
+      return true
+    }
+
+    if (wantsOccurrences) {
+      const project = currentLibraryProject()
+      if (!project) {
+        sendJson(res, 404, { error: 'Not found' })
+        return true
+      }
+      if (isReadMethod(req.method)) {
+        const history = revisionsOfCollection(project, id!.toLowerCase())
+        if (!history) sendJson(res, 404, { error: 'Collection not found' })
+        else sendJson(res, 200, { collectionId: history.collectionId, occurrences: listOccurrences(project, history.collectionId) })
+        return true
+      }
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+        return true
+      }
+      const body = await readJsonBody<{ occurrences?: unknown }>(req, 2_000_000)
+      sendJson(res, 200, reconcileRevision(project, id!.toLowerCase(), parseSeenOccurrences(body?.occurrences)))
       return true
     }
 

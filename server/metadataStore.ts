@@ -133,6 +133,29 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 6,
+    up(tx) {
+      // One row per place a rule fired in a logical collection. Only ids, rule ids and locations are stored, never values.
+      tx.run(`CREATE TABLE finding_occurrences (
+        workflow_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        collection_id TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        rule_id TEXT NOT NULL,
+        request_id TEXT,
+        location TEXT,
+        first_revision INTEGER NOT NULL,
+        last_revision INTEGER NOT NULL,
+        present INTEGER NOT NULL,
+        resolved_revision INTEGER,
+        alias_of TEXT,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (project_id, collection_id, fingerprint)
+      )`)
+      tx.run('CREATE INDEX finding_occurrences_collection ON finding_occurrences (project_id, collection_id)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
