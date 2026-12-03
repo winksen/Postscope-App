@@ -34,6 +34,7 @@ import {
 } from '../src/lib/projectConfig'
 import { resolvePolicy } from '../src/lib/policy'
 import { selectEnvironment, parseManifestFile, type ManifestFile } from '../src/lib/inputManifest'
+import { runEnvironmentMatrix, matrixLines } from '../src/lib/environmentMatrix'
 import { sha256Hex } from '../src/lib/sha256'
 import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/provenance'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
@@ -92,6 +93,8 @@ interface CliOptions {
   manifest?: string
   /** Environment to apply, by name (`--use-environment`). An unknown name applies none and is disclosed. */
   useEnvironment?: string
+  /** Audit against several environments (`--matrix all` or `--matrix a,b`), each with its own outcome. */
+  matrix?: 'all' | string[]
   quiet: boolean
 }
 
@@ -142,6 +145,8 @@ Options:
       --manifest <file>                    JSON file listing the collection, environments and globals in order (optional sha256 pins) and
                                            the environment to apply; a missing file or a hash mismatch exits 2
       --use-environment <name>             Apply the environment with this name; an unknown name applies none and is stated in the report
+      --matrix <all|a,b>                   Audit against every environment, or the named ones (at most 8), with a separate outcome for each;
+                                           the run fails when any of them fails
       --list-rules                         Print every rule id and exit
   -q, --quiet                              Only print the report (no summary on stderr)
   -v, --version                            Print the version
@@ -294,6 +299,11 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
       case '--auto-env':
         options.autoEnv = true
         break
+      case '--matrix': {
+        const raw = value()
+        options.matrix = raw === 'all' ? 'all' : raw.split(',').map((item) => item.trim()).filter(Boolean)
+        break
+      }
       case '--manifest':
         options.manifest = value()
         break
@@ -547,6 +557,9 @@ function analyzeFile(
         sourceText,
         compliance: options.compliance,
         provenance,
+        matrix: options.matrix
+          ? runEnvironmentMatrix(parsed, options.matrix, policy.audit, policy.weights, options.failOn)
+          : undefined,
         privacy: {
           profile: options.profile ?? config?.privacy?.profile ?? 'internal',
           internalIdentifiers: [...(config?.privacy?.internalIdentifiers ?? []), ...options.internalIdentifiers],
@@ -565,6 +578,7 @@ function textReport(files: AnalyzedFile[], appVersion: string): string {
     lines.push(`PostScope ${appVersion}  ${ctx.parsed.name}  (${input === '-' ? 'stdin' : input}, ${ctx.parsed.totalRequests} requests)`)
     if (ctx.parsed.environments?.length)
       lines.push(`Environments: ${ctx.parsed.environments.map((environment) => `${environment.name} (${environment.kind})`).join(', ')}`)
+    for (const line of ctx.matrix ? matrixLines(ctx.matrix) : []) lines.push(`Matrix: ${line}`)
     if (ctx.provenance?.manifest) {
       const { selection, unresolved } = ctx.provenance.manifest
       lines.push(`Environment applied: ${selection.active ?? 'none'} (${selection.how})`)
@@ -928,7 +942,8 @@ export function main(argv: string[]): number {
   const ungoverned = options.requireGoverned
     ? files.map(({ ctx }) => gateRefusal(ctx.provenance)).filter((reason): reason is string => reason !== null)
     : []
-  const passed = failures.length === 0 && lowScores.length === 0 && ungoverned.length === 0
+  const matrixFailures = files.filter(({ ctx }) => ctx.matrix && ctx.matrix.overall !== 'pass')
+  const passed = failures.length === 0 && lowScores.length === 0 && ungoverned.length === 0 && matrixFailures.length === 0
 
   if (!options.quiet) {
     const suppressedCount = files.reduce(

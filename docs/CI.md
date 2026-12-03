@@ -51,6 +51,7 @@ Useful options (all in `postscope --help`):
 | `--format identity-csv` | Write `identity-inventory.csv` for access reviews and audits: endpoint class, platform, method, URL without query, request and related findings |
 | `--packs auto\|none\|PACK,-PACK` | Rule packs. `auto` (default) turns the identity packs on when the collection shows identity signals; list packs (`iam-am`, `iam-iga`, `iam-pam`, `iam-platform`) to force them on, prefix with `-` to force them off |
 | `--manifest <file>` | JSON file listing the collection, `environments` and `globals` in order (each a path or `{ "file", "sha256" }`) and `activeEnvironment`; a missing file or a hash mismatch exits 2 |
+| `--matrix <all\|a,b>` | Audit against every environment or the named ones (at most 8). Each gets its own outcome and the run fails when any of them fails |
 | `--use-environment <name>` | Apply the environment with this name. An unknown name applies none, and the report says so |
 | `--auto-env` | Also analyze `*.postman_environment.json` and `*.postman_globals.json` stored next to each collection |
 | `--format text\|json\|sarif\|markdown\|html\|junit` | Report format; `--output file` writes it to a file |
@@ -82,7 +83,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.36
+        uses: winksen/Postscope-App@v0.3.37
         with:
           path: collections
           fail-on: critical
@@ -259,3 +260,7 @@ On a pull request, compare the base branch with the head:
 ## Environment selection
 
 Every JSON, SARIF, Markdown and HTML report carries an input manifest in its provenance: the collection, environments and globals in order, each with its role, name, sha256 and size, the environment that was applied and how it was chosen (`requested`, `default`, `only` or `none`), and anything unresolved. The manifest digest ignores labels, so the browser and the command line agree for the same files and the same choice. A requested environment that is not among the inputs is never replaced by another one: none is applied, the report lists it as unresolved, and a governed gate refuses the result.
+
+## Environment matrix
+
+`--matrix all` (or `--matrix Staging,Production`) audits the same collection once per environment and reports a row for each: outcome, counts, score and the variables that no input defines, which are labelled unknown and never assumed safe. Rules found in some environments only are listed as differences, so a transport issue that exists only in staging is visible. The worst row decides the overall result; an environment that is named but not among the inputs is reported as unresolved and the run fails. The matrix appears in the text, JSON (`matrix`), Markdown and HTML reports.

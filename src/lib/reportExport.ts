@@ -13,6 +13,7 @@ import { buildHtmlReport } from './htmlReport'
 import { applyReportProfile, type ReportPrivacy } from './reportPrivacy'
 import type { ScanProvenance } from './provenance'
 import { manifestLines } from './inputManifest'
+import { matrixLines, type EnvironmentMatrix } from './environmentMatrix'
 
 export type ReportFormat = 'json' | 'sarif' | 'markdown' | 'html' | 'identity-csv'
 
@@ -42,6 +43,8 @@ export interface ReportContext {
   privacy?: ReportPrivacy
   /** What the result was made with (engine, ruleset, policy, packs, input, environments). */
   provenance?: ScanProvenance
+  /** The same collection audited against several environments (`--matrix`). */
+  matrix?: EnvironmentMatrix
 }
 
 const TOOL_NAME = 'PostScope'
@@ -191,6 +194,7 @@ function buildJsonReportBase(ctx: ReportContext): string {
       })),
       baseline: ctx.baselined === undefined ? undefined : { hiddenOccurrences: ctx.baselined },
       provenance: ctx.provenance,
+      matrix: ctx.matrix,
     },
     null,
     2
@@ -467,6 +471,7 @@ function buildMarkdownReportBase(ctx: ReportContext): string {
   }
   if (ctx.baselined) lines.push(`${ctx.baselined} known occurrence(s) are hidden by the baseline.`, '')
   if (ctx.provenance) lines.push(...markdownProvenance(ctx.provenance))
+  if (ctx.matrix) lines.push('## Environment matrix', '', ...matrixLines(ctx.matrix).map((line) => `- ${escapeMarkdown(line)}`), '')
 
   return lines.join('\n')
 }

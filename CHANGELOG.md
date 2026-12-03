@@ -3,6 +3,13 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.37
+
+- Added a summary of findings across selected environments
+- Added --matrix to the CLI with a separate outcome per environment and a bounded run
+- Listed rules that appear in only some environments and labelled unknown variables
+- Failed the run when any environment fails or a named environment is missing
+
 ## V0.3.36
 
 - Added an ordered input manifest (collection, environments, globals) with names, hashes and sizes

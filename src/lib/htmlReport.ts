@@ -1,5 +1,6 @@
 import type { Finding } from './auditor'
 import { manifestLines } from './inputManifest'
+import { matrixLines } from './environmentMatrix'
 import type { ParsedRequest } from './parser'
 import { RULES } from './rules'
 import { SEVERITY_ORDER } from './severity'
@@ -170,6 +171,12 @@ ${counts.map(({ severity, count }) => `<div class="card"><span class="muted smal
     }
   }
   if (ctx.baselined) sections.push(`<p class="muted">${ctx.baselined} known occurrence(s) are hidden by the baseline.</p>`)
+  if (ctx.matrix)
+    sections.push(
+      `<h3>Environment matrix</h3><ul>${matrixLines(ctx.matrix)
+        .map((line) => `<li>${escapeHtml(line)}</li>`)
+        .join('')}</ul>`
+    )
   if (ctx.provenance) {
     const p = ctx.provenance
     const environments = p.environments.length ? `, environments ${p.environments.map((environment) => environment.name).join(', ')}` : ''

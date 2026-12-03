@@ -170,6 +170,51 @@
       "properties": { "hiddenOccurrences": { "type": "integer", "minimum": 0 } },
       "additionalProperties": false
     },
+    "matrix": {
+      "description": "The collection audited against several selected environments. Each environment keeps its own outcome; the worst one decides the overall result.",
+      "type": "object",
+      "required": ["rows", "differences", "overall", "unresolved", "truncated"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["environment", "outcome", "critical", "warning", "info", "score", "security", "grade", "ruleIds", "unknownVariables"],
+            "properties": {
+              "environment": { "type": "string" },
+              "outcome": { "enum": ["pass", "fail", "error"] },
+              "critical": { "type": "integer", "minimum": 0 },
+              "warning": { "type": "integer", "minimum": 0 },
+              "info": { "type": "integer", "minimum": 0 },
+              "score": { "type": "number" },
+              "security": { "type": "number" },
+              "grade": { "type": "string" },
+              "ruleIds": { "type": "array", "items": { "type": "string" } },
+              "unknownVariables": { "type": "array", "items": { "type": "string" } },
+              "error": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "differences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ruleId", "present", "absent"],
+            "properties": {
+              "ruleId": { "type": "string" },
+              "present": { "type": "array", "items": { "type": "string" } },
+              "absent": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "overall": { "enum": ["pass", "fail", "error"] },
+        "unresolved": { "type": "array", "items": { "type": "string" } },
+        "truncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "provenance": {
       "description": "What the result was made with: engine, ruleset, effective policy, packs, input and environments. Names, counts and digests only; never values.",
       "type": "object",
