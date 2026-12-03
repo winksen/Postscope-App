@@ -500,3 +500,43 @@ test('notes and tracker links are sanitized, attributed and removable only by th
     404
   )
 })
+
+test('the timeline reconstructs how a finding reached its state and separates scans from decisions', async () => {
+  const { first, second } = await twoRevisions()
+  const wf = (await post(first.id, [occ(1)])).json.occurrences[0].workflowId as string
+  await assign(first.id, wf, { owner: { subject: 'dev@example.com' }, dueDate: '2099-01-01' })
+  await setStatus(first.id, wf, 'in_progress', 'dev@example.com', { note: 'started' })
+  const token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+  await call(`/api/collections/${first.id}/occurrences/notes?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { workflowId: wf, kind: 'rationale', text: `rotated ${token}` },
+  })
+  await post(second.id, [])
+  await post(second.id, [occ(1)])
+  const timeline = (
+    await call(`/api/collections/${second.id}/occurrences/timeline?project=${projectA}&workflowId=${wf}`, 'view@example.com')
+  ).json.timeline as Json[]
+  assert.deepEqual(
+    timeline.map((e) => [e.kind, e.type]),
+    [
+      ['observation', 'first_seen'],
+      ['decision', 'owner'],
+      ['decision', 'status'],
+      ['decision', 'rationale'],
+      ['observation', 'not_found'],
+      ['observation', 'status'],
+    ]
+  )
+  assert.equal(timeline[4].actor, 'scan')
+  assert.equal(timeline[1].actor, actorId('proxy', 'dev@example.com'))
+  assert.match(timeline[2].summary, /in_progress: started/)
+  assert.ok(!JSON.stringify(timeline).includes(token), 'a pasted token never reaches the timeline')
+  assert.equal(
+    (await call(`/api/collections/${first.id}/occurrences/timeline?project=${projectA}&workflowId=${wf}`, 'stranger@example.com')).status,
+    404
+  )
+  assert.equal(
+    (await call(`/api/collections/${first.id}/occurrences/timeline?project=${projectA}&workflowId=fo1_nope`, 'dev@example.com')).status,
+    404
+  )
+})

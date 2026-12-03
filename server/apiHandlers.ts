@@ -28,6 +28,7 @@ import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
 import { ProjectError, membersOf, roleIn } from './projectStore'
+import { findingTimeline } from './findingTimeline'
 import { addNote, listNotes, removeNote } from './findingNotes'
 import { isMember, isOverdue, ownerState, parseDueDate, parseOwner, type FindingOwner } from '../src/lib/findingOwner'
 import {
@@ -195,7 +196,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner|notes))?$/.test(
+      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner|notes|timeline))?$/.test(
         url.pathname
       )
       const action: Action =
@@ -221,12 +222,13 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
     url.pathname.match(
-      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes)$/
+      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes|occurrences\/timeline)$/
     )
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
   const wantsOwner = /\/occurrences\/owner$/.test(url.pathname)
   const wantsNotes = /\/occurrences\/notes$/.test(url.pathname)
+  const wantsTimeline = /\/occurrences\/timeline$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -300,6 +302,16 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         { collections: capped ? all.slice(0, LEGACY_LIST_CAP) : all, ...(capped ? { truncated: true, total: all.length } : {}) },
         { Deprecation: 'true', Link: '</api/collections?limit=25>; rel="successor-version"' }
       )
+      return true
+    }
+
+    if (wantsTimeline) {
+      const project = currentLibraryProject()
+      if (!project || !isReadMethod(req.method)) {
+        sendJson(res, project ? 405 : 404, { error: project ? 'Method not allowed' : 'Not found' })
+        return true
+      }
+      sendJson(res, 200, { timeline: findingTimeline(project, id!.toLowerCase(), url.searchParams.get('workflowId') ?? '') })
       return true
     }
 
