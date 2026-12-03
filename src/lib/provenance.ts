@@ -3,6 +3,7 @@ import type { ParsedCollection } from './parser'
 import { POLICY_VERSION, type PolicyMode } from './policy'
 import { RULE_LIST } from './rules'
 import { canonicalJson } from './canonicalJson'
+import { buildInputManifest, type InputManifest } from './inputManifest'
 import { sha256Hex } from './sha256'
 import type { ScoreWeights } from './severity'
 
@@ -21,6 +22,8 @@ export interface ScanProvenance {
   packs: string[]
   input: { sha256: string; bytes: number; revision?: number }
   environments: { name: string; kind: string; variables: number; namesDigest: string }[]
+  /** Ordered inputs, the environment that was applied and why, and anything that could not be resolved. */
+  manifest?: InputManifest
 }
 
 export { canonicalJson }
@@ -64,6 +67,12 @@ export interface ProvenanceInput {
   revision?: number
   policyMode?: PolicyMode
   origin?: RunOrigin
+  /** Raw environment and globals texts, in the order supplied. */
+  environmentTexts?: readonly string[]
+  environmentLabels?: readonly string[]
+  /** Environment asked for by name; when it is not among the inputs no environment is applied and the result says so. */
+  requestedEnvironment?: string
+  unresolved?: readonly string[]
 }
 
 export function buildProvenance(input: ProvenanceInput): ScanProvenance {
@@ -91,6 +100,14 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
       variables: environment.variables.length,
       namesDigest: sha256Hex(canonicalJson(environment.variables.map((variable) => variable.key).sort())).slice(0, 16),
     })),
+    manifest: buildInputManifest({
+      parsed,
+      sourceText: input.sourceText,
+      environmentTexts: input.environmentTexts,
+      environmentLabels: input.environmentLabels,
+      requested: input.requestedEnvironment,
+      unresolved: input.unresolved,
+    }),
   }
 }
 
@@ -102,6 +119,7 @@ export function provenanceSummary(provenance: ScanProvenance): string {
 /** Why a result cannot satisfy a release gate, or null when it can. A preview or an open result is for experiments; a browser run is not trusted. */
 export function gateRefusal(provenance: ScanProvenance | undefined): string | null {
   if (!provenance) return 'the result carries no provenance'
+  if (provenance.manifest?.unresolved.length) return `inputs are unresolved: ${provenance.manifest.unresolved[0]}`
   if (provenance.policy.mode === 'open') return 'no deployment minimums are configured, so nothing is governed'
   if (provenance.policy.mode === 'preview') return 'local settings changed the result, so it is a preview'
   if (provenance.run.origin !== 'ci')

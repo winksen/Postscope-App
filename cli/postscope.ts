@@ -33,6 +33,8 @@ import {
   type ProjectConfig,
 } from '../src/lib/projectConfig'
 import { resolvePolicy } from '../src/lib/policy'
+import { selectEnvironment, parseManifestFile, type ManifestFile } from '../src/lib/inputManifest'
+import { sha256Hex } from '../src/lib/sha256'
 import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/provenance'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
@@ -86,6 +88,10 @@ interface CliOptions {
   environments: Array<{ file: string; globals: boolean }>
   /** Also analyze the environment and globals files stored next to each collection. */
   autoEnv: boolean
+  /** Input manifest (`--manifest`): ordered files, optional sha256 pins and the environment to apply. */
+  manifest?: string
+  /** Environment to apply, by name (`--use-environment`). An unknown name applies none and is disclosed. */
+  useEnvironment?: string
   quiet: boolean
 }
 
@@ -133,6 +139,9 @@ Options:
       --auto-env                           Also use the *.postman_environment.json and *.postman_globals.json next to each collection
   -e, --environment <file>                 Postman environment export to analyze with the collections (repeatable)
       --globals <file>                     Postman globals export to analyze with the collections (repeatable)
+      --manifest <file>                    JSON file listing the collection, environments and globals in order (optional sha256 pins) and
+                                           the environment to apply; a missing file or a hash mismatch exits 2
+      --use-environment <name>             Apply the environment with this name; an unknown name applies none and is stated in the report
       --list-rules                         Print every rule id and exit
   -q, --quiet                              Only print the report (no summary on stderr)
   -v, --version                            Print the version
@@ -285,6 +294,12 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
       case '--auto-env':
         options.autoEnv = true
         break
+      case '--manifest':
+        options.manifest = value()
+        break
+      case '--use-environment':
+        options.useEnvironment = value()
+        break
       case '-q':
       case '--quiet':
         options.quiet = true
@@ -300,6 +315,7 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   if (unknownRules.length) throw new UsageError(`Unknown rule id(s): ${unknownRules.join(', ')}`)
   options.audit = sanitizeAuditOptions({ disabledRules: disabled, severityOverrides: overrides, rulePacks })
 
+  if (options.manifest) applyManifest(options)
   if (!options.inputs.length) throw new UsageError('Provide at least one collection file.')
   if (options.redactPii && !options.sanitize) throw new UsageError('--redact-pii needs --sanitize <file>.')
   if (options.baseline && options.writeBaseline) throw new UsageError('Use either --baseline or --write-baseline, not both.')
@@ -395,6 +411,33 @@ function loadBaseline(file: string): Baseline {
   }
 }
 
+/** Pinned hashes from the manifest, by resolved path. */
+const manifestPins = new Map<string, string>()
+
+function applyManifest(options: CliOptions): void {
+  let manifest: ManifestFile
+  const base = path.dirname(path.resolve(options.manifest as string))
+  try {
+    manifest = parseManifestFile(fs.readFileSync(options.manifest as string, 'utf8'))
+  } catch (error) {
+    throw new UsageError(`${options.manifest}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const resolve = (entry: { file: string; sha256?: string }): string => {
+    const file = path.resolve(base, entry.file)
+    if (!fs.existsSync(file)) throw new UsageError(`${options.manifest}: ${entry.file} does not exist`)
+    if (entry.sha256) manifestPins.set(file, entry.sha256)
+    return file
+  }
+  if (manifest.collection && !options.inputs.length) options.inputs.push(resolve(manifest.collection))
+  for (const entry of manifest.environments) options.environments.push({ file: resolve(entry), globals: entry.globals })
+  if (manifest.activeEnvironment && options.useEnvironment === undefined) options.useEnvironment = manifest.activeEnvironment
+}
+
+function verifyPin(file: string, text: string): void {
+  const pinned = manifestPins.get(path.resolve(file))
+  if (pinned && sha256Hex(text) !== pinned) throw new UsageError(`${file}: sha256 does not match the manifest (expected ${pinned.slice(0, 12)}...)`)
+}
+
 interface LoadedEnvironment {
   file: string
   text: string
@@ -411,6 +454,7 @@ function loadEnvironments(entries: CliOptions['environments']): LoadedEnvironmen
       const refusal = checkInputBytes(fs.statSync(file).size, 'environment', file)
       if (refusal) throw new UsageError(refusal.message)
       text = fs.readFileSync(file, 'utf8')
+      verifyPin(file, text)
       const depth = checkInputText(text, 'environment', file)
       if (depth) throw new UsageError(depth.message)
       json = JSON.parse(text)
@@ -445,8 +489,10 @@ function analyzeFile(
   let sourceText = ''
   try {
     sourceText = readInput(input)
+    if (input !== '-') verifyPin(input, sourceText)
     json = JSON.parse(sourceText)
   } catch (error) {
+    if (error instanceof UsageError) throw error
     throw new UsageError(`${input}: not valid JSON (${error instanceof Error ? error.message : String(error)})`)
   }
   // Accept PostScope library records ({ rawJson }) as well as plain exports.
@@ -460,6 +506,7 @@ function analyzeFile(
       parseCollection(json),
       environments.map((environment) => environment.text)
     )
+    if (options.useEnvironment !== undefined) parsed = selectEnvironment(parsed, options.useEnvironment).parsed
   } catch {
     throw new UsageError(`${input}: not a Postman collection (missing item array)`)
   }
@@ -476,6 +523,9 @@ function analyzeFile(
     sourceText,
     policyMode: policy.mode,
     origin: isCi() ? 'ci' : 'cli',
+    environmentTexts: environments.map((environment) => environment.text),
+    environmentLabels: environments.map((environment) => environment.name),
+    requestedEnvironment: options.useEnvironment,
   })
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
@@ -515,6 +565,11 @@ function textReport(files: AnalyzedFile[], appVersion: string): string {
     lines.push(`PostScope ${appVersion}  ${ctx.parsed.name}  (${input === '-' ? 'stdin' : input}, ${ctx.parsed.totalRequests} requests)`)
     if (ctx.parsed.environments?.length)
       lines.push(`Environments: ${ctx.parsed.environments.map((environment) => `${environment.name} (${environment.kind})`).join(', ')}`)
+    if (ctx.provenance?.manifest) {
+      const { selection, unresolved } = ctx.provenance.manifest
+      lines.push(`Environment applied: ${selection.active ?? 'none'} (${selection.how})`)
+      for (const item of unresolved) lines.push(`Unresolved: ${item}`)
+    }
     lines.push(
       `Score ${ctx.score.total}/100 (grade ${ctx.score.grade}, security ${ctx.score.security}, hygiene ${ctx.score.hygiene})  ·  ${counts.critical} critical, ${counts.warning} warning, ${counts.info} info`
     )
@@ -883,6 +938,8 @@ export function main(argv: string[]): number {
     const baselinedCount = files.reduce((total, { ctx }) => total + (ctx.baselined ?? 0), 0)
     for (const file of files) if (file.configFile) process.stderr.write(`Config: ${file.configFile}\n`)
     for (const { ctx } of files) if (ctx.provenance) process.stderr.write(`Scan: ${provenanceSummary(ctx.provenance)}\n`)
+    for (const { ctx } of files)
+      for (const item of ctx.provenance?.manifest?.unresolved ?? []) process.stderr.write(`Unresolved input: ${item}\n`)
     if (suppressedCount) process.stderr.write(`Suppressed: ${suppressedCount} occurrence(s) with a reviewed reason (not scored)\n`)
     if (baselinedCount) process.stderr.write(`Baseline: ${baselinedCount} known occurrence(s) hidden\n`)
     const reasons = [

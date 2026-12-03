@@ -894,6 +894,9 @@ export function AnalyzeApp({
             sourceText: rawJson,
             policyMode: resolvedPolicy.mode,
             origin: 'browser',
+            environmentTexts,
+            requestedEnvironment:
+              selectedEnvironmentRef.current !== undefined ? parsed.environments?.[selectedEnvironmentRef.current]?.name : undefined,
           }),
         })
         downloadTextFile(reportFileName(externalProfile ? 'collection' : parsed.name, reportFormat), content, reportMimeType(reportFormat))

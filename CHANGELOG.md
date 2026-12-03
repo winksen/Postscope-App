@@ -3,6 +3,13 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.36
+
+- Added an ordered input manifest (collection, environments, globals) with names, hashes and sizes
+- Added --manifest and --use-environment to the CLI, with sha256 pins and exit 2 on a missing or changed file
+- Made the applied environment explicit in every report, an unknown name applies none and is listed as unresolved
+- Added the applied environment to each side of a comparison
+
 ## V0.3.35
 
 - Added a policy editor with validation and preview

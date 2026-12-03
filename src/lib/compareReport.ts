@@ -29,6 +29,7 @@ export function buildComparisonText(comparison: Comparison): string {
   const { before, after, scoreDelta, requests, findings } = comparison
   const lines: string[] = []
   lines.push(`PostScope comparison: ${before.name} -> ${after.name}`)
+  lines.push(`Environment applied: ${before.environment ?? 'none'} -> ${after.environment ?? 'none'}`)
   lines.push(
     `Score ${before.score} -> ${after.score} (${signed(scoreDelta.total)}), security ${signed(scoreDelta.security)}, hygiene ${signed(scoreDelta.hygiene)}`
   )

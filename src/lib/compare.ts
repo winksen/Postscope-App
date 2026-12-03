@@ -1,4 +1,5 @@
 import type { Finding } from './auditor'
+import { activeEnvironmentOf } from './environment'
 import { resolveLeadingVariable, urlHostname } from './auditor'
 import { findingOccurrences, occurrenceFingerprint } from './occurrences'
 import type { ParsedCollection, ParsedRequest } from './parser'
@@ -21,6 +22,8 @@ export interface CompareSide {
   hygiene: number
   grade: ScoreBreakdown['grade']
   findingCount: number
+  /** Name of the environment applied to this side, or null when none was. Never chosen implicitly for a side that had none. */
+  environment: string | null
 }
 
 /** A request as it is shown in a comparison. The URL has no query string, which can carry credentials. */
@@ -255,6 +258,7 @@ function side(input: CompareInput, score: ScoreBreakdown): CompareSide {
     hygiene: score.hygiene,
     grade: score.grade,
     findingCount: input.findings.length,
+    environment: activeEnvironmentOf(input.parsed)?.name ?? null,
   }
 }
 

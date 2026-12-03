@@ -50,6 +50,8 @@ Useful options (all in `postscope --help`):
 | `--compliance nist-800-53\|iso-27001\|cis-v8` | Group the text, Markdown, HTML and JSON reports by the controls of one framework. Every report already has a compliance mapping table per finding |
 | `--format identity-csv` | Write `identity-inventory.csv` for access reviews and audits: endpoint class, platform, method, URL without query, request and related findings |
 | `--packs auto\|none\|PACK,-PACK` | Rule packs. `auto` (default) turns the identity packs on when the collection shows identity signals; list packs (`iam-am`, `iam-iga`, `iam-pam`, `iam-platform`) to force them on, prefix with `-` to force them off |
+| `--manifest <file>` | JSON file listing the collection, `environments` and `globals` in order (each a path or `{ "file", "sha256" }`) and `activeEnvironment`; a missing file or a hash mismatch exits 2 |
+| `--use-environment <name>` | Apply the environment with this name. An unknown name applies none, and the report says so |
 | `--auto-env` | Also analyze `*.postman_environment.json` and `*.postman_globals.json` stored next to each collection |
 | `--format text\|json\|sarif\|markdown\|html\|junit` | Report format; `--output file` writes it to a file |
 
@@ -80,7 +82,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.35
+        uses: winksen/Postscope-App@v0.3.36
         with:
           path: collections
           fail-on: critical
@@ -253,3 +255,7 @@ On a pull request, compare the base branch with the head:
 3. Use `--baseline postscope-baseline.json` in CI. The pipeline now fails only on new findings.
 4. Put team rules in `.postscope.json`: disabled rules, severity overrides, score weights, rule packs, and suppressions with a reason and an optional expiry. Review changes to that file like any other security policy change.
 5. Refresh the baseline when findings are fixed so they cannot come back unnoticed.
+
+## Environment selection
+
+Every JSON, SARIF, Markdown and HTML report carries an input manifest in its provenance: the collection, environments and globals in order, each with its role, name, sha256 and size, the environment that was applied and how it was chosen (`requested`, `default`, `only` or `none`), and anything unresolved. The manifest digest ignores labels, so the browser and the command line agree for the same files and the same choice. A requested environment that is not among the inputs is never replaced by another one: none is applied, the report lists it as unresolved, and a governed gate refuses the result.

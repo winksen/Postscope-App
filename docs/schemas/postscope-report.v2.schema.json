@@ -232,6 +232,40 @@
             },
             "additionalProperties": false
           }
+        },
+        "manifest": {
+          "description": "Ordered inputs with nonsecret identifiers, the environment that was applied and why, and anything unresolved.",
+          "type": "object",
+          "required": ["inputs", "selection", "unresolved", "digest"],
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["role", "name", "sha256", "bytes"],
+                "properties": {
+                  "role": { "enum": ["collection", "environment", "globals"] },
+                  "name": { "type": "string" },
+                  "sha256": { "type": "string" },
+                  "bytes": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "selection": {
+              "type": "object",
+              "required": ["how"],
+              "properties": {
+                "requested": { "type": "string" },
+                "active": { "type": "string" },
+                "how": { "enum": ["requested", "default", "only", "none", "unresolved"] }
+              },
+              "additionalProperties": false
+            },
+            "unresolved": { "type": "array", "items": { "type": "string" } },
+            "digest": { "type": "string" }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

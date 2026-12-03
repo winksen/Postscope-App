@@ -1,4 +1,5 @@
 import type { Finding } from './auditor'
+import { manifestLines } from './inputManifest'
 import type { ParsedRequest } from './parser'
 import { RULES } from './rules'
 import { SEVERITY_ORDER } from './severity'
@@ -172,6 +173,10 @@ ${counts.map(({ severity, count }) => `<div class="card"><span class="muted smal
   if (ctx.provenance) {
     const p = ctx.provenance
     const environments = p.environments.length ? `, environments ${p.environments.map((environment) => environment.name).join(', ')}` : ''
+    if (p.manifest)
+      sections.push(
+        `<p class="muted small">${escapeHtml(`Inputs (manifest ${p.manifest.digest}): ${manifestLines(p.manifest).join('; ')}`)}</p>`
+      )
     sections.push(
       `<p class="muted small">${escapeHtml(
         `Scan provenance: engine ${p.engine.version}, ruleset ${p.engine.ruleset.digest} (${p.engine.ruleset.rules} rules), policy ${p.policy.digest}, packs ${p.packs.join(', ')}, input sha256 ${p.input.sha256}${environments}`

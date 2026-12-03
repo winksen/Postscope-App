@@ -12,6 +12,7 @@ import { locatePointers } from './jsonPositions'
 import { buildHtmlReport } from './htmlReport'
 import { applyReportProfile, type ReportPrivacy } from './reportPrivacy'
 import type { ScanProvenance } from './provenance'
+import { manifestLines } from './inputManifest'
 
 export type ReportFormat = 'json' | 'sarif' | 'markdown' | 'html' | 'identity-csv'
 
@@ -482,6 +483,8 @@ function markdownProvenance(provenance: ScanProvenance): string[] {
       (environment) =>
         `- Environment: ${escapeMarkdown(environment.name)} (${environment.kind}, ${environment.variables} variables, names ${environment.namesDigest})`
     ),
+    ...(provenance.manifest ? manifestLines(provenance.manifest).map((line) => `- Inputs: ${escapeMarkdown(line)}`) : []),
+    ...(provenance.manifest ? [`- Input manifest: ${provenance.manifest.digest}`] : []),
     '',
   ]
 }
