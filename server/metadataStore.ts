@@ -196,6 +196,21 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 9,
+    up(tx) {
+      // Source path of an occurrence (collection, folders, request names), who set its owner, and the project's ownership rules.
+      tx.run('ALTER TABLE finding_occurrences ADD COLUMN source_path TEXT')
+      tx.run("ALTER TABLE finding_occurrences ADD COLUMN owner_source TEXT NOT NULL DEFAULT 'manual'")
+      tx.run(`CREATE TABLE ownership_rules (
+        project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

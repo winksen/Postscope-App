@@ -18,6 +18,8 @@ export interface SeenOccurrence {
   ruleId: string
   requestId?: string
   location?: string
+  /** Collection name, folder names and request name, for ownership rules. Names only. */
+  path?: string[]
 }
 
 export interface OccurrenceRecord extends SeenOccurrence {
@@ -34,6 +36,7 @@ export interface OccurrenceRecord extends SeenOccurrence {
   status?: FindingStatus
   owner?: FindingOwner
   dueDate?: string
+  ownerSource?: 'manual' | 'rule'
 }
 
 export interface ReconcileSummary {

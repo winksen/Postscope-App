@@ -13,7 +13,8 @@ import {
   statusAfterScan,
   type FindingStatus,
 } from '../src/lib/findingLifecycle'
-import type { FindingOwner } from '../src/lib/findingOwner'
+import { isMember, type FindingOwner, type MemberRef } from '../src/lib/findingOwner'
+import { previewOwnership, type OwnershipPreview, type OwnershipRule } from '../src/lib/ownershipRules'
 import { RULES } from '../src/lib/rules'
 import { ProjectError, metadataDatabase } from './projectStore'
 
@@ -34,6 +35,8 @@ interface Row {
   owner_type: string | null
   owner_ref: string | null
   due_date: string | null
+  source_path: string | null
+  owner_source: string
 }
 
 const toRecord = (row: Row): OccurrenceRecord => ({
@@ -51,6 +54,8 @@ const toRecord = (row: Row): OccurrenceRecord => ({
   ...(row.owner_type === 'user' && row.owner_ref ? { owner: { type: 'user' as const, subject: row.owner_ref } } : {}),
   ...(row.owner_type === 'group' && row.owner_ref ? { owner: { type: 'group' as const, group: row.owner_ref } } : {}),
   ...(row.due_date ? { dueDate: row.due_date } : {}),
+  ...(row.source_path ? { path: JSON.parse(row.source_path) as string[] } : {}),
+  ownerSource: row.owner_source === 'rule' ? ('rule' as const) : ('manual' as const),
 })
 
 /** Validates what a client sends. Only fingerprints, rule ids, request ids and locations are accepted; there is no field for a value. */
@@ -71,7 +76,22 @@ export function parseSeenOccurrences(input: unknown): SeenOccurrence[] {
       if (value !== undefined && (typeof value !== 'string' || value.length > max))
         throw new ProjectError(400, `occurrences[${index}].${key} is not valid.`)
     }
-    return { fingerprint: entry.fingerprint, ruleId: entry.ruleId, requestId: entry.requestId, location: entry.location }
+    const path = entry.path
+    if (
+      path !== undefined &&
+      (!Array.isArray(path) ||
+        path.length < 2 ||
+        path.length > 20 ||
+        path.some((part) => typeof part !== 'string' || part.length === 0 || part.length > 120))
+    )
+      throw new ProjectError(400, `occurrences[${index}].path must be the collection, folder and request names (2 to 20 short names).`)
+    return {
+      fingerprint: entry.fingerprint,
+      ruleId: entry.ruleId,
+      requestId: entry.requestId,
+      location: entry.location,
+      ...(path ? { path } : {}),
+    }
   })
 }
 
@@ -220,7 +240,7 @@ export function assignOccurrence(
   projectId: string,
   recordId: string,
   workflow: string,
-  change: { owner?: FindingOwner | null; dueDate?: string | null; reason?: string },
+  change: { owner?: FindingOwner | null; dueDate?: string | null; reason?: string; source?: 'manual' | 'rule' },
   by: string
 ): OccurrenceRecord {
   return metadataDatabase().transaction((tx) => {
@@ -253,10 +273,11 @@ export function assignOccurrence(
       1
     const now = Date.now()
     tx.run(
-      'UPDATE finding_occurrences SET owner_type = ?, owner_ref = ?, due_date = ?, updated_at = ? WHERE workflow_id = ?',
+      'UPDATE finding_occurrences SET owner_type = ?, owner_ref = ?, due_date = ?, owner_source = ?, updated_at = ? WHERE workflow_id = ?',
       ownerType,
       ownerRef,
       due,
+      change.source ?? 'manual',
       now,
       workflow
     )
@@ -302,6 +323,95 @@ export function assignedTo(projectId: string, who: { subject: string; groups: re
   })
 }
 
+export interface StoredRules {
+  version: number
+  rules: OwnershipRule[]
+  updatedAt: number
+  updatedBy: string
+}
+
+export function getOwnershipRules(projectId: string): StoredRules {
+  const row = metadataDatabase().transaction((tx) =>
+    tx.get<{ version: number; document: string; updated_at: number; updated_by: string }>(
+      'SELECT * FROM ownership_rules WHERE project_id = ?',
+      projectId
+    )
+  )
+  return row
+    ? { version: row.version, rules: JSON.parse(row.document) as OwnershipRule[], updatedAt: row.updated_at, updatedBy: row.updated_by }
+    : { version: 0, rules: [], updatedAt: 0, updatedBy: '' }
+}
+
+export function setOwnershipRules(projectId: string, rules: OwnershipRule[], by: string, expectedVersion?: number): StoredRules {
+  return metadataDatabase().transaction((tx) => {
+    const current = tx.get<{ version: number }>('SELECT version FROM ownership_rules WHERE project_id = ?', projectId)?.version ?? 0
+    if (expectedVersion !== undefined && expectedVersion !== current)
+      throw new ProjectError(409, `The rules are now at version ${current}; reload and try again.`)
+    const now = Date.now()
+    tx.run(
+      'INSERT INTO ownership_rules (project_id, version, document, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET version = excluded.version, document = excluded.document, updated_at = excluded.updated_at, updated_by = excluded.updated_by',
+      projectId,
+      current + 1,
+      JSON.stringify(rules),
+      now,
+      by
+    )
+    return { version: current + 1, rules, updatedAt: now, updatedBy: by }
+  })
+}
+
+/** Occurrences that still need an owner decision: everything the latest scans found, across the project. */
+function openOccurrences(projectId: string): OccurrenceRecord[] {
+  return metadataDatabase()
+    .transaction((tx) =>
+      tx.all<Row>(
+        "SELECT * FROM finding_occurrences WHERE project_id = ? AND present = 1 AND status != 'verified_resolved' ORDER BY workflow_id LIMIT 5000",
+        projectId
+      )
+    )
+    .map(toRecord)
+}
+
+export function previewProjectOwnership(projectId: string, rules: OwnershipRule[]): OwnershipPreview {
+  return previewOwnership(
+    rules,
+    openOccurrences(projectId).map((item) => ({
+      workflowId: item.workflowId,
+      path: item.path,
+      current: item.owner,
+      currentSource: item.ownerSource,
+    }))
+  )
+}
+
+/** Applies the rules to the owners the preview would change. Manual assignments are never touched. Returns the preview that was applied. */
+export function applyProjectOwnership(
+  projectId: string,
+  rules: OwnershipRule[],
+  members: readonly MemberRef[],
+  by: string
+): OwnershipPreview & { skippedNotMembers: string[] } {
+  const preview = previewProjectOwnership(projectId, rules)
+  const skippedNotMembers: string[] = []
+  for (const change of preview.changes) {
+    if (!isMember(change.to, members)) {
+      skippedNotMembers.push(change.workflowId)
+      continue
+    }
+    const recordId = metadataDatabase().transaction(
+      (tx) =>
+        tx.get<{ id: string }>(
+          'SELECT id FROM revisions WHERE collection_id = (SELECT collection_id FROM finding_occurrences WHERE workflow_id = ?) AND project_id = ? ORDER BY seq DESC LIMIT 1',
+          change.workflowId,
+          projectId
+        )?.id
+    )
+    if (recordId)
+      assignOccurrence(projectId, recordId, change.workflowId, { owner: change.to, reason: `rule ${change.rule}`, source: 'rule' }, by)
+  }
+  return { ...preview, skippedNotMembers }
+}
+
 export function listOccurrences(projectId: string, collectionId: string): OccurrenceRecord[] {
   return metadataDatabase()
     .transaction((tx) =>
@@ -340,9 +450,9 @@ export function reconcileRevision(
     const now = Date.now()
     for (const record of records) {
       tx.run(
-        `INSERT INTO finding_occurrences (workflow_id, project_id, collection_id, fingerprint, rule_id, request_id, location, first_revision, last_revision, present, resolved_revision, alias_of, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(workflow_id) DO UPDATE SET last_revision = excluded.last_revision, present = excluded.present, resolved_revision = excluded.resolved_revision, request_id = excluded.request_id, location = excluded.location, updated_at = excluded.updated_at`,
+        `INSERT INTO finding_occurrences (workflow_id, project_id, collection_id, fingerprint, rule_id, request_id, location, first_revision, last_revision, present, resolved_revision, alias_of, updated_at, source_path)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(workflow_id) DO UPDATE SET last_revision = excluded.last_revision, present = excluded.present, resolved_revision = excluded.resolved_revision, request_id = excluded.request_id, location = excluded.location, updated_at = excluded.updated_at, source_path = COALESCE(excluded.source_path, source_path)`,
         record.workflowId,
         projectId,
         own.collection_id,
@@ -355,7 +465,8 @@ export function reconcileRevision(
         record.present ? 1 : 0,
         record.resolvedRevision ?? null,
         record.aliasOf ?? null,
-        now
+        now,
+        record.path ? JSON.stringify(record.path) : null
       )
     }
     const before = new Map(previous.map((record) => [record.fingerprint, record]))

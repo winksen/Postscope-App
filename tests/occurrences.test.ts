@@ -260,3 +260,55 @@ test('an owner finds their work, and a removed member leaves an explicit unassig
   assert.equal(orphan.owner.subject, 'view@example.com', 'the previous owner stays visible')
   assert.equal(listed.find((o) => o.workflowId === items[0].workflowId).ownerState, 'active')
 })
+
+test('ownership rules preview exactly what changes, apply only to unowned or rule-owned findings, and need an administrator', async () => {
+  const { first } = await twoRevisions()
+  await setMembership(projectA, { type: 'group', group: 'billing' }, 'contributor', 'test')
+  await setMembership(projectA, { type: 'group', group: 'payments' }, 'contributor', 'test')
+  const seen = [
+    { ...occ(1), path: ['Billing', 'Refunds', 'Create'] },
+    { ...occ(2), path: ['Billing', 'Invoices', 'List'] },
+    { ...occ(3), path: ['Elsewhere', 'Ping'] },
+  ]
+  const items = (await post(first.id, seen)).json.occurrences as Json[]
+  const wf = (n: number) => items.find((o) => o.fingerprint === fp(n)).workflowId as string
+  const rules = [
+    { id: 'billing', collection: 'Billing', owner: { group: 'billing' } },
+    { id: 'refunds', collection: 'Billing', folder: 'Refunds', owner: { group: 'payments' } },
+  ]
+  assert.equal((await call(`/api/projects/${projectA}/ownership`, 'dev@example.com', { method: 'PUT', body: { rules } })).status, 403)
+  assert.equal(
+    (await call(`/api/projects/${projectA}/ownership`, 'admin@example.com', { method: 'PUT', body: { rules: [{ id: 'bad' }] } })).status,
+    400
+  )
+  const saved = await call(`/api/projects/${projectA}/ownership`, 'admin@example.com', { method: 'PUT', body: { rules }, ifMatch: '0' })
+  assert.equal(saved.status, 200)
+  assert.equal(
+    (await call(`/api/projects/${projectA}/ownership`, 'admin@example.com', { method: 'PUT', body: { rules }, ifMatch: '0' })).status,
+    409
+  )
+
+  const manual = await assign(first.id, wf(2), { owner: { subject: 'dev@example.com' } })
+  assert.equal(manual.status, 200)
+  const preview = (await call(`/api/projects/${projectA}/ownership/preview`, 'view@example.com', { method: 'POST', body: {} })).json
+  assert.deepEqual(
+    preview.changes.map((c: Json) => [c.workflowId, c.rule]),
+    [[wf(1), 'refunds']]
+  )
+  assert.equal(preview.keptManual, 1)
+  assert.deepEqual(preview.unmatched, [wf(3)])
+
+  assert.equal((await call(`/api/projects/${projectA}/ownership/apply`, 'dev@example.com', { method: 'POST', body: {} })).status, 403)
+  const applied = (await call(`/api/projects/${projectA}/ownership/apply`, 'admin@example.com', { method: 'POST', body: {} })).json
+  assert.equal(applied.changes.length, 1)
+  const after = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json.occurrences as Json[]
+  assert.deepEqual(after.find((o) => o.workflowId === wf(1)).owner, { type: 'group', group: 'payments' })
+  assert.equal(after.find((o) => o.workflowId === wf(1)).ownerSource, 'rule')
+  assert.equal(after.find((o) => o.workflowId === wf(2)).owner.subject, 'dev@example.com', 'a manual owner stays')
+  assert.equal(after.find((o) => o.workflowId === wf(3)).owner, undefined)
+  assert.equal(
+    (await call(`/api/projects/${projectA}/ownership/preview`, 'view@example.com', { method: 'POST', body: {} })).json.changes.length,
+    0,
+    'nothing left to change'
+  )
+})

@@ -10,7 +10,8 @@ import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
 import { etag, ifMatch } from './concurrency'
-import { assignedTo } from './occurrenceStore'
+import { applyProjectOwnership, assignedTo, getOwnershipRules, previewProjectOwnership, setOwnershipRules } from './occurrenceStore'
+import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
 import { isOverdue, ownerState } from '../src/lib/findingOwner'
 import { PolicyInvalidError, getProjectPolicy, projectPolicyHistory, setProjectPolicy } from './projectPolicy'
 import {
@@ -41,7 +42,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 /** `/api/bootstrap` and `/api/projects`. Every answer needs a resolved actor; a non member learns nothing about a project. */
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
-  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned))?)?$/)
+  const match = url.pathname.match(/^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|ownership(?:\/(?:preview|apply))?))?)?$/)
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
@@ -89,6 +90,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     const projectId = match?.[1] ? decodeURIComponent(match[1]) : null
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'assigned') return await handleAssigned(req, res, url, actor, projectId)
     if (!projectId) {
       if (req.method === 'GET' || req.method === 'HEAD') {
@@ -151,6 +153,60 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+/**
+ * `GET/PUT /api/projects/:id/ownership` (rules; read needs policy.read, write policy.write, `If-Match` guards the version),
+ * `POST .../ownership/preview` (which findings would change owner, optionally for rules in the body) and
+ * `POST .../ownership/apply` (administrators; manual assignments are never overridden).
+ */
+async function handleOwnership(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  which: string
+): Promise<boolean> {
+  const rulesFrom = (body: { rules?: unknown } | null): OwnershipRule[] => {
+    try {
+      return parseOwnershipRules(body?.rules)
+    } catch (error) {
+      throw new ProjectError(400, error instanceof Error ? error.message : 'The rules are not valid.')
+    }
+  }
+  if (which === 'ownership') {
+    const read = req.method === 'GET' || req.method === 'HEAD'
+    if (!read && req.method !== 'PUT') {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
+      return true
+    }
+    await authorize(actor, projectId, read ? 'policy.read' : 'policy.write')
+    if (read) {
+      const stored = getOwnershipRules(projectId)
+      sendJson(res, 200, stored, { ETag: etag(stored.version) })
+      return true
+    }
+    const body = await readJsonBody<{ rules?: unknown }>(req, 250_000)
+    const token = ifMatch(req)
+    if (token !== undefined && !/^\d{1,9}$/.test(token)) throw new ProjectError(400, 'If-Match must be the rules version you were given.')
+    const stored = setOwnershipRules(projectId, rulesFrom(body), actor.id, token === undefined ? undefined : Number(token))
+    sendJson(res, 200, stored, { ETag: etag(stored.version) })
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  const preview = which === 'ownership/preview'
+  await authorize(actor, projectId, preview ? 'policy.read' : 'policy.write')
+  const body = await readJsonBody<{ rules?: unknown }>(req, 250_000)
+  const rules = body && body.rules !== undefined ? rulesFrom(body) : getOwnershipRules(projectId).rules
+  if (preview) {
+    sendJson(res, 200, previewProjectOwnership(projectId, rules))
+    return true
+  }
+  sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
 }
 
 /** `GET /api/projects/:id/assigned`: open work assigned to the caller (or to a person, for reviewers) and their teams. */
