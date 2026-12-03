@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.34
+
+- Separated enforced policy results from personal experiments
+- Added AUDIT_POLICY_MODE=governed and AUDIT_REQUIRED_RULES so minimums cannot be weakened
+- Labelled results changed by local settings as previews and added --require-governed for release gates
+
 ## V0.3.33
 
 - Recorded the engine and effective policy behind each result

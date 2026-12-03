@@ -63,6 +63,8 @@ export default function App() {
       libraryRetentionDays={config.libraryRetentionDays}
       internalIdentifiers={config.internalIdentifiers}
       auditPolicy={config.auditPolicy}
+      policyMode={config.policyMode}
+      requiredRules={config.requiredRules}
     />
   )
 

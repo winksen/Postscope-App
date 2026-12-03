@@ -33,7 +33,7 @@ import {
   type ProjectConfig,
 } from '../src/lib/projectConfig'
 import { resolvePolicy } from '../src/lib/policy'
-import { buildProvenance, provenanceSummary } from '../src/lib/provenance'
+import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/provenance'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
@@ -69,6 +69,8 @@ interface CliOptions {
   noConfig: boolean
   /** Deployment policy file: defaults and minimums an administrator sets for everyone (also `POSTSCOPE_DEPLOYMENT_POLICY`). */
   deploymentPolicy?: string
+  /** Fail unless the result is governed (deployment minimums, no local change) and made by a trusted CI run. */
+  requireGoverned: boolean
   baseline?: string
   writeBaseline?: string
   sanitize?: string
@@ -113,6 +115,7 @@ Options:
       --config <file>                      Project config (default: the nearest .postscope.json above the input file)
       --no-config                          Ignore any .postscope.json
       --deployment-policy <file>           Deployment policy (defaults and minimums that a project or flag cannot weaken); or POSTSCOPE_DEPLOYMENT_POLICY
+      --require-governed                   Fail unless the result follows the deployment minimums with no local change and runs in CI (CI=true)
       --baseline <file>                    Report and fail only on findings that are not in this baseline file
       --write-baseline <file>              Write the current findings as a baseline and exit 0
       --weights <critical=N,warning=N,info=N>
@@ -153,6 +156,7 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
     environments: [],
     autoEnv: false,
     noConfig: false,
+    requireGoverned: false,
     quiet: false,
     redactPii: false,
     internalIdentifiers: [],
@@ -230,6 +234,9 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         break
       case '--deployment-policy':
         options.deploymentPolicy = value()
+        break
+      case '--require-governed':
+        options.requireGoverned = true
         break
       case '--baseline':
         options.baseline = value()
@@ -345,6 +352,8 @@ function loadProjectConfig(file: string): ProjectConfig {
   return config
 }
 
+const isCi = (): boolean => /^(1|true|yes)$/i.test(process.env.CI ?? '')
+
 function loadDeploymentPolicy(file: string | undefined): DeploymentPolicy | undefined {
   const path_ = file ?? process.env.POSTSCOPE_DEPLOYMENT_POLICY
   if (!path_) return undefined
@@ -374,9 +383,8 @@ function effectivePolicy(
     local: { ...options.audit, weights: options.weights },
     minimums: deployment?.minimums,
   })
-  if (!resolution.overruled.length) return resolution.policy
   for (const note of resolution.overruled) process.stderr.write(`Policy: ${note}\n`)
-  return resolution.policy
+  return { ...resolution.policy, mode: resolution.mode }
 }
 
 function loadBaseline(file: string): Baseline {
@@ -459,7 +467,16 @@ function analyzeFile(
   const config = configFile ? loadProjectConfig(configFile) : undefined
   const policy = effectivePolicy(options, config)
   const { findings: allActive, suppressed, packs } = runAuditDetailed(parsed, policy.audit)
-  const provenance = buildProvenance({ appVersion, parsed, audit: policy.audit, weights: policy.weights, packs, sourceText })
+  const provenance = buildProvenance({
+    appVersion,
+    parsed,
+    audit: policy.audit,
+    weights: policy.weights,
+    packs,
+    sourceText,
+    policyMode: policy.mode,
+    origin: isCi() ? 'ci' : 'cli',
+  })
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
   const score = calculateScore(parsed, findings, policy.weights)
@@ -698,6 +715,7 @@ function runDiff(argv: string[], appVersion: string): number {
       noConfig: options.noConfig,
       config: options.config,
       deploymentPolicy: options.deploymentPolicy,
+      requireGoverned: false,
       quiet: true,
       redactPii: false,
       internalIdentifiers: [],
@@ -852,7 +870,10 @@ export function main(argv: string[]): number {
 
   const failures = files.flatMap(({ ctx }) => failingFindings(ctx.findings, options.failOn))
   const lowScores = options.minScore === undefined ? [] : files.filter(({ ctx }) => ctx.score.total < (options.minScore ?? 0))
-  const passed = failures.length === 0 && lowScores.length === 0
+  const ungoverned = options.requireGoverned
+    ? files.map(({ ctx }) => gateRefusal(ctx.provenance)).filter((reason): reason is string => reason !== null)
+    : []
+  const passed = failures.length === 0 && lowScores.length === 0 && ungoverned.length === 0
 
   if (!options.quiet) {
     const suppressedCount = files.reduce(
@@ -867,6 +888,7 @@ export function main(argv: string[]): number {
     const reasons = [
       failures.length ? `${failures.length} finding(s) at or above "${options.failOn}"` : '',
       lowScores.length ? `${lowScores.length} collection(s) below score ${options.minScore}` : '',
+      ungoverned.length ? `not a governed result: ${[...new Set(ungoverned)].join('; ')}` : '',
     ].filter(Boolean)
     process.stderr.write(passed ? 'PostScope: PASS\n' : `PostScope: FAIL (${reasons.join('; ')})\n`)
   }

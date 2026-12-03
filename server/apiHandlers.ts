@@ -43,6 +43,8 @@ import { recordAudit } from './auditLog'
 import { readiness } from './readiness'
 import {
   getAuditPolicy,
+  getPolicyMode,
+  getRequiredRules,
   getMaxCollectionBytes,
   getScoreWeights,
   isHealthVersionExposed,
@@ -102,6 +104,8 @@ export async function handleConfigApi(req: IncomingMessage, res: ServerResponse,
     claimsMaxAgeMinutes: teamIdentityActive() ? Math.round((getOidcSettings()?.claimsMaxAgeMs ?? 0) / 60_000) || null : null,
     internalIdentifiers: getInternalIdentifiers(),
     auditPolicy: getAuditPolicy(),
+    policyMode: getPolicyMode(),
+    requiredRules: getRequiredRules(),
     scoreWeights: getScoreWeights(),
   })
   return true

@@ -148,12 +148,29 @@ test('config and health endpoints', async () => {
   assert.equal(config.maxCollectionBytes, 1_000_000)
   assert.match(config.appVersion, /^\d+\.\d+\.\d+/)
   assert.deepEqual(config.auditPolicy, { disabledRules: [], severityOverrides: {} })
+  assert.equal(config.policyMode, 'open')
+  assert.deepEqual(config.requiredRules, [])
 
   const health = await raw('/api/health')
   assert.equal(health.status, 200)
   assert.equal(JSON.parse(health.body).status, 'ok')
   assert.equal(JSON.parse((await raw('/api/ready')).body).checks.storage.status, 'ok')
   assert.equal((await raw('/api/nope')).status, 404)
+})
+
+test('governed policy mode and required rules are published to the browser', async () => {
+  process.env.AUDIT_POLICY_MODE = 'governed'
+  process.env.AUDIT_REQUIRED_RULES = 'critical'
+  try {
+    const config = JSON.parse((await raw('/api/config')).body)
+    assert.equal(config.policyMode, 'governed')
+    assert.ok(config.requiredRules.length > 0)
+    process.env.AUDIT_POLICY_MODE = 'sometimes'
+    assert.equal(JSON.parse((await raw('/api/config')).body).policyMode, 'open', 'an invalid value falls back to open')
+  } finally {
+    delete process.env.AUDIT_POLICY_MODE
+    delete process.env.AUDIT_REQUIRED_RULES
+  }
 })
 
 test('library API rejects invalid ids and traversal attempts', async () => {

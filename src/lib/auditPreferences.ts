@@ -1,5 +1,5 @@
 import { sanitizeAuditOptions, type AuditOptions } from './auditor'
-import { resolvePolicy } from './policy'
+import { resolvePolicy, type PolicyMode } from './policy'
 import { readStorage, removeStorage, writeStorage } from './safeStorage'
 
 const STORAGE_KEY = 'postscope:audit-rules'
@@ -24,13 +24,41 @@ export function clearAuditPreferences(): void {
   removeStorage(STORAGE_KEY)
 }
 
-/** The user's preferences replace the deployment defaults; otherwise the defaults apply (see `policy.ts` for the layers). */
-export function effectiveAuditOptions(serverPolicy: AuditOptions, userPreferences: AuditOptions | null): AuditOptions {
-  // The rules dialog edits a full copy of the deployment defaults, so the preferences stand in for them.
-  return resolvePolicy({
+/**
+ * The audit options in force and what kind of result they give (see `policy.ts`). Preferences replace the deployment
+ * defaults; in governed mode the deployment settings are minimums that the preferences cannot weaken, and a result that
+ * the preferences changed is a preview.
+ */
+export function resolveAuditPolicy(
+  serverPolicy: AuditOptions,
+  userPreferences: AuditOptions | null,
+  governed = false,
+  requiredRules: readonly string[] = []
+): { audit: AuditOptions; mode: PolicyMode; overruled: string[]; governedAudit: AuditOptions } {
+  const layers = {
     deployment: serverPolicy,
+    ...(governed ? { minimums: { ...serverPolicy, requiredRules } } : {}),
+  }
+  const resolution = resolvePolicy({
+    ...layers,
     ...(userPreferences ? { local: { ...userPreferences, replacesDefaults: true } } : {}),
-  }).policy.audit
+  })
+  return {
+    audit: resolution.policy.audit,
+    mode: resolution.mode,
+    overruled: resolution.overruled,
+    // What a governed record is made with: the deployment settings alone, whatever the browser has stored.
+    governedAudit: resolvePolicy(layers).policy.audit,
+  }
+}
+
+export function effectiveAuditOptions(
+  serverPolicy: AuditOptions,
+  userPreferences: AuditOptions | null,
+  governed = false,
+  requiredRules: readonly string[] = []
+): AuditOptions {
+  return resolveAuditPolicy(serverPolicy, userPreferences, governed, requiredRules).audit
 }
 
 export function isCustomized(options: AuditOptions): boolean {

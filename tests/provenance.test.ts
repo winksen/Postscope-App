@@ -121,6 +121,7 @@ test('the command line records the same provenance as the library, and prints a 
   const report = JSON.parse(run.stdout)
   assert.deepEqual(validate(schema, report), [])
   const expected = scan({}, undefined, PACKAGE_VERSION).provenance
+  expected.run.origin = /^(1|true|yes)$/i.test(process.env.CI ?? '') ? 'ci' : 'cli'
   assert.deepEqual(report.provenance, expected)
   assert.match(run.stderr, /Scan: engine \d+\.\d+\.\d+, ruleset [0-9a-f]{8}, policy [0-9a-f]{8}, input [0-9a-f]{8}/)
 })

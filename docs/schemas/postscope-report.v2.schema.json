@@ -173,7 +173,7 @@
     "provenance": {
       "description": "What the result was made with: engine, ruleset, effective policy, packs, input and environments. Names, counts and digests only; never values.",
       "type": "object",
-      "required": ["engine", "policy", "packs", "input", "environments"],
+      "required": ["engine", "policy", "run", "packs", "input", "environments"],
       "properties": {
         "engine": {
           "type": "object",
@@ -191,14 +191,21 @@
         },
         "policy": {
           "type": "object",
-          "required": ["version", "digest", "disabledRules", "severityOverrides", "suppressions"],
+          "required": ["version", "digest", "mode", "disabledRules", "severityOverrides", "suppressions"],
           "properties": {
             "version": { "type": "integer", "minimum": 1 },
             "digest": { "type": "string" },
+            "mode": { "enum": ["open", "governed", "preview"] },
             "disabledRules": { "type": "integer", "minimum": 0 },
             "severityOverrides": { "type": "integer", "minimum": 0 },
             "suppressions": { "type": "integer", "minimum": 0 }
           },
+          "additionalProperties": false
+        },
+        "run": {
+          "type": "object",
+          "required": ["origin"],
+          "properties": { "origin": { "enum": ["browser", "cli", "ci"] } },
           "additionalProperties": false
         },
         "packs": { "type": "array", "items": { "$ref": "#/definitions/pack" } },

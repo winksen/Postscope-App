@@ -29,6 +29,10 @@ export interface AppConfig {
   internalIdentifiers: string[]
   /** Team audit policy defaults (disabled rules, severity overrides). */
   auditPolicy: AuditOptions
+  /** `governed`: the audit policy is a set of minimums that personal settings cannot weaken (results with local changes are previews). */
+  policyMode: 'open' | 'governed'
+  /** Rules nobody may disable in governed mode. */
+  requiredRules: string[]
   /** Points per finding severity used by the score (scoring model v2). */
   scoreWeights: ScoreWeights
 }
@@ -47,6 +51,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   libraryRetentionDays: 0,
   internalIdentifiers: [],
   auditPolicy: {},
+  policyMode: 'open',
+  requiredRules: [],
   scoreWeights: DEFAULT_SCORE_WEIGHTS,
 }
 
@@ -93,6 +99,8 @@ export async function fetchAppConfig(): Promise<AppConfig> {
         : [],
       libraryRetentionDays: Number.isFinite(Number(body.libraryRetentionDays)) ? Math.max(0, Number(body.libraryRetentionDays)) : 0,
       auditPolicy: sanitizeAuditOptions(body.auditPolicy),
+      policyMode: body.policyMode === 'governed' ? 'governed' : 'open',
+      requiredRules: [...(sanitizeAuditOptions({ disabledRules: body.requiredRules }).disabledRules ?? [])],
       scoreWeights: sanitizeScoreWeights(body.scoreWeights),
     }
   } finally {

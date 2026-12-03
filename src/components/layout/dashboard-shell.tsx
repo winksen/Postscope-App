@@ -29,6 +29,7 @@ interface DashboardShellProps {
   onExport?: (format: ExportFormat) => void
   onOpenRules?: () => void
   customRulesActive?: boolean
+  policyPreview?: boolean
   environments?: EnvironmentOption[]
   activeEnvironment?: number
   onEnvironmentChange?: (index: number) => void
@@ -62,6 +63,7 @@ export function DashboardShell({
   onExport,
   onOpenRules,
   customRulesActive,
+  policyPreview,
   environments,
   activeEnvironment,
   onEnvironmentChange,
@@ -110,6 +112,7 @@ export function DashboardShell({
         onExport={onExport}
         onOpenRules={onOpenRules}
         customRulesActive={customRulesActive}
+        policyPreview={policyPreview}
         environments={environments}
         activeEnvironment={activeEnvironment}
         onEnvironmentChange={onEnvironmentChange}

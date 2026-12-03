@@ -1,7 +1,8 @@
 import type { AuditOptions } from './auditor'
 import type { ParsedCollection } from './parser'
-import { POLICY_VERSION } from './policy'
+import { POLICY_VERSION, type PolicyMode } from './policy'
 import { RULE_LIST } from './rules'
+import { canonicalJson } from './canonicalJson'
 import { sha256Hex } from './sha256'
 import type { ScoreWeights } from './severity'
 
@@ -10,27 +11,21 @@ import type { ScoreWeights } from './severity'
  * and the environments that were applied. Two scans with the same provenance on the same input give the same findings; a
  * difference in any field explains why two results differ. Only names, counts and digests are recorded, never values.
  */
+export type RunOrigin = 'browser' | 'cli' | 'ci'
+
 export interface ScanProvenance {
   engine: { version: string; ruleset: { rules: number; digest: string } }
-  policy: { version: number; digest: string; disabledRules: number; severityOverrides: number; suppressions: number }
+  policy: { version: number; digest: string; mode: PolicyMode; disabledRules: number; severityOverrides: number; suppressions: number }
+  /** Where the scan ran. Only `ci` can satisfy a release gate, and only when its policy mode is `governed`. */
+  run: { origin: RunOrigin }
   packs: string[]
   input: { sha256: string; bytes: number; revision?: number }
   environments: { name: string; kind: string; variables: number; namesDigest: string }[]
 }
 
-const encoder = new TextEncoder()
+export { canonicalJson }
 
-/** JSON with sorted keys, so equal data always has the same text and the same digest. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
+const encoder = new TextEncoder()
 
 /** Digest of the rule list: ids, default severities, categories and packs. It changes when a rule is added, removed or changed. */
 export function rulesetDigest(): { rules: number; digest: string } {
@@ -67,6 +62,8 @@ export interface ProvenanceInput {
   sourceText: string
   /** Revision number when the input came from the library. */
   revision?: number
+  policyMode?: PolicyMode
+  origin?: RunOrigin
 }
 
 export function buildProvenance(input: ProvenanceInput): ScanProvenance {
@@ -76,10 +73,12 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
     policy: {
       version: POLICY_VERSION,
       digest: policyDigest(audit, input.weights),
+      mode: input.policyMode ?? 'open',
       disabledRules: audit.disabledRules?.length ?? 0,
       severityOverrides: Object.keys(audit.severityOverrides ?? {}).length,
       suppressions: audit.suppressions?.length ?? 0,
     },
+    run: { origin: input.origin ?? 'browser' },
     packs: [...input.packs].sort(),
     input: {
       sha256: sha256Hex(input.sourceText),
@@ -98,4 +97,14 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
 /** One line for logs and summaries. */
 export function provenanceSummary(provenance: ScanProvenance): string {
   return `engine ${provenance.engine.version}, ruleset ${provenance.engine.ruleset.digest.slice(0, 8)}, policy ${provenance.policy.digest.slice(0, 8)}, input ${provenance.input.sha256.slice(0, 8)}`
+}
+
+/** Why a result cannot satisfy a release gate, or null when it can. A preview or an open result is for experiments; a browser run is not trusted. */
+export function gateRefusal(provenance: ScanProvenance | undefined): string | null {
+  if (!provenance) return 'the result carries no provenance'
+  if (provenance.policy.mode === 'open') return 'no deployment minimums are configured, so nothing is governed'
+  if (provenance.policy.mode === 'preview') return 'local settings changed the result, so it is a preview'
+  if (provenance.run.origin !== 'ci')
+    return `the scan ran in the ${provenance.run.origin === 'browser' ? 'browser' : 'command line outside CI'}, which is not a trusted run`
+  return null
 }

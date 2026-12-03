@@ -5,6 +5,7 @@ import { resolveEncryptionState, type EncryptionState } from './libraryCrypto'
 import { sanitizeAuditOptions, type AuditOptions } from '../src/lib/auditor'
 import { isSeverity, parseScoreWeights, type ScoreWeights } from '../src/lib/severity'
 import { parseRulePacks } from '../src/lib/rulePacks'
+import { RULE_LIST, isRuleId } from '../src/lib/rules'
 
 /**
  * Optional hardening and operations settings. Every value is read lazily from the environment
@@ -68,6 +69,32 @@ export function getLibraryLimits() {
     /** 0 = unlimited. New saves are rejected once the library would exceed this size. */
     maxTotalBytes: Math.round(parseNumber('LIBRARY_MAX_TOTAL_MB', 0, { min: 0, max: 1_000_000 }) * 1_000_000),
   }
+}
+
+/**
+ * `AUDIT_POLICY_MODE=governed` turns the AUDIT_* settings into minimums: nobody (a project, a browser preference, a
+ * command line flag) can switch a listed rule back on, lower a listed severity or change a required pack. Results made
+ * with local settings on top are labelled previews. `open` (default) keeps them as defaults people may change.
+ */
+export function getPolicyMode(): 'open' | 'governed' {
+  const value = (env('AUDIT_POLICY_MODE') ?? 'open').toLowerCase()
+  if (value === 'open' || value === 'governed') return value
+  warnOnce('AUDIT_POLICY_MODE', `Ignoring invalid AUDIT_POLICY_MODE=${value}; using open.`)
+  return 'open'
+}
+
+/** `AUDIT_REQUIRED_RULES`: rules nobody may disable in governed mode, as ids or `critical` for every rule that is critical by default. */
+export function getRequiredRules(): string[] {
+  const value = (env('AUDIT_REQUIRED_RULES') ?? '').trim()
+  if (!value) return []
+  if (value.toLowerCase() === 'critical') return RULE_LIST.filter((rule) => rule.severity === 'critical').map((rule) => rule.id)
+  const ids = value
+    .split(',')
+    .map((rule) => rule.trim().toUpperCase())
+    .filter(Boolean)
+  const unknown = ids.filter((rule) => !isRuleId(rule))
+  if (unknown.length) warnOnce('AUDIT_REQUIRED_RULES', `Unknown rule ids in AUDIT_REQUIRED_RULES: ${unknown.join(', ')}`)
+  return ids.filter(isRuleId)
 }
 
 /** Free space below which the service reports not ready and refuses saves with a clear message. Default 100 MB. */

@@ -159,3 +159,81 @@ test('the browser path and the CLI give the same findings for the same layers', 
   assert.notEqual(failed.status, 0)
   assert.match(failed.stderr, /invalid deployment policy/)
 })
+
+test('governed mode: browser storage cannot change the governed result or satisfy a gate', async () => {
+  const { resolveAuditPolicy } = await import('../src/lib/auditPreferences')
+  const { buildProvenance, gateRefusal } = await import('../src/lib/provenance')
+  const critical = RULE_LIST.filter((rule) => rule.severity === 'critical').map((rule) => rule.id)
+  const server = { disabledRules: [first], severityOverrides: {} }
+
+  // Without minimums nothing is governed.
+  assert.equal(resolveAuditPolicy(server, null, false).mode, 'open')
+  assert.equal(resolveAuditPolicy(server, { disabledRules: [third] }, false).mode, 'open')
+
+  // Governed, no stored preferences: the governed result.
+  const plain = resolveAuditPolicy(server, null, true, critical)
+  assert.equal(plain.mode, 'governed')
+
+  // Someone switches a critical rule off in browser storage: it stays on, and the result is still the governed one.
+  const tampered = resolveAuditPolicy(server, { disabledRules: [critical[0]] }, true, critical)
+  assert.deepEqual(tampered.audit, plain.audit)
+  assert.equal(tampered.mode, 'governed')
+  assert.match(tampered.overruled.join(' '), new RegExp(`${critical[0]} stays on`))
+  assert.deepEqual(tampered.governedAudit, plain.audit)
+
+  // A change that is allowed (a non critical rule off) is a preview, and the governed result is untouched.
+  const experiment = resolveAuditPolicy(server, { disabledRules: [first, third] }, true, critical)
+  assert.equal(experiment.mode, 'preview')
+  assert.deepEqual(experiment.governedAudit, plain.audit)
+  assert.ok(experiment.audit.disabledRules?.includes(third))
+
+  const parsed = parseCollection(kitchenSinkCollection())
+  const provenance = (mode: 'open' | 'governed' | 'preview', origin: 'browser' | 'cli' | 'ci') =>
+    buildProvenance({
+      parsed,
+      audit: plain.audit,
+      weights: resolvePolicy({}).policy.weights,
+      packs: ['core'],
+      sourceText: '{}',
+      policyMode: mode,
+      origin,
+    })
+  assert.equal(gateRefusal(provenance('governed', 'ci')), null)
+  assert.match(gateRefusal(provenance('governed', 'browser')) ?? '', /browser/)
+  assert.match(gateRefusal(provenance('governed', 'cli')) ?? '', /not a trusted run/)
+  assert.match(gateRefusal(provenance('preview', 'ci')) ?? '', /preview/)
+  assert.match(gateRefusal(provenance('open', 'ci')) ?? '', /nothing is governed/)
+  assert.match(gateRefusal(undefined) ?? '', /no provenance/)
+})
+
+test('the CLI refuses a result that is not governed and trusted when --require-governed is set', () => {
+  const file = path.join(tmp, 'gate.postman_collection.json')
+  fs.writeFileSync(file, JSON.stringify(kitchenSinkCollection()))
+  const deployment = path.join(tmp, 'gate-deployment.json')
+  fs.writeFileSync(deployment, JSON.stringify({ minimums: { severityOverrides: { [second]: 'critical' }, requiredRules: [first] } }))
+  const run = (args: string[], ci: boolean) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'cli/postscope.ts', file, '--fail-on', 'none', '--no-config', ...args], {
+      encoding: 'utf8',
+      cwd: process.cwd(),
+      env: { ...process.env, CI: ci ? 'true' : '' },
+    })
+  assert.equal(run(['--require-governed'], true).status, 1, 'no deployment minimums')
+  assert.match(run(['--require-governed'], true).stderr, /nothing is governed/)
+  assert.equal(run(['--deployment-policy', deployment, '--require-governed'], false).status, 1)
+  assert.match(run(['--deployment-policy', deployment, '--require-governed'], false).stderr, /not a trusted run/)
+  const governed = run(['--deployment-policy', deployment, '--require-governed'], true)
+  assert.equal(governed.status, 0, governed.stderr)
+  const flagged = run(['--deployment-policy', deployment, '--require-governed', '--disable', third], true)
+  assert.equal(flagged.status, 1)
+  assert.match(flagged.stderr, /local settings changed the result/)
+  // Trying to switch off a required rule does not change a governed result.
+  const required = run(['--deployment-policy', deployment, '--require-governed', '--disable', first], true)
+  assert.equal(required.status, 0, required.stderr)
+  assert.match(required.stderr, new RegExp(`${first} stays on`))
+})
+
+test('requiredRules is accepted only in minimums and only for known rules', () => {
+  assert.deepEqual(parseDeploymentPolicy({ minimums: { requiredRules: [first] } }).errors, [])
+  assert.match(parseDeploymentPolicy({ defaults: { requiredRules: [first] } }).errors.join(' '), /belongs in "minimums"/)
+  assert.match(parseDeploymentPolicy({ minimums: { requiredRules: ['NOPE'] } }).errors.join(' '), /known rule ids/)
+})

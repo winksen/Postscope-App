@@ -162,7 +162,8 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
 /** A deployment policy file (for the CLI): defaults for everyone and minimums that no project or person can weaken. */
 export interface DeploymentPolicy {
   defaults?: ProjectConfig
-  minimums?: ProjectConfig
+  /** Also `requiredRules`: rules that no project or person may disable. */
+  minimums?: ProjectConfig & { requiredRules?: string[] }
 }
 
 export function parseDeploymentPolicy(input: unknown): { policy: DeploymentPolicy; errors: string[] } {
@@ -175,10 +176,20 @@ export function parseDeploymentPolicy(input: unknown): { policy: DeploymentPolic
     if (key !== 'policyVersion' && key !== 'defaults' && key !== 'minimums') errors.push(`unknown key "${key}"`)
   for (const section of ['defaults', 'minimums'] as const) {
     if (raw[section] === undefined) continue
-    const parsed = parseProjectConfig(raw[section])
+    const { requiredRules, ...rest } = (raw[section] && typeof raw[section] === 'object' ? raw[section] : {}) as Record<string, unknown>
+    const parsed = parseProjectConfig(
+      raw[section] && typeof raw[section] === 'object' && !Array.isArray(raw[section]) ? rest : raw[section]
+    )
     errors.push(...parsed.errors.map((error) => `${section}: ${error}`))
     if (parsed.config.suppressions) errors.push(`${section}: suppressions belong in a project config, where they are reviewed and expire`)
-    policy[section] = parsed.config
+    const entry: ProjectConfig & { requiredRules?: string[] } = parsed.config
+    if (requiredRules !== undefined) {
+      if (section !== 'minimums') errors.push(`${section}: "requiredRules" belongs in "minimums"`)
+      else if (!Array.isArray(requiredRules) || requiredRules.some((rule) => typeof rule !== 'string' || !isRuleId(rule.toUpperCase())))
+        errors.push('minimums: "requiredRules" must be an array of known rule ids')
+      else entry.requiredRules = requiredRules.map((rule) => String(rule).toUpperCase())
+    }
+    policy[section] = entry
   }
   return { policy, errors }
 }

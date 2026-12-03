@@ -51,6 +51,8 @@ interface AppHeaderProps {
   onExport?: (format: ExportFormat) => void
   onOpenRules?: () => void
   customRulesActive?: boolean
+  /** Local rule settings change the result under a governed policy: label it as a preview, not an approved result. */
+  policyPreview?: boolean
   /** Environments (not globals) loaded with the collection. */
   environments?: EnvironmentOption[]
   activeEnvironment?: number
@@ -77,6 +79,7 @@ export function AppHeader({
   onExport,
   onOpenRules,
   customRulesActive = false,
+  policyPreview = false,
   environments = [],
   activeEnvironment,
   onEnvironmentChange,
@@ -135,6 +138,15 @@ export function AppHeader({
         )}
         <ThemeToggle />
 
+        {policyPreview && (
+          <span
+            role="status"
+            className="rounded-md border border-orange-400 px-2 py-0.5 text-xs font-medium"
+            title="Your own rule settings change this result. It is a preview, not the result your team policy requires."
+          >
+            Preview: not the team result
+          </span>
+        )}
         {onOpenRules && (
           <Tooltip>
             <TooltipTrigger asChild>

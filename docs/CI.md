@@ -41,6 +41,7 @@ Useful options (all in `postscope --help`):
 | `--baseline file` / `--write-baseline file` | Fail only on findings that are new compared with a committed baseline |
 | `--config file` | Project config (`.postscope.json`), otherwise the nearest one above each collection is used |
 | Scan provenance | Reports carry `provenance` (engine, ruleset digest, effective policy digest, packs, input SHA-256, environment names and digests; never values), and the run prints `Scan: engine ..., ruleset ..., policy ..., input ...` on stderr, so two results can be compared and an approved result reproduced |
+| `--require-governed` | Exit code 1 unless the result follows the deployment minimums with no local change and the run is trusted CI (`CI=true`); a preview, an ungoverned scan or a run outside CI never satisfies a gate |
 | `--deployment-policy file` | Deployment policy (or `POSTSCOPE_DEPLOYMENT_POLICY`): `defaults` apply to everyone, `minimums` (disabled rules, severity floors, required pack states) can not be weakened by a project config or a flag; the CLI prints a `Policy:` line when it overrules a setting |
 | `--sanitize file` with `--redact-pii` | Write a sanitized copy that also replaces personal data (emails, phone and card numbers, IBANs, national ids, dates of birth, employee ids) in request bodies and saved examples |
 | Exit code 2 | Usage error, including an input the shared limits refuse: a collection over 50 MB, an environment file over 10 MB (UTF-8 bytes), JSON nested more than 256 levels, or an empty file. The message starts with `INPUT_TOO_LARGE`, `INPUT_TOO_DEEP` or `INPUT_EMPTY`. |
@@ -79,7 +80,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.33
+        uses: winksen/Postscope-App@v0.3.34
         with:
           path: collections
           fail-on: critical

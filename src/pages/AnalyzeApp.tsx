@@ -56,7 +56,7 @@ import {
 } from '../lib/deploymentConfig'
 import {
   clearAuditPreferences,
-  effectiveAuditOptions,
+  resolveAuditPolicy,
   isCustomized,
   loadAuditPreferences,
   saveAuditPreferences,
@@ -97,8 +97,12 @@ interface AnalyzeAppProps {
   libraryRetentionDays?: number
   internalIdentifiers?: string[]
   auditPolicy?: AuditOptions
+  /** `governed`: the audit policy is a set of minimums and local rule changes make a result a preview. */
+  policyMode?: 'open' | 'governed'
+  requiredRules?: string[]
 }
 
+const EMPTY_RULES: string[] = []
 const EMPTY_POLICY: AuditOptions = {}
 const NO_IDENTIFIERS: string[] = []
 
@@ -120,6 +124,8 @@ export function AnalyzeApp({
   libraryRetentionDays = 0,
   internalIdentifiers = NO_IDENTIFIERS,
   auditPolicy = EMPTY_POLICY,
+  policyMode = 'open',
+  requiredRules = EMPTY_RULES,
 }: AnalyzeAppProps) {
   const { notify } = useToast()
   const navigate = useNavigate()
@@ -188,7 +194,11 @@ export function AnalyzeApp({
   const uploadConsent = consentState === 'accepted'
   const [userAuditPrefs, setUserAuditPrefs] = useState<AuditOptions | null>(() => loadAuditPreferences())
 
-  const auditOptions = useMemo(() => effectiveAuditOptions(auditPolicy, userAuditPrefs), [auditPolicy, userAuditPrefs])
+  const resolvedPolicy = useMemo(
+    () => resolveAuditPolicy(auditPolicy, userAuditPrefs, policyMode === 'governed', requiredRules),
+    [auditPolicy, userAuditPrefs, policyMode, requiredRules]
+  )
+  const auditOptions = resolvedPolicy.audit
   const auditOptionsRef = useRef(auditOptions)
   auditOptionsRef.current = auditOptions
   const environmentTextsRef = useRef<string[]>([])
@@ -864,6 +874,8 @@ export function AnalyzeApp({
             weights: getActiveScoreWeights(),
             packs: [...resolveEnabledPacks(auditOptionsRef.current.rulePacks, detectIdentitySignals(parsed))],
             sourceText: rawJson,
+            policyMode: resolvedPolicy.mode,
+            origin: 'browser',
           }),
         })
         downloadTextFile(reportFileName(externalProfile ? 'collection' : parsed.name, reportFormat), content, reportMimeType(reportFormat))
@@ -872,7 +884,19 @@ export function AnalyzeApp({
         notify({ variant: 'error', title: 'Export failed', description: e instanceof Error ? e.message : undefined })
       }
     },
-    [parsed, score, rawJson, findings, suppressed, appVersion, environmentTexts, externalProfile, internalIdentifiers, notify]
+    [
+      parsed,
+      score,
+      rawJson,
+      findings,
+      suppressed,
+      appVersion,
+      environmentTexts,
+      externalProfile,
+      internalIdentifiers,
+      notify,
+      resolvedPolicy.mode,
+    ]
   )
 
   const handleSelectEnvironment = useCallback(
@@ -996,6 +1020,7 @@ export function AnalyzeApp({
         onExport={handleExport}
         onOpenRules={() => setRulesOpen(true)}
         customRulesActive={userAuditPrefs !== null && isCustomized(auditOptions)}
+        policyPreview={resolvedPolicy.mode === 'preview'}
         environments={environmentOptions}
         activeEnvironment={selectedEnvironment ?? parsed.activeEnvironment}
         onEnvironmentChange={handleSelectEnvironment}

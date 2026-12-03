@@ -3,6 +3,7 @@ import { OPTIONAL_PACK_IDS, packMode, rulePacksFromModes, type PackMode, type Ru
 import { DEFAULT_SCORE_WEIGHTS, severityRank, type ScoreWeights, type Severity } from './severity'
 import type { ConfigSuppression } from './suppressions'
 import type { ReportPrivacy } from './reportPrivacy'
+import { canonicalJson } from './canonicalJson'
 
 /**
  * One policy model for the browser, the CLI and the server. The same input and the same layers always produce the same
@@ -29,6 +30,8 @@ import type { ReportPrivacy } from './reportPrivacy'
 export const POLICY_VERSION = 1
 
 export interface PolicyLayer {
+  /** Only meaningful in `minimums`: rules that no layer may disable. */
+  requiredRules?: readonly string[]
   disabledRules?: readonly string[]
   severityOverrides?: Partial<Record<string, Severity>>
   rulePacks?: RulePackSettings
@@ -51,10 +54,28 @@ export interface EffectivePolicy {
   privacy?: Partial<ReportPrivacy>
 }
 
+/**
+ * `open`: no minimums are configured, so every layer is a preference. `governed`: minimums apply and nothing local
+ * changed the result. `preview`: minimums apply and a local layer (browser storage, command line flags) changed the
+ * result; it is for the person's own experiments and is never recorded as the governed result.
+ */
+export type PolicyMode = 'open' | 'governed' | 'preview'
+
 export interface PolicyResolution {
+  mode: PolicyMode
   policy: EffectivePolicy
   /** Settings from a weaker layer that a minimum overrode, in words for the person who set them. */
   overruled: string[]
+}
+
+const hasSettings = (layer?: PolicyLayer): boolean => {
+  const settings = asSettings(layer)
+  return !!(
+    settings.disabledRules?.length ||
+    Object.keys(settings.severityOverrides ?? {}).length ||
+    settings.rulePacks ||
+    sanitizeAuditOptions({ disabledRules: layer?.requiredRules }).disabledRules?.length
+  )
 }
 
 const asSettings = (layer?: PolicyLayer) =>
@@ -82,8 +103,11 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
   if (replace) for (const rule of asSettings(local).disabledRules ?? []) disabled.add(rule)
 
   const floor = asSettings(minimums)
-  for (const rule of floor.disabledRules ?? []) {
-    if (!disabled.has(rule)) disabled.add(rule)
+  for (const rule of floor.disabledRules ?? []) disabled.add(rule)
+  for (const rule of sanitizeAuditOptions({ disabledRules: minimums?.requiredRules }).disabledRules ?? []) {
+    if (!disabled.has(rule) || floor.disabledRules?.includes(rule)) continue
+    disabled.delete(rule)
+    overruled.push(`${rule} stays on: the deployment requires it`)
   }
   for (const [rule, required] of Object.entries(floor.severityOverrides ?? {}) as [string, Severity][]) {
     const chosen = severities[rule]
@@ -107,7 +131,10 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
   const suppressions = project?.suppressions
   const weights = { ...DEFAULT_SCORE_WEIGHTS, ...deployment?.weights, ...project?.weights, ...local?.weights, ...minimums?.weights }
   const privacy = { ...deployment?.privacy, ...project?.privacy, ...local?.privacy, ...minimums?.privacy }
+  const governed = hasSettings(minimums)
+  const preview = governed && !!local && canonicalJson(audit) !== canonicalJson(resolvePolicy({ ...layers, local: undefined }).policy.audit)
   return {
+    mode: governed ? (preview ? 'preview' : 'governed') : 'open',
     policy: {
       policyVersion: POLICY_VERSION,
       audit: suppressions ? { ...audit, suppressions } : audit,
