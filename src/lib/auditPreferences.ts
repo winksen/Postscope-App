@@ -1,4 +1,5 @@
 import { sanitizeAuditOptions, type AuditOptions } from './auditor'
+import { resolvePolicy } from './policy'
 import { readStorage, removeStorage, writeStorage } from './safeStorage'
 
 const STORAGE_KEY = 'postscope:audit-rules'
@@ -23,9 +24,13 @@ export function clearAuditPreferences(): void {
   removeStorage(STORAGE_KEY)
 }
 
-/** User preferences win; otherwise the team policy from the server applies. */
+/** The user's preferences replace the deployment defaults; otherwise the defaults apply (see `policy.ts` for the layers). */
 export function effectiveAuditOptions(serverPolicy: AuditOptions, userPreferences: AuditOptions | null): AuditOptions {
-  return userPreferences ?? serverPolicy
+  // The rules dialog edits a full copy of the deployment defaults, so the preferences stand in for them.
+  return resolvePolicy({
+    deployment: serverPolicy,
+    ...(userPreferences ? { local: { ...userPreferences, replacesDefaults: true } } : {}),
+  }).policy.audit
 }
 
 export function isCustomized(options: AuditOptions): boolean {

@@ -25,7 +25,14 @@ import { buildJunitReport } from '../src/lib/junitReport'
 import { expandInputs, findSiblingEnvironments } from './inputs'
 import { attachEvidencePointers } from '../src/lib/evidencePointers'
 import { redactCollection, redactEnvironment } from '../src/lib/redaction'
-import { CONFIG_FILE_NAME, parseProjectConfig, type ProjectConfig } from '../src/lib/projectConfig'
+import {
+  CONFIG_FILE_NAME,
+  parseDeploymentPolicy,
+  parseProjectConfig,
+  type DeploymentPolicy,
+  type ProjectConfig,
+} from '../src/lib/projectConfig'
+import { resolvePolicy } from '../src/lib/policy'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
@@ -59,6 +66,8 @@ interface CliOptions {
   /** Project config file (`.postscope.json`); discovered upward from each input when omitted. */
   config?: string
   noConfig: boolean
+  /** Deployment policy file: defaults and minimums an administrator sets for everyone (also `POSTSCOPE_DEPLOYMENT_POLICY`). */
+  deploymentPolicy?: string
   baseline?: string
   writeBaseline?: string
   sanitize?: string
@@ -102,6 +111,7 @@ Options:
                                            all off (packs: iam-am, iam-iga, iam-pam, iam-platform)
       --config <file>                      Project config (default: the nearest .postscope.json above the input file)
       --no-config                          Ignore any .postscope.json
+      --deployment-policy <file>           Deployment policy (defaults and minimums that a project or flag cannot weaken); or POSTSCOPE_DEPLOYMENT_POLICY
       --baseline <file>                    Report and fail only on findings that are not in this baseline file
       --write-baseline <file>              Write the current findings as a baseline and exit 0
       --weights <critical=N,warning=N,info=N>
@@ -217,6 +227,9 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
       case '--no-config':
         options.noConfig = true
         break
+      case '--deployment-policy':
+        options.deploymentPolicy = value()
+        break
       case '--baseline':
         options.baseline = value()
         break
@@ -331,15 +344,38 @@ function loadProjectConfig(file: string): ProjectConfig {
   return config
 }
 
-/** Config file values are defaults; command line flags add to them or override them. */
-function mergeAuditOptions(cli: AuditOptions, config: ProjectConfig | undefined): AuditOptions {
-  if (!config) return cli
-  const merged = sanitizeAuditOptions({
-    disabledRules: [...new Set([...(config.disabledRules ?? []), ...(cli.disabledRules ?? [])])],
-    severityOverrides: { ...config.severityOverrides, ...cli.severityOverrides },
-    rulePacks: cli.rulePacks ?? config.rulePacks,
+function loadDeploymentPolicy(file: string | undefined): DeploymentPolicy | undefined {
+  const path_ = file ?? process.env.POSTSCOPE_DEPLOYMENT_POLICY
+  if (!path_) return undefined
+  let json: unknown
+  try {
+    json = JSON.parse(fs.readFileSync(path_, 'utf8'))
+  } catch (error) {
+    throw new UsageError(`${path_}: cannot read deployment policy (${error instanceof Error ? error.message : String(error)})`)
+  }
+  const { policy, errors } = parseDeploymentPolicy(json)
+  if (errors.length) throw new UsageError(`${path_}: invalid deployment policy\n  - ${errors.join('\n  - ')}`)
+  return policy
+}
+
+/**
+ * The deployment policy, the project config and the command line flags, resolved by the one policy model the browser
+ * uses too (`src/lib/policy.ts`): flags add to the project, and nothing weakens the deployment minimums.
+ */
+function effectivePolicy(
+  options: { audit: AuditOptions; weights?: ScoreWeights; deploymentPolicy?: string },
+  config: ProjectConfig | undefined
+) {
+  const deployment = loadDeploymentPolicy(options.deploymentPolicy)
+  const resolution = resolvePolicy({
+    deployment: deployment?.defaults,
+    project: config,
+    local: { ...options.audit, weights: options.weights },
+    minimums: deployment?.minimums,
   })
-  return { ...merged, suppressions: config.suppressions }
+  if (!resolution.overruled.length) return resolution.policy
+  for (const note of resolution.overruled) process.stderr.write(`Policy: ${note}\n`)
+  return resolution.policy
 }
 
 function loadBaseline(file: string): Baseline {
@@ -420,10 +456,11 @@ function analyzeFile(
   }
   const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
   const config = configFile ? loadProjectConfig(configFile) : undefined
-  const { findings: allActive, suppressed } = runAuditDetailed(parsed, mergeAuditOptions(options.audit, config))
+  const policy = effectivePolicy(options, config)
+  const { findings: allActive, suppressed } = runAuditDetailed(parsed, policy.audit)
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
-  const score = calculateScore(parsed, findings, options.weights ?? config?.weights)
+  const score = calculateScore(parsed, findings, policy.weights)
   const located = attachEvidencePointers(json, parsed, findings)
   return {
     result: {
@@ -547,6 +584,7 @@ interface DiffOptions {
   audit: AuditOptions
   config?: string
   noConfig: boolean
+  deploymentPolicy?: string
   quiet: boolean
 }
 
@@ -605,6 +643,9 @@ function parseDiffArgs(argv: string[]): DiffOptions | 'help' {
       case '--no-config':
         options.noConfig = true
         break
+      case '--deployment-policy':
+        options.deploymentPolicy = value()
+        break
       case '-q':
       case '--quiet':
         options.quiet = true
@@ -653,6 +694,7 @@ function runDiff(argv: string[], appVersion: string): number {
       autoEnv: false,
       noConfig: options.noConfig,
       config: options.config,
+      deploymentPolicy: options.deploymentPolicy,
       quiet: true,
       redactPii: false,
       internalIdentifiers: [],

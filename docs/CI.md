@@ -40,6 +40,7 @@ Useful options (all in `postscope --help`):
 | `--min-score N` | Exit code 1 when a collection scores below N |
 | `--baseline file` / `--write-baseline file` | Fail only on findings that are new compared with a committed baseline |
 | `--config file` | Project config (`.postscope.json`), otherwise the nearest one above each collection is used |
+| `--deployment-policy file` | Deployment policy (or `POSTSCOPE_DEPLOYMENT_POLICY`): `defaults` apply to everyone, `minimums` (disabled rules, severity floors, required pack states) can not be weakened by a project config or a flag; the CLI prints a `Policy:` line when it overrules a setting |
 | `--sanitize file` with `--redact-pii` | Write a sanitized copy that also replaces personal data (emails, phone and card numbers, IBANs, national ids, dates of birth, employee ids) in request bodies and saved examples |
 | Exit code 2 | Usage error, including an input the shared limits refuse: a collection over 50 MB, an environment file over 10 MB (UTF-8 bytes), JSON nested more than 256 levels, or an empty file. The message starts with `INPUT_TOO_LARGE`, `INPUT_TOO_DEEP` or `INPUT_EMPTY`. |
 | `--profile internal\|external` | Sharing profile for every report format (`text`, `json`, `sarif`, `markdown`, `html`, `junit`, `identity-csv`). `external` replaces collection, folder, request and environment names, hosts, URL paths, client ids and credentials with stable placeholders and keeps rule ids, titles, severities, scores and counts. Default `internal`. |
@@ -77,7 +78,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.31
+        uses: winksen/Postscope-App@v0.3.32
         with:
           path: collections
           fail-on: critical

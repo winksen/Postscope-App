@@ -2,12 +2,15 @@ import { isRuleId } from './rules'
 import { isRulePackId, RULE_PACKS, sanitizeRulePacks, type RulePackSettings } from './rulePacks'
 import { isSeverity, type ScoreWeights, type Severity, SEVERITY_ORDER, sanitizeScoreWeights } from './severity'
 import { isValidDate, type ConfigSuppression } from './suppressions'
+import { migratePolicyDocument } from './policy'
 import { isReportProfile, REPORT_PROFILES, type ReportPrivacy } from './reportPrivacy'
 
 /** Name of the project file the CLI looks for, from the scanned file's folder upwards. */
 export const CONFIG_FILE_NAME = '.postscope.json'
 
 export interface ProjectConfig {
+  /** Policy format version. A file without one is a version 0 file and is migrated on read. */
+  policyVersion?: number
   disabledRules?: string[]
   severityOverrides?: Record<string, Severity>
   weights?: ScoreWeights
@@ -18,7 +21,7 @@ export interface ProjectConfig {
   privacy?: Partial<ReportPrivacy>
 }
 
-const KEYS = new Set(['disabledRules', 'severityOverrides', 'weights', 'rulePacks', 'suppressions', 'privacy'])
+const KEYS = new Set(['policyVersion', 'disabledRules', 'severityOverrides', 'weights', 'rulePacks', 'suppressions', 'privacy'])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
 const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'expires'])
 
@@ -26,11 +29,13 @@ const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'ex
  * Validates a `.postscope.json` document. Unknown keys and unknown rule ids are errors, because a typo would
  * otherwise silently disable nothing (or everything), and suppressions without a reason are rejected.
  */
-export function parseProjectConfig(input: unknown): { config: ProjectConfig; errors: string[] } {
+export function parseProjectConfig(input: unknown): { config: ProjectConfig; errors: string[]; migratedFrom?: number } {
   const errors: string[] = []
   const config: ProjectConfig = {}
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return { config, errors: ['the config must be a JSON object'] }
-  const raw = input as Record<string, unknown>
+  const migration = migratePolicyDocument(input)
+  if (migration.errors.length) return { config, errors: migration.errors }
+  const raw = migration.document
+  config.policyVersion = raw.policyVersion as number
 
   for (const key of Object.keys(raw)) if (!KEYS.has(key)) errors.push(`unknown key "${key}"`)
 
@@ -151,5 +156,29 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
     }
   }
 
-  return { config, errors }
+  return { config, errors, ...(migration.from < (raw.policyVersion as number) ? { migratedFrom: migration.from } : {}) }
+}
+
+/** A deployment policy file (for the CLI): defaults for everyone and minimums that no project or person can weaken. */
+export interface DeploymentPolicy {
+  defaults?: ProjectConfig
+  minimums?: ProjectConfig
+}
+
+export function parseDeploymentPolicy(input: unknown): { policy: DeploymentPolicy; errors: string[] } {
+  const migration = migratePolicyDocument(input)
+  if (migration.errors.length) return { policy: {}, errors: migration.errors }
+  const raw = migration.document
+  const errors: string[] = []
+  const policy: DeploymentPolicy = {}
+  for (const key of Object.keys(raw))
+    if (key !== 'policyVersion' && key !== 'defaults' && key !== 'minimums') errors.push(`unknown key "${key}"`)
+  for (const section of ['defaults', 'minimums'] as const) {
+    if (raw[section] === undefined) continue
+    const parsed = parseProjectConfig(raw[section])
+    errors.push(...parsed.errors.map((error) => `${section}: ${error}`))
+    if (parsed.config.suppressions) errors.push(`${section}: suppressions belong in a project config, where they are reviewed and expire`)
+    policy[section] = parsed.config
+  }
+  return { policy, errors }
 }
