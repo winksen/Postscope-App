@@ -288,8 +288,9 @@ test('baselines are deterministic, contain no values and reject malformed files'
   assert.equal(first, JSON.stringify(buildBaseline([...findings].reverse(), NOW)))
   assert.ok(!first.includes(FAKE.apiKey))
   assert.throws(() => parseBaseline(null), /not a PostScope baseline/)
-  assert.throws(() => parseBaseline({ version: 2, entries: [] }), /unsupported baseline version/)
+  assert.throws(() => parseBaseline({ version: 3, entries: [] }), /unsupported baseline version/)
   assert.throws(() => parseBaseline({ version: 1 }), /no entries/)
+  assert.throws(() => parseBaseline({ version: 2, entries: [] }), /binding is invalid/)
   assert.throws(() => parseBaseline({ version: 1, entries: [{ fingerprint: 'short', ruleId: 'X' }] }), /invalid entry/)
 })
 

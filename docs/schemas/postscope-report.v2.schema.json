@@ -167,7 +167,7 @@
     "baseline": {
       "type": "object",
       "required": ["hiddenOccurrences"],
-      "properties": { "hiddenOccurrences": { "type": "integer", "minimum": 0 } },
+      "properties": { "hiddenOccurrences": { "type": "integer", "minimum": 0 }, "binding": { "enum": ["bound", "unbound"] } },
       "additionalProperties": false
     },
     "matrix": {

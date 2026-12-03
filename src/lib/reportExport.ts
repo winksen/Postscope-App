@@ -45,6 +45,8 @@ export interface ReportContext {
   provenance?: ScanProvenance
   /** The same collection audited against several environments (`--matrix`). */
   matrix?: EnvironmentMatrix
+  /** Whether the baseline that hid findings is bound to this collection and policy (`unbound` for a legacy file). */
+  baselineBinding?: 'bound' | 'unbound'
 }
 
 const TOOL_NAME = 'PostScope'
@@ -192,7 +194,7 @@ function buildJsonReportBase(ctx: ReportContext): string {
           expires: item.expires,
         })),
       })),
-      baseline: ctx.baselined === undefined ? undefined : { hiddenOccurrences: ctx.baselined },
+      baseline: ctx.baselined === undefined ? undefined : { hiddenOccurrences: ctx.baselined, binding: ctx.baselineBinding },
       provenance: ctx.provenance,
       matrix: ctx.matrix,
     },

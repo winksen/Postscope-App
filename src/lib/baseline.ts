@@ -12,14 +12,25 @@ export interface BaselineEntry {
   location?: string
 }
 
+/**
+ * What a version 2 baseline is bound to: the collections it was written for, the analysis policies and the engine.
+ * A baseline that is bound to another collection or policy must not hide findings; changing the policy needs a rebase.
+ */
+export interface BaselineBinding {
+  sources: string[]
+  policies: string[]
+  engine: { version: string; ruleset: string }
+}
+
 export interface Baseline {
-  version: 1
+  version: 1 | 2
+  binding?: BaselineBinding
   tool: 'PostScope'
   createdAt: string
   entries: BaselineEntry[]
 }
 
-export function buildBaseline(findings: Finding[], createdAt: Date = new Date()): Baseline {
+export function buildBaseline(findings: Finding[], createdAt: Date = new Date(), binding?: BaselineBinding): Baseline {
   const byFingerprint = new Map<string, BaselineEntry>()
   for (const finding of findings) {
     for (const item of findingOccurrences(finding)) {
@@ -37,14 +48,78 @@ export function buildBaseline(findings: Finding[], createdAt: Date = new Date())
       (a.requestId ?? '').localeCompare(b.requestId ?? '') ||
       (a.location ?? '').localeCompare(b.location ?? '')
   )
-  return { version: 1, tool: 'PostScope', createdAt: createdAt.toISOString(), entries }
+  return {
+    version: binding ? 2 : 1,
+    tool: 'PostScope',
+    createdAt: createdAt.toISOString(),
+    entries,
+    ...(binding
+      ? { binding: { ...binding, sources: [...new Set(binding.sources)].sort(), policies: [...new Set(binding.policies)].sort() } }
+      : {}),
+  }
+}
+
+export interface BaselineCheck {
+  /** Why the baseline must not be used, or null. */
+  refusal: string | null
+  /** Why it is used with less trust (a legacy baseline that is not bound to anything). */
+  warning: string | null
+  binding: 'bound' | 'unbound'
+}
+
+/** Checks a baseline against the collection and policy being scanned. `rebase` skips the policy check so it can be replaced. */
+export function checkBaseline(
+  baseline: Baseline,
+  current: { source: string; policy: string; ruleset: string },
+  rebase = false
+): BaselineCheck {
+  const binding = baseline.binding
+  if (!binding)
+    return {
+      refusal: null,
+      warning:
+        'the baseline is a legacy version 1 file that is not bound to a collection or a policy; write it again with --write-baseline',
+      binding: 'unbound',
+    }
+  if (!binding.sources.includes(current.source))
+    return {
+      refusal: `the baseline was written for ${binding.sources.map((name) => `"${name}"`).join(', ')}, not "${current.source}"`,
+      warning: null,
+      binding: 'bound',
+    }
+  if (!rebase && !binding.policies.includes(current.policy))
+    return {
+      refusal: 'the analysis policy changed since the baseline was written; review the change and run --rebase-baseline to replace it',
+      warning: null,
+      binding: 'bound',
+    }
+  return {
+    refusal: null,
+    warning:
+      binding.engine.ruleset !== current.ruleset
+        ? 'the baseline was written with a different ruleset; findings from new or changed rules are reported as new'
+        : null,
+    binding: 'bound',
+  }
+}
+
+/** Readable change between two baselines: occurrences added (now accepted) and removed (fixed or gone), by rule. */
+export function baselineDelta(before: readonly BaselineEntry[], after: readonly BaselineEntry[]): { added: string[]; removed: string[] } {
+  const was = new Set(before.map((entry) => entry.fingerprint))
+  const now = new Set(after.map((entry) => entry.fingerprint))
+  const count = (entries: readonly BaselineEntry[], keep: (entry: BaselineEntry) => boolean) => {
+    const byRule = new Map<string, number>()
+    for (const entry of entries) if (keep(entry)) byRule.set(entry.ruleId, (byRule.get(entry.ruleId) ?? 0) + 1)
+    return [...byRule].sort(([a], [b]) => a.localeCompare(b)).map(([ruleId, total]) => `${ruleId} x${total}`)
+  }
+  return { added: count(after, (entry) => !was.has(entry.fingerprint)), removed: count(before, (entry) => !now.has(entry.fingerprint)) }
 }
 
 /** Reads a baseline file. Throws a descriptive error for anything that is not a version 1 baseline. */
 export function parseBaseline(input: unknown): Baseline {
   if (!input || typeof input !== 'object') throw new Error('not a PostScope baseline')
-  const raw = input as { version?: unknown; entries?: unknown; createdAt?: unknown }
-  if (raw.version !== 1) throw new Error(`unsupported baseline version ${String(raw.version)}`)
+  const raw = input as { version?: unknown; entries?: unknown; createdAt?: unknown; binding?: unknown }
+  if (raw.version !== 1 && raw.version !== 2) throw new Error(`unsupported baseline version ${String(raw.version)}`)
   if (!Array.isArray(raw.entries)) throw new Error('baseline has no entries list')
   const entries: BaselineEntry[] = []
   for (const entry of raw.entries) {
@@ -59,7 +134,21 @@ export function parseBaseline(input: unknown): Baseline {
       location: typeof item.location === 'string' ? item.location : undefined,
     })
   }
-  return { version: 1, tool: 'PostScope', createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '', entries }
+  let binding: BaselineBinding | undefined
+  if (raw.version === 2) {
+    const b = raw.binding as Partial<BaselineBinding> | undefined
+    const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
+    if (!b || !strings(b.sources) || !strings(b.policies) || typeof b.engine?.version !== 'string' || typeof b.engine?.ruleset !== 'string')
+      throw new Error('baseline binding is invalid')
+    binding = { sources: b.sources, policies: b.policies, engine: { version: b.engine.version, ruleset: b.engine.ruleset } }
+  }
+  return {
+    version: raw.version,
+    tool: 'PostScope',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+    entries,
+    ...(binding ? { binding } : {}),
+  }
 }
 
 /** Removes every occurrence that is in the baseline. Findings with no new occurrence disappear. */

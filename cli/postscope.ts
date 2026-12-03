@@ -40,7 +40,7 @@ import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/prov
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
-import { applyBaseline, buildBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
+import { applyBaseline, baselineDelta, buildBaseline, checkBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
 import { attachEnvironments, detectEnvironmentKind, parseEnvironment, type EnvironmentKind } from '../src/lib/environment'
 import { RULE_LIST } from '../src/lib/rules'
 import {
@@ -76,6 +76,8 @@ interface CliOptions {
   requireGoverned: boolean
   baseline?: string
   writeBaseline?: string
+  /** Replace a baseline after a policy change, printing what it adds and removes. */
+  rebaseBaseline?: string
   sanitize?: string
   /** Group reports by the controls of this framework (`--compliance`). */
   compliance?: ComplianceFramework
@@ -126,7 +128,8 @@ Options:
       --deployment-policy <file>           Deployment policy (defaults and minimums that a project or flag cannot weaken); or POSTSCOPE_DEPLOYMENT_POLICY
       --require-governed                   Fail unless the result follows the deployment minimums with no local change and runs in CI (CI=true)
       --baseline <file>                    Report and fail only on findings that are not in this baseline file
-      --write-baseline <file>              Write the current findings as a baseline and exit 0
+      --write-baseline <file>              Write the current findings as a baseline (bound to the collection and policy) and exit 0
+      --rebase-baseline <file>             Replace a baseline after a policy change; prints the occurrences it adds and removes, exits 0
       --weights <critical=N,warning=N,info=N>
                                            Points deducted per finding severity (default critical=20,warning=8,info=2)
       --sanitize <file>                    Write a copy with credentials replaced by {{variables}} (single input).
@@ -255,6 +258,9 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
       case '--baseline':
         options.baseline = value()
         break
+      case '--rebase-baseline':
+        options.rebaseBaseline = value()
+        break
       case '--write-baseline':
         options.writeBaseline = value()
         break
@@ -328,6 +334,8 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   if (options.manifest) applyManifest(options)
   if (!options.inputs.length) throw new UsageError('Provide at least one collection file.')
   if (options.redactPii && !options.sanitize) throw new UsageError('--redact-pii needs --sanitize <file>.')
+  if (options.rebaseBaseline && (options.baseline || options.writeBaseline))
+    throw new UsageError('Use --rebase-baseline on its own.')
   if (options.baseline && options.writeBaseline) throw new UsageError('Use either --baseline or --write-baseline, not both.')
   if (options.config && options.noConfig) throw new UsageError('Use either --config or --no-config, not both.')
   return options
@@ -537,6 +545,17 @@ function analyzeFile(
     environmentLabels: environments.map((environment) => environment.name),
     requestedEnvironment: options.useEnvironment,
   })
+  let baselineBinding: 'bound' | 'unbound' | undefined
+  if (baseline) {
+    const check = checkBaseline(
+      baseline,
+      { source: parsed.name, policy: provenance.policy.digest, ruleset: provenance.engine.ruleset.digest },
+      options.rebaseBaseline !== undefined
+    )
+    if (check.refusal) throw new UsageError(`${input}: baseline refused: ${check.refusal}`)
+    if (check.warning) process.stderr.write(`Warning: ${check.warning}\n`)
+    baselineBinding = check.binding
+  }
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
   const score = calculateScore(parsed, findings, policy.weights)
@@ -554,6 +573,7 @@ function analyzeFile(
         sourceName: input === '-' ? undefined : path.basename(input),
         suppressed: attachEvidencePointers(json, parsed, suppressed),
         baselined: applied?.hidden,
+        baselineBinding,
         sourceText,
         compliance: options.compliance,
         provenance,
@@ -883,9 +903,12 @@ export function main(argv: string[]): number {
   }
 
   const files: AnalyzedFile[] = []
+  let previousBaseline: Baseline | undefined
   try {
     const explicit = options.environments
-    const baseline = options.baseline ? loadBaseline(options.baseline) : undefined
+    const baselineFile = options.baseline ?? options.rebaseBaseline
+    const baseline = baselineFile ? loadBaseline(baselineFile) : undefined
+    previousBaseline = baseline
     const inputs = expandInputs(options.inputs)
     if (options.sanitize && inputs.length > 1) throw new UsageError('--sanitize works with a single input.')
     for (const input of inputs) {
@@ -924,16 +947,32 @@ export function main(argv: string[]): number {
   if (options.output) fs.writeFileSync(options.output, report)
   else process.stdout.write(report.endsWith('\n') ? report : `${report}\n`)
 
-  if (options.writeBaseline) {
-    const baseline = buildBaseline(files.flatMap((file) => file.beforeBaseline))
+  const baselineTarget = options.writeBaseline ?? options.rebaseBaseline
+  if (baselineTarget) {
+    const baseline = buildBaseline(
+      files.flatMap((file) => file.beforeBaseline),
+      new Date(),
+      {
+        sources: files.map((file) => file.ctx.parsed.name),
+        policies: files.flatMap((file) => (file.ctx.provenance ? [file.ctx.provenance.policy.digest] : [])),
+        engine: {
+          version: appVersion,
+          ruleset: files[0]?.ctx.provenance?.engine.ruleset.digest ?? '',
+        },
+      }
+    )
+    if (options.rebaseBaseline && previousBaseline) {
+      const delta = baselineDelta(previousBaseline.entries, baseline.entries)
+      process.stderr.write(`Rebase: ${delta.added.length ? `adds ${delta.added.join(', ')}` : 'adds nothing'}; ${delta.removed.length ? `removes ${delta.removed.join(', ')}` : 'removes nothing'}\n`)
+    }
     try {
-      fs.writeFileSync(options.writeBaseline, `${JSON.stringify(baseline, null, 2)}\n`)
+      fs.writeFileSync(baselineTarget, `${JSON.stringify(baseline, null, 2)}\n`)
     } catch (error) {
       process.stderr.write(`Error: cannot write baseline (${error instanceof Error ? error.message : String(error)})\n`)
       return 2
     }
     if (!options.quiet)
-      process.stderr.write(`PostScope: baseline of ${baseline.entries.length} occurrence(s) written to ${options.writeBaseline}\n`)
+      process.stderr.write(`PostScope: baseline of ${baseline.entries.length} occurrence(s) written to ${baselineTarget}\n`)
     return 0
   }
 

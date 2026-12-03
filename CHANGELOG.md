@@ -3,6 +3,13 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.3.38
+
+- Bound baselines to collection identity, analysis policy and ruleset (baseline version 2)
+- Refused a baseline from another collection or after a policy change
+- Added --rebase-baseline with a readable delta of added and removed occurrences
+- Kept legacy baselines readable with an explicit unbound warning
+
 ## V0.3.37
 
 - Added a summary of findings across selected environments

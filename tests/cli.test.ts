@@ -252,7 +252,8 @@ test('--write-baseline records today and --baseline only reports what is new', (
   assert.equal(written.code, 0)
   assert.match(written.stderr, /baseline of \d+ occurrence\(s\) written/)
   const baseline = JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
-  assert.equal(baseline.version, 1)
+  assert.equal(baseline.version, 2)
+  assert.equal(baseline.binding.sources.length, 1)
   assert.ok(baseline.entries.length > 10)
   for (const secret of Object.values(FAKE)) assert.ok(!JSON.stringify(baseline).includes(secret))
 
@@ -371,4 +372,44 @@ test('--format junit produces well-formed XML with failures, passes and skips', 
   const lenient = cli(file, '--format', 'junit', '--fail-on', 'none').stdout
   assert.match(lenient, /failures="0"/)
   assert.ok(!/<failure/.test(lenient))
+})
+
+test('a baseline is bound to its collection and policy, and a rebase shows a readable delta', () => {
+  const { file, dir } = project(undefined)
+  const baselineFile = path.join(dir, 'postscope-baseline.json')
+  assert.equal(cli(file, '--write-baseline', baselineFile).code, 0)
+
+  const renamed = kitchenSinkCollection() as { info: Record<string, unknown> }
+  renamed.info.name = 'Another API'
+  const other = project(undefined, renamed)
+  const foreign = cli(other.file, '--baseline', baselineFile)
+  assert.equal(foreign.code, 2)
+  assert.match(foreign.stderr, /baseline refused: the baseline was written for "[^"]+", not "Another API"/)
+
+  fs.writeFileSync(path.join(dir, '.postscope.json'), JSON.stringify({ disabledRules: ['GET_WITH_BODY'] }))
+  const changed = cli(file, '--baseline', baselineFile)
+  assert.equal(changed.code, 2)
+  assert.match(changed.stderr, /analysis policy changed/)
+
+  const rebased = cli(file, '--rebase-baseline', baselineFile)
+  assert.equal(rebased.code, 0, rebased.stderr)
+  assert.match(rebased.stderr, /Rebase: adds nothing; removes GET_WITH_BODY x\d+/)
+  const after = cli(file, '--baseline', baselineFile, '--format', 'json')
+  assert.equal(after.code, 0, after.stderr)
+  assert.equal(JSON.parse(after.stdout).baseline.binding, 'bound')
+})
+
+test('a legacy version 1 baseline still works but is disclosed as unbound', () => {
+  const { file, dir } = project(undefined)
+  const baselineFile = path.join(dir, 'legacy.json')
+  const current = path.join(dir, 'current.json')
+  assert.equal(cli(file, '--write-baseline', current).code, 0)
+  const legacy = JSON.parse(fs.readFileSync(current, 'utf8'))
+  delete legacy.binding
+  legacy.version = 1
+  fs.writeFileSync(baselineFile, JSON.stringify(legacy))
+  const run = cli(file, '--baseline', baselineFile, '--format', 'json')
+  assert.equal(run.code, 0, run.stderr)
+  assert.match(run.stderr, /not bound to a collection or a policy/)
+  assert.equal(JSON.parse(run.stdout).baseline.binding, 'unbound')
 })

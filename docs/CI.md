@@ -38,6 +38,7 @@ Useful options (all in `postscope --help`):
 |---|---|
 | `--fail-on critical\|warning\|info\|none` | Exit code 1 when a finding at or above this severity exists (default `critical`) |
 | `--min-score N` | Exit code 1 when a collection scores below N |
+| `--rebase-baseline file` | Replace a baseline after a policy change and print what it adds and removes |
 | `--baseline file` / `--write-baseline file` | Fail only on findings that are new compared with a committed baseline |
 | `--config file` | Project config (`.postscope.json`), otherwise the nearest one above each collection is used |
 | Scan provenance | Reports carry `provenance` (engine, ruleset digest, effective policy digest, packs, input SHA-256, environment names and digests; never values), and the run prints `Scan: engine ..., ruleset ..., policy ..., input ...` on stderr, so two results can be compared and an approved result reproduced |
@@ -83,7 +84,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.3.37
+        uses: winksen/Postscope-App@v0.3.38
         with:
           path: collections
           fail-on: critical
@@ -264,3 +265,7 @@ Every JSON, SARIF, Markdown and HTML report carries an input manifest in its pro
 ## Environment matrix
 
 `--matrix all` (or `--matrix Staging,Production`) audits the same collection once per environment and reports a row for each: outcome, counts, score and the variables that no input defines, which are labelled unknown and never assumed safe. Rules found in some environments only are listed as differences, so a transport issue that exists only in staging is visible. The worst row decides the overall result; an environment that is named but not among the inputs is reported as unresolved and the run fails. The matrix appears in the text, JSON (`matrix`), Markdown and HTML reports.
+
+## Baseline binding
+
+A baseline written by `--write-baseline` (version 2) records the collection names, the analysis policy digests and the ruleset it was written with. A baseline written for another collection is refused (exit 2), so it cannot hide findings elsewhere. When the effective policy changed (a rule disabled, a severity changed), the baseline is refused until it is replaced on purpose with `--rebase-baseline <file>`, which prints the occurrences it adds and removes by rule. A different ruleset only warns, because findings from new rules then show as new. A legacy version 1 file still works, with a warning and `baseline.binding: "unbound"` in the JSON report.
