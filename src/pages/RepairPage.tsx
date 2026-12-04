@@ -14,6 +14,7 @@ import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../l
 import { simulateRepair } from '../lib/repairSimulation'
 import { buildRepairDiff, repairDiffReport } from '../lib/repairDiff'
 import { verifyRepairedCollection, type RepairVerification } from '../lib/repairVerification'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { recordWalkthroughEvent } from '../lib/walkthrough'
 import { downloadTextFile } from '../lib/download'
 import { applyCheckedRepairs, detectRepairConflicts, effectiveSelection, unresolvedConflicts } from '../lib/repairConflicts'
@@ -204,6 +205,9 @@ function RepairWorkspace({
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all')
   const [applying, setApplying] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  /** Spoken to screen readers after an action that changes the collection; sighted users see the result on the page. */
+  const [announcement, setAnnouncement] = useState('')
   const [lastRun, setLastRun] = useState<{
     applied: AppliedRepair[]
     skipped: SkippedRepair[]
@@ -299,6 +303,9 @@ function RepairWorkspace({
         notify({ variant: 'error', title: 'Collection format is not fully supported', description: result.invariants.unsupportedFormat })
       const nextRawJson = JSON.stringify(result.fixedJson, null, 2)
       const next = await onApplyRepairedCollection(nextRawJson)
+      setAnnouncement(
+        `Applied ${result.applied.length} fix group${result.applied.length === 1 ? '' : 's'}. Score is now ${next.score.total} out of 100.`
+      )
       setLastRun({
         applied: result.applied,
         skipped: result.skipped,
@@ -325,15 +332,28 @@ function RepairWorkspace({
   const handleExport = () => {
     downloadCollectionJson(`${parsed.name}-repaired`, rawJson)
     recordWalkthroughEvent('download')
+    setAnnouncement('Repaired collection downloaded. The original file is unchanged.')
   }
 
   const handleReset = async () => {
     await onResetRepairs()
     setLastRun(null)
+    setAnnouncement('All repairs were discarded. The collection is back to the original.')
   }
 
   return (
     <div className="flex flex-col gap-5">
+      <p className="sr-only" role="status" aria-live="polite" data-testid="repair-announcement">
+        {announcement}
+      </p>
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Discard all repairs?"
+        description="Every repair applied in this session is removed and the collection goes back to the file you imported. The original file on disk is never changed."
+        confirmLabel="Discard repairs"
+        onConfirm={() => void handleReset()}
+      />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Repair Center</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -408,7 +428,10 @@ function RepairWorkspace({
               className="gap-2"
               onClick={() =>
                 void onUndoRepair()
-                  .then(() => setLastRun(null))
+                  .then(() => {
+                    setLastRun(null)
+                    setAnnouncement('Last repair undone.')
+                  })
                   .catch((error: unknown) =>
                     notify({ variant: 'error', title: 'Undo failed', description: error instanceof Error ? error.message : undefined })
                   )
@@ -418,7 +441,7 @@ function RepairWorkspace({
               Undo last repair
             </Button>
           )}
-          <Button variant="secondary" className="gap-2" disabled={!hasRepairsApplied && !lastRun} onClick={() => void handleReset()}>
+          <Button variant="secondary" className="gap-2" disabled={!hasRepairsApplied && !lastRun} onClick={() => setConfirmReset(true)}>
             <RotateCcw className="h-4 w-4" weight="fill" />
             Reset repairs
           </Button>
