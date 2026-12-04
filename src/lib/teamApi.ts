@@ -170,3 +170,19 @@ export async function loadCollectionText(projectId: string, id: string): Promise
   const res = await request(`/api/collections/${encodeURIComponent(id)}?project=${encodeURIComponent(projectId)}`)
   return (await json<{ rawJson: string }>(res)).rawJson
 }
+
+export interface ReviewLinkAccess {
+  projectId: string
+  revisionId: string
+  seq: number
+  /** False when a newer revision of the same collection exists. */
+  current: boolean
+  revisions: number
+}
+
+/** Asks whether the signed in person may open a review link. Resolves to null for every reason it cannot be opened. */
+export async function resolveReviewLink(projectId: string, revisionId: string): Promise<ReviewLinkAccess | null> {
+  const res = await request(`/api/projects/${encodeURIComponent(projectId)}/review-link/${encodeURIComponent(revisionId)}`)
+  if (res.status === 404 || res.status === 403) return null
+  return json<ReviewLinkAccess>(res)
+}

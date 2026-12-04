@@ -10,6 +10,8 @@ import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
 import { decisionEvidence } from './decisionEvidence'
+import { revisionsOfCollection } from './revisions'
+import { PROJECT_ID, REVISION_ID } from '../src/lib/reviewLinks'
 import { createDraft, decideDraft, listDrafts, rollbackPolicy } from './policyDrafts'
 import { approvedBaseline, decideProposal, listProposals, proposeBaseline } from './baselineStore'
 import {
@@ -58,7 +60,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -113,6 +115,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('review-link/'))
+      return await handleReviewLink(req, res, actor, projectId, match[2].slice('review-link/'.length))
     if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
@@ -288,6 +292,40 @@ async function handleBaseline(
     ip: getClientIp(req),
   })
   sendJson(res, 201, proposal)
+  return true
+}
+
+/**
+ * `GET /api/projects/:id/review-link/:revisionId`: whether the caller may open this revision. A person who is not a
+ * member, a project that does not exist and a revision that does not exist all get the same answer, so a link cannot
+ * be used to learn that a project, a collection or a revision exists.
+ */
+async function handleReviewLink(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  revisionId: string
+): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  const unavailable = () => sendJson(res, 404, { error: 'This review link is not available.' })
+  if (!PROJECT_ID.test(projectId) || !REVISION_ID.test(revisionId)) return (unavailable(), true)
+  const role = await roleIn(actor, projectId)
+  if (!role || !can(role, 'collection.read')) return (unavailable(), true)
+  const history = revisionsOfCollection(projectId, revisionId.toLowerCase())
+  const revision = history?.revisions.find((item) => item.id === revisionId.toLowerCase())
+  if (!history || !revision) return (unavailable(), true)
+  const latest = history.revisions[history.revisions.length - 1]
+  sendJson(res, 200, {
+    projectId,
+    revisionId: revision.id,
+    seq: revision.seq,
+    current: latest?.id === revision.id,
+    revisions: history.revisions.length,
+  })
   return true
 }
 
