@@ -477,3 +477,17 @@ test('a baseline update prints what it accepts, and a governed CI run refuses to
   assert.match(governed.stderr, /governed, so a baseline that accepts more findings needs review/)
   assert.equal(JSON.parse(fs.readFileSync(baselineFile, 'utf8')).entries.length, 0, 'the approved file is untouched')
 })
+
+test('a clean collection with every optional pack off is not presented as fully checked', () => {
+  const full = JSON.parse(cli(clean, '--format', 'json').stdout)
+  assert.equal(full.provenance.coverage.verdict, 'clean')
+  const partial = cli(clean, '--packs', 'none', '--format', 'markdown')
+  assert.equal(partial.code, 0)
+  assert.match(partial.stdout, /No findings, but this is not a fully checked clean result: \d+ optional pack\(s\) switched off/)
+  assert.match(partial.stdout, /Coverage: .*Not checked or not shown/)
+  const text = cli(clean, '--packs', 'none')
+  assert.match(text.stdout, /Coverage: Not checked or not shown: \d+ optional pack/)
+  assert.match(text.stdout, /Coverage: No findings, but this is not a fully checked clean result/)
+  const html = cli(clean, '--packs', 'none', '--format', 'html')
+  assert.match(html.stdout, /not a fully checked clean result/)
+})

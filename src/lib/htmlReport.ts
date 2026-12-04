@@ -1,4 +1,5 @@
 import type { Finding } from './auditor'
+import { coverageLines, noFindingsText } from './coverage'
 import { manifestLines } from './inputManifest'
 import { matrixLines } from './environmentMatrix'
 import type { ParsedRequest } from './parser'
@@ -114,7 +115,7 @@ ${counts.map(({ severity, count }) => `<div class="card"><span class="muted smal
     )
   }
 
-  if (!ctx.findings.length) sections.push('<p>No findings.</p>')
+  if (!ctx.findings.length) sections.push(`<p>${escapeHtml(noFindingsText(ctx.provenance))}</p>`)
   for (const severity of SEVERITY_ORDER) {
     const group = ctx.findings.filter((finding) => finding.severity === severity)
     if (!group.length) continue
@@ -180,6 +181,7 @@ ${counts.map(({ severity, count }) => `<div class="card"><span class="muted smal
   if (ctx.provenance) {
     const p = ctx.provenance
     const environments = p.environments.length ? `, environments ${p.environments.map((environment) => environment.name).join(', ')}` : ''
+    if (p.coverage) sections.push(`<p class="muted small">${escapeHtml(`Coverage: ${coverageLines(p.coverage).join('; ')}`)}</p>`)
     if (p.manifest)
       sections.push(
         `<p class="muted small">${escapeHtml(`Inputs (manifest ${p.manifest.digest}): ${manifestLines(p.manifest).join('; ')}`)}</p>`

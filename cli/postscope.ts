@@ -40,6 +40,7 @@ import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/prov
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
+import { buildCoverage, coverageLines } from '../src/lib/coverage'
 import { baselineReviewLines, compareBaselines } from '../src/lib/baselineReview'
 import { applyBaseline, baselineDelta, buildBaseline, checkBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
 import { attachEnvironments, detectEnvironmentKind, parseEnvironment, type EnvironmentKind } from '../src/lib/environment'
@@ -560,6 +561,8 @@ function analyzeFile(
     environmentTexts: environments.map((environment) => environment.text),
     environmentLabels: environments.map((environment) => environment.name),
     requestedEnvironment: options.useEnvironment,
+    activeFindings: allActive.length,
+    suppressedCount: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
   })
   let baselineBinding: 'bound' | 'unbound' | undefined
   if (baseline) {
@@ -574,6 +577,16 @@ function analyzeFile(
   }
   const applied = baseline ? applyBaseline(allActive, baseline) : undefined
   const findings = applied ? applied.findings : allActive
+  if (provenance.coverage)
+    provenance.coverage = buildCoverage({
+      requests: parsed.requests.length,
+      audit: policy.audit,
+      packs,
+      active: findings.length,
+      suppressed: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
+      baselined: applied?.hidden,
+      unresolved: provenance.manifest?.unresolved,
+    })
   const score = calculateScore(parsed, findings, policy.weights)
   const located = attachEvidencePointers(json, parsed, findings)
   return {
@@ -615,6 +628,7 @@ function textReport(files: AnalyzedFile[], appVersion: string): string {
     if (ctx.parsed.environments?.length)
       lines.push(`Environments: ${ctx.parsed.environments.map((environment) => `${environment.name} (${environment.kind})`).join(', ')}`)
     for (const line of ctx.matrix ? matrixLines(ctx.matrix) : []) lines.push(`Matrix: ${line}`)
+    for (const line of ctx.provenance?.coverage ? coverageLines(ctx.provenance.coverage).slice(1) : []) lines.push(`Coverage: ${line}`)
     if (ctx.provenance?.manifest) {
       const { selection, unresolved } = ctx.provenance.manifest
       lines.push(`Environment applied: ${selection.active ?? 'none'} (${selection.how})`)

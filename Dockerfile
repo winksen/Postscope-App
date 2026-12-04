@@ -14,7 +14,7 @@ RUN npm run build && npm run build:node
 FROM node:24-alpine AS runtime
 WORKDIR /app
 
-ARG APP_VERSION=0.4.12
+ARG APP_VERSION=0.4.13
 
 LABEL org.opencontainers.image.title="PostScope"
 LABEL org.opencontainers.image.description="Offline-capable Postman collection analyzer"

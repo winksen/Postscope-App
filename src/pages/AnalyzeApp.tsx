@@ -70,6 +70,7 @@ import type { PolicyLayer } from '../lib/policy'
 import { getPolicy } from '../lib/teamApi'
 import { getSelectedProject } from '../lib/teamProject'
 import { resolveEnabledPacks } from '../lib/rulePacks'
+import { buildCoverage } from '../lib/coverage'
 import { detectIdentitySignals } from '../lib/iam/signals'
 import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
 import type { ReportPrivacy } from '../lib/reportPrivacy'
@@ -892,6 +893,8 @@ export function AnalyzeApp({
             weights: getActiveScoreWeights(),
             packs: [...resolveEnabledPacks(auditOptionsRef.current.rulePacks, detectIdentitySignals(parsed))],
             sourceText: rawJson,
+            activeFindings: findings.length,
+            suppressedCount: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
             policyMode: resolvedPolicy.mode,
             origin: 'browser',
             environmentTexts,
@@ -1012,6 +1015,13 @@ export function AnalyzeApp({
   const hygieneFindings = findings.filter((finding) => finding.category === 'hygiene')
   const isSavedToLibrary = currentLibraryId != null
   const identityCount = findings.filter((finding) => finding.category === 'identity').length
+  const coverage = buildCoverage({
+    requests: parsed.requests.length,
+    audit: auditOptions,
+    packs: [...resolveEnabledPacks(auditOptions.rulePacks, detectIdentitySignals(parsed))],
+    active: findings.length,
+    suppressed: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
+  })
   const showIdentity = !isEmptyProfile(parsed.identity) || (auditOptions.rulePacks?.enabled?.length ?? 0) > 0
 
   return (
@@ -1049,7 +1059,7 @@ export function AnalyzeApp({
         hasIdentity={showIdentity}
       >
         <Suspense fallback={<PageFallback />}>
-          {active === 'overview' && <OverviewPage parsed={parsed} findings={findings} />}
+          {active === 'overview' && <OverviewPage parsed={parsed} findings={findings} coverage={coverage} />}
           {active === 'requests' && (
             <RequestsPage
               parsed={parsed}

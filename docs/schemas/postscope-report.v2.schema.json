@@ -278,6 +278,32 @@
             "additionalProperties": false
           }
         },
+        "coverage": {
+          "description": "What was not checked or not shown: disabled rules, optional packs that were off, suppressed and baselined occurrences, unresolved inputs.",
+          "type": "object",
+          "required": ["requests", "disabledRules", "packs", "suppressed", "baselined", "unresolved", "active", "verdict", "gaps"],
+          "properties": {
+            "requests": { "type": "integer", "minimum": 0 },
+            "disabledRules": { "type": "array", "items": { "type": "string" } },
+            "packs": {
+              "type": "object",
+              "required": ["ran", "off", "notApplicable"],
+              "properties": {
+                "ran": { "type": "array", "items": { "type": "string" } },
+                "off": { "type": "array", "items": { "type": "string" } },
+                "notApplicable": { "type": "array", "items": { "type": "string" } }
+              },
+              "additionalProperties": false
+            },
+            "suppressed": { "type": "integer", "minimum": 0 },
+            "baselined": { "type": "integer", "minimum": 0 },
+            "unresolved": { "type": "array", "items": { "type": "string" } },
+            "active": { "type": "integer", "minimum": 0 },
+            "verdict": { "enum": ["findings", "clean", "clean_with_gaps"] },
+            "gaps": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
         "manifest": {
           "description": "Ordered inputs with nonsecret identifiers, the environment that was applied and why, and anything unresolved.",
           "type": "object",

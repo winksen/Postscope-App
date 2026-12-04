@@ -3,6 +3,7 @@ import type { ParsedCollection } from './parser'
 import { POLICY_VERSION, type PolicyMode } from './policy'
 import { RULE_LIST } from './rules'
 import { canonicalJson } from './canonicalJson'
+import { buildCoverage, type Coverage } from './coverage'
 import { buildInputManifest, type InputManifest } from './inputManifest'
 import { sha256Hex } from './sha256'
 import type { ScoreWeights } from './severity'
@@ -24,6 +25,8 @@ export interface ScanProvenance {
   environments: { name: string; kind: string; variables: number; namesDigest: string }[]
   /** Ordered inputs, the environment that was applied and why, and anything that could not be resolved. */
   manifest?: InputManifest
+  /** What was not checked or not shown: disabled rules, packs that were off, suppressions, unresolved inputs. */
+  coverage?: Coverage
 }
 
 export { canonicalJson }
@@ -73,10 +76,21 @@ export interface ProvenanceInput {
   /** Environment asked for by name; when it is not among the inputs no environment is applied and the result says so. */
   requestedEnvironment?: string
   unresolved?: readonly string[]
+  /** Counts for the coverage summary. */
+  activeFindings?: number
+  suppressedCount?: number
 }
 
 export function buildProvenance(input: ProvenanceInput): ScanProvenance {
   const { audit, parsed } = input
+  const manifest = buildInputManifest({
+    parsed,
+    sourceText: input.sourceText,
+    environmentTexts: input.environmentTexts,
+    environmentLabels: input.environmentLabels,
+    requested: input.requestedEnvironment,
+    unresolved: input.unresolved,
+  })
   return {
     engine: { version: input.appVersion ?? 'unknown', ruleset: rulesetDigest() },
     policy: {
@@ -100,13 +114,14 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
       variables: environment.variables.length,
       namesDigest: sha256Hex(canonicalJson(environment.variables.map((variable) => variable.key).sort())).slice(0, 16),
     })),
-    manifest: buildInputManifest({
-      parsed,
-      sourceText: input.sourceText,
-      environmentTexts: input.environmentTexts,
-      environmentLabels: input.environmentLabels,
-      requested: input.requestedEnvironment,
-      unresolved: input.unresolved,
+    manifest,
+    coverage: buildCoverage({
+      requests: parsed.requests.length,
+      audit,
+      packs: input.packs,
+      active: input.activeFindings ?? 0,
+      suppressed: input.suppressedCount ?? 0,
+      unresolved: manifest.unresolved,
     }),
   }
 }

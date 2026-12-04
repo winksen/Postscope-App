@@ -35,6 +35,7 @@ function scan(layers: Parameters<typeof resolvePolicy>[0], environment?: Record<
     weights: policy.weights,
     packs: result.packs,
     sourceText,
+    activeFindings: result.findings.length,
   })
   const ctx = {
     parsed,

@@ -12,6 +12,7 @@ import { locatePointers } from './jsonPositions'
 import { buildHtmlReport } from './htmlReport'
 import { applyReportProfile, type ReportPrivacy } from './reportPrivacy'
 import type { ScanProvenance } from './provenance'
+import { coverageLines, noFindingsText } from './coverage'
 import { manifestLines } from './inputManifest'
 import { matrixLines, type EnvironmentMatrix } from './environmentMatrix'
 
@@ -396,7 +397,7 @@ function buildMarkdownReportBase(ctx: ReportContext): string {
     lines.push('## Parse warnings', '', ...ctx.parsed.parseWarnings.map((warning) => `- ${escapeMarkdown(warning)}`), '')
   }
 
-  if (!ctx.findings.length) lines.push('No findings.', '')
+  if (!ctx.findings.length) lines.push(noFindingsText(ctx.provenance), '')
 
   for (const severity of SEVERITY_ORDER) {
     const group = ctx.findings.filter((finding) => finding.severity === severity)
@@ -485,6 +486,7 @@ function markdownProvenance(provenance: ScanProvenance): string[] {
     `- Engine: PostScope ${provenance.engine.version}, ${provenance.engine.ruleset.rules} rules (ruleset ${provenance.engine.ruleset.digest})`,
     `- Policy: version ${provenance.policy.version}, digest ${provenance.policy.digest} (${provenance.policy.disabledRules} rules disabled, ${provenance.policy.severityOverrides} severity overrides, ${provenance.policy.suppressions} suppressions)`,
     `- Rule packs: ${provenance.packs.join(', ')}`,
+    ...(provenance.coverage ? coverageLines(provenance.coverage).map((line) => `- Coverage: ${escapeMarkdown(line)}`) : []),
     `- Input: sha256 ${provenance.input.sha256}, ${provenance.input.bytes} bytes${provenance.input.revision !== undefined ? `, revision ${provenance.input.revision}` : ''}`,
     ...provenance.environments.map(
       (environment) =>

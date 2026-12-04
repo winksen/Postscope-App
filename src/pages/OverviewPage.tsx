@@ -1,4 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { Coverage } from '../lib/coverage'
 import { FileText, FolderOpen, GitBranch, Hash, Key, ShieldWarning, TreeStructure } from '@phosphor-icons/react'
 import { StatCard } from '../components/StatCard'
 import type { ParsedCollection } from '../lib/parser'
@@ -75,6 +76,8 @@ function fillForTreeLevel(depth: number): string {
 interface OverviewPageProps {
   parsed: ParsedCollection
   findings: Finding[]
+  /** What was not checked or not shown, so an empty result is not read as fully checked. */
+  coverage?: Coverage
 }
 
 interface StructureNode {
@@ -180,7 +183,7 @@ function StructureBranch({ node, depth = 0, isLast = true }: { node: StructureNo
   )
 }
 
-export function OverviewPage({ parsed, findings }: OverviewPageProps) {
+export function OverviewPage({ parsed, findings, coverage }: OverviewPageProps) {
   const methodEntries = Object.entries(parsed.methods).sort((a, b) => b[1] - a[1])
   let verbFallbackSlot = 0
   const methodData = methodEntries.map(([method, count]) => ({
@@ -239,7 +242,9 @@ export function OverviewPage({ parsed, findings }: OverviewPageProps) {
   ]
   const securitySubtext =
     findings.length === 0
-      ? 'No findings detected'
+      ? coverage?.verdict === 'clean_with_gaps'
+        ? `No findings, but not fully checked: ${coverage.gaps[0]}`
+        : 'No findings detected'
       : criticalCount > 0
         ? `${criticalCount} critical findings need review`
         : `${warningCount} warnings / ${infoCount} info items`
