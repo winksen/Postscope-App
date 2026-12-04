@@ -15,5 +15,15 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["server", "cli", "tests", "e2e", "visual", "vite.config.ts", "playwright.config.ts", "playwright.visual.config.ts"]
+  "include": [
+    "src/js-yaml.d.ts",
+    "server",
+    "cli",
+    "tests",
+    "e2e",
+    "visual",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "playwright.visual.config.ts"
+  ]
 }

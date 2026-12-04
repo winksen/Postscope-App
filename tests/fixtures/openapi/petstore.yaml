@@ -1,0 +1,44 @@
+openapi: 3.0.3
+info:
+  title: Pets
+  version: '1.0'
+servers:
+  - url: https://api.example.com/v1
+security:
+  - bearerAuth: []
+paths:
+  /pets:
+    get:
+      operationId: listPets
+      summary: List pets
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+    post:
+      operationId: createPet
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+  /pets/{petId}:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getPet
+      parameters:
+        - name: expand
+          in: query
+        - $ref: '#/components/parameters/Trace'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
