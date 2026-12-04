@@ -21,15 +21,30 @@ export interface NormalizedOperation {
   parameters: NormalizedParameter[]
   /** Names of the security schemes the operation requires, sorted. `[]` means explicitly none, `null` means not declared. */
   security: string[] | null
+  /**
+   * The alternatives behind `security`: each entry is one way to authenticate (all its schemes together), and an empty entry
+   * means authentication is optional. `null` when neither the operation nor the document declares security.
+   */
+  securityAlternatives: string[][] | null
   /** Parameters or security that are references and were not resolved. */
   unresolvedRefs: number
+}
+
+export interface NormalizedScheme {
+  name: string
+  type: string
+  /** `bearer`, `basic`, `digest` for `type: http`. */
+  scheme?: string
+  /** `header`, `query` or `cookie` for `type: apiKey`, and the parameter name. */
+  in?: string
+  parameter?: string
 }
 
 export interface NormalizedApi {
   version: string
   title?: string
   servers: string[]
-  securitySchemes: Array<{ name: string; type: string }>
+  securitySchemes: NormalizedScheme[]
   operations: NormalizedOperation[]
   /** Counts the reader could not resolve or read, so the result is never presented as complete when it is not. */
   diagnostics: string[]
@@ -52,6 +67,11 @@ function parameters(list: unknown, counter: { refs: number }): NormalizedParamet
   return out
 }
 
+function securityAlternatives(value: unknown): string[][] | null {
+  if (!Array.isArray(value)) return null
+  return value.filter(isRecord).map((requirement) => Object.keys(requirement).sort())
+}
+
 function securityNames(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   const names = new Set<string>()
@@ -69,11 +89,19 @@ export function normalizeOpenApi(version: string, document: Record<string, unkno
   const schemes = isRecord(components.securitySchemes) ? components.securitySchemes : {}
   const securitySchemes = Object.keys(schemes)
     .sort()
-    .map((name) => ({
-      name,
-      type: isRecord(schemes[name]) && typeof schemes[name].type === 'string' ? (schemes[name].type as string) : 'unknown',
-    }))
+    .map((name): NormalizedScheme => {
+      const scheme = schemes[name]
+      if (!isRecord(scheme)) return { name, type: 'unknown' }
+      return {
+        name,
+        type: typeof scheme.type === 'string' ? scheme.type : 'unknown',
+        ...(typeof scheme.scheme === 'string' ? { scheme: scheme.scheme.toLowerCase() } : {}),
+        ...(typeof scheme.in === 'string' ? { in: scheme.in } : {}),
+        ...(typeof scheme.name === 'string' ? { parameter: scheme.name } : {}),
+      }
+    })
   const topSecurity = securityNames(document.security)
+  const topAlternatives = securityAlternatives(document.security)
   const paths = isRecord(document.paths) ? document.paths : {}
   const operations: NormalizedOperation[] = []
   for (const path of Object.keys(paths).sort()) {
@@ -102,6 +130,7 @@ export function normalizeOpenApi(version: string, document: Record<string, unkno
         ...(typeof operation.summary === 'string' ? { summary: operation.summary } : {}),
         parameters: merged,
         security: own_security ?? topSecurity,
+        securityAlternatives: securityAlternatives(operation.security) ?? topAlternatives,
         unresolvedRefs: counter.refs,
       })
     }

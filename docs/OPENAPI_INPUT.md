@@ -36,3 +36,12 @@ JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.
 - **Paths**: segments are compared one by one. `{petId}` matches any segment, `{name}.json` matches by its fixed text, `:id` and `{{variable}}` in a request are dynamic, trailing slashes, queries and percent encoding are normalized.
 - **Results**: `exact`; `probable` (one operation fits only if a dynamic segment is read as fixed text, with the assumption stated); `ambiguous` (several fit, all listed for a person to choose, for example `/pets/mine` and `/pets/{petId}` for `/pets/{{ref}}`); `unmatched` with a reason (`no-operation`, `method-mismatch` with the allowed methods, `server-mismatch`, `unbound-variable`, `invalid-url`). For a static path the operation with the fixed segment wins over the parameter, as the OpenAPI specification defines.
 - **Coverage**: `uncovered` lists the operations no request reaches exactly or probably; `clarifications` has one line for each decision that needs a person.
+
+## Declared authentication drift
+
+`compareAuthDrift(api, match, requests)` (`src/lib/openapi/authDrift.ts`) compares what each exactly or probably matched operation declares (its own `security`, or the document's) with what the request is configured to send. It reads two documents and calls nothing, so every result carries the notice that runtime authorization was not tested, and none is called a vulnerability.
+
+- **Alternatives and optional auth**: the entries of a `security` list are alternatives, an empty requirement `{}` makes authentication optional (never drift), and a requirement with several schemes needs them together (`partial-scheme` when the request covers part of it).
+- **Observed**: the effective Postman auth helper, or an `Authorization` header, an API key header or a query parameter set by hand. A bearer token satisfies `http bearer`, `oauth2` and `openIdConnect`.
+- **Kinds**: `missing-auth` (declared, none configured; it may rely on a variable or a script), `scheme-mismatch`, `api-key-location` (header against query), `partial-scheme`, `undeclared-auth` (credentials sent to an operation that declares none, info only) and `unknown-scheme` (a name missing from components). Severities are `warning` and `info`; the basis is always `declared-contract-mismatch`.
+- Credential values are never copied into a result.

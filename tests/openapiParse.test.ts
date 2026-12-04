@@ -41,7 +41,7 @@ test('normalization merges path level parameters, security inheritance and unres
   assert.equal(get.unresolvedRefs, 1)
   assert.ok(api.diagnostics.some((line) => /1 parameter reference\(s\) were not resolved/.test(line)))
   assert.deepEqual(api.servers, ['https://api.example.com/v1'])
-  assert.deepEqual(api.securitySchemes, [{ name: 'bearerAuth', type: 'http' }])
+  assert.deepEqual(api.securitySchemes, [{ name: 'bearerAuth', type: 'http', scheme: 'bearer' }])
 })
 
 test('unsupported and unclear versions fail with a clear message', () => {
