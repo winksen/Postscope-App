@@ -217,3 +217,110 @@ export function decideException(
     return toException(tx, tx.get<Row>('SELECT * FROM finding_exceptions WHERE id = ?', id) as Row)
   })
 }
+
+/**
+ * Ends every approved exception whose expiry day has passed: the exception becomes `expired` and the findings it covered
+ * return to `open` (decision by the clock, not a person), so the next gate sees them again. The day comes from the
+ * server's UTC clock; nothing a client sends can move it. Safe to call often.
+ */
+export function sweepExpired(projectId: string, now: number = Date.now()): number {
+  const today = utcDay(now)
+  return metadataDatabase().transaction((tx) => {
+    const due = tx.all<{ id: string }>(
+      "SELECT id FROM finding_exceptions WHERE project_id = ? AND state = 'approved' AND expires < ?",
+      projectId,
+      today
+    )
+    for (const { id } of due) {
+      for (const { workflow_id } of tx.all<{ workflow_id: string }>(
+        'SELECT workflow_id FROM finding_exception_scope WHERE exception_id = ?',
+        id
+      )) {
+        const status = tx.get<{ status: string }>('SELECT status FROM finding_occurrences WHERE workflow_id = ?', workflow_id)?.status
+        if (status === 'accepted_risk') writeStatus(tx, workflow_id, 'accepted_risk', 'open', 'clock', `exception ${id} expired`, now)
+      }
+      tx.run(
+        "UPDATE finding_exceptions SET state = 'expired', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'expired') WHERE id = ?",
+        now,
+        id
+      )
+    }
+    return due.length
+  })
+}
+
+export interface ExceptionNotice {
+  kind: 'reopened_by_expiry' | 'reopened_by_scope_change' | 'expiring_soon'
+  workflowId?: string
+  exceptionId: string
+  at: number
+  summary: string
+}
+
+/** The in-app inbox of one person: their findings that an expiry reopened and their own exceptions that are about to end. */
+export function exceptionNotices(
+  projectId: string,
+  who: { id: string; subject: string; groups: readonly string[] },
+  now: number = Date.now(),
+  soonDays = 14
+): ExceptionNotice[] {
+  const notices: ExceptionNotice[] = []
+  const today = utcDay(now)
+  const soon = utcDay(now + soonDays * 86_400_000)
+  metadataDatabase().transaction((tx) => {
+    const refs: Array<[string, string]> = [
+      ['user', who.subject.trim().toLowerCase()],
+      ...who.groups.map((group): [string, string] => ['group', group]),
+    ]
+    for (const [type, ref] of refs) {
+      for (const row of tx.all<{ workflow_id: string; to_status: string; changed_at: number; note: string | null }>(
+        `SELECT h.workflow_id, h.to_status, h.changed_at, h.note FROM finding_status_history h JOIN finding_occurrences o ON o.workflow_id = h.workflow_id
+         WHERE o.project_id = ? AND o.owner_type = ? AND o.owner_ref = ? AND h.changed_by = 'clock' AND h.changed_at > ? ORDER BY h.changed_at DESC LIMIT 50`,
+        projectId,
+        type,
+        ref,
+        now - 30 * 86_400_000
+      )) {
+        const exceptionId = /exception (\S+)/.exec(row.note ?? '')?.[1] ?? ''
+        notices.push({
+          kind: 'reopened_by_expiry',
+          workflowId: row.workflow_id,
+          exceptionId,
+          at: row.changed_at,
+          summary: 'An accepted risk expired, so this finding is open again.',
+        })
+      }
+      for (const row of tx.all<{ workflow_id: string; changed_at: number; note: string | null }>(
+        `SELECT h.workflow_id, h.changed_at, h.note FROM finding_status_history h JOIN finding_occurrences o ON o.workflow_id = h.workflow_id
+         WHERE o.project_id = ? AND o.owner_type = ? AND o.owner_ref = ? AND h.changed_by = 'rereview' AND h.changed_at > ? ORDER BY h.changed_at DESC LIMIT 50`,
+        projectId,
+        type,
+        ref,
+        now - 30 * 86_400_000
+      )) {
+        const exceptionId = /exception (\S+)/.exec(row.note ?? '')?.[1] ?? ''
+        notices.push({
+          kind: 'reopened_by_scope_change',
+          workflowId: row.workflow_id,
+          exceptionId,
+          at: row.changed_at,
+          summary: 'The finding moved to another place, so its accepted risk needs a new review.',
+        })
+      }
+    }
+    for (const row of tx.all<{ id: string; expires: string }>(
+      "SELECT id, expires FROM finding_exceptions WHERE project_id = ? AND state = 'approved' AND requested_by = ? AND expires >= ? AND expires <= ? ORDER BY expires",
+      projectId,
+      who.id,
+      today,
+      soon
+    ))
+      notices.push({
+        kind: 'expiring_soon',
+        exceptionId: row.id,
+        at: now,
+        summary: `Your exception ends on ${row.expires}. Request a new one before then if the risk remains.`,
+      })
+  })
+  return notices.sort((a, b) => b.at - a.at)
+}

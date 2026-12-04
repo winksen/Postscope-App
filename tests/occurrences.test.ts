@@ -27,6 +27,7 @@ const { createRequestHandler } = await import('../server/requestPipeline')
 const { resetProjectStore, setMembership, removeMembership } = await import('../server/projectStore')
 const { resetLibraryCache } = await import('../server/libraryStore')
 const { actorId } = await import('../server/identity')
+const { sweepExpired, exceptionNotices } = await import('../server/exceptionStore')
 const { rateLimiter } = await import('../server/security')
 
 let server: http.Server
@@ -665,4 +666,72 @@ test('independent approval: reviewers decide, requesters cannot approve their ow
   const second = (await request('dev@example.com', [b])).json
   assert.equal((await decide('rev@example.com', second.id, 'reject', 'Not enough evidence.')).json.state, 'rejected')
   assert.equal((await call(`/api/projects/${projectA}/inbox?status=open`, 'dev@example.com')).json.total, 2)
+})
+
+test('an expired exception reopens the finding on the server clock and notifies the owner', async () => {
+  const { first } = await twoRevisions()
+  const [a, b] = ((await post(first.id, [occ(1), occ(2)])).json.occurrences as Json[]).map((o) => o.workflowId as string)
+  await assign(first.id, a, { owner: { subject: 'dev@example.com' } })
+  const id = await accept([a, b])
+  const soonDays = 40
+  assert.equal(sweepExpired(projectA, Date.now() + 5 * 86_400_000), 0, 'not expired yet')
+  const during = (await call(`/api/projects/${projectA}/inbox?status=accepted_risk`, 'dev@example.com')).json
+  assert.equal(during.total, 2)
+
+  const expiredAt = Date.now() + soonDays * 86_400_000
+  assert.equal(sweepExpired(projectA, expiredAt), 1)
+  assert.equal(sweepExpired(projectA, expiredAt), 0, 'idempotent')
+  const after = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json.occurrences as Json[]
+  assert.deepEqual(
+    after.map((o) => o.status),
+    ['open', 'open']
+  )
+  assert.equal(((await call(`/api/projects/${projectA}/exceptions?state=expired`, 'dev@example.com')).json.exceptions as Json[])[0].id, id)
+  const timeline = (await call(`/api/collections/${first.id}/occurrences/timeline?project=${projectA}&workflowId=${a}`, 'dev@example.com'))
+    .json.timeline as Json[]
+  assert.ok(timeline.some((e) => e.actor === 'clock' && /expired/.test(e.summary)))
+
+  const notices = exceptionNotices(projectA, { id: actorId('proxy', 'dev@example.com'), subject: 'dev@example.com', groups: [] }, expiredAt)
+  assert.deepEqual(
+    notices.map((n) => [n.kind, n.workflowId, n.exceptionId]),
+    [['reopened_by_expiry', a, id]]
+  )
+  assert.equal(
+    exceptionNotices(projectA, { id: 'x', subject: 'view@example.com', groups: [] }, expiredAt).length,
+    0,
+    'only the owner is told'
+  )
+  assert.equal((await call(`/api/projects/${projectA}/notifications`, 'dev@example.com')).status, 200)
+  assert.equal((await call(`/api/projects/${projectA}/notifications`, 'stranger@example.com')).status, 404)
+})
+
+test('the requester is warned before an exception ends', async () => {
+  const { first } = await twoRevisions()
+  const [a] = ((await post(first.id, [occ(1)])).json.occurrences as Json[]).map((o) => o.workflowId as string)
+  await accept([a])
+  const requester = { id: actorId('proxy', 'dev@example.com'), subject: 'dev@example.com', groups: [] }
+  assert.deepEqual(
+    exceptionNotices(projectA, requester, Date.now() + 20 * 86_400_000).map((n) => n.kind),
+    ['expiring_soon']
+  )
+  assert.deepEqual(exceptionNotices(projectA, requester, Date.now() + 2 * 86_400_000), [], 'not close to the end yet')
+})
+
+test('a covered finding that moves to another place needs a new review', async () => {
+  const { first, second } = await twoRevisions()
+  const [a] = ((await post(first.id, [{ ...occ(1), path: ['Billing', 'Refunds', 'Create'] }])).json.occurrences as Json[]).map(
+    (o) => o.workflowId as string
+  )
+  await accept([a])
+  const same = await post(second.id, [{ ...occ(1), path: ['Billing', 'Refunds', 'Create'] }])
+  assert.equal(same.json.occurrences[0].status, 'accepted_risk', 'unchanged scope keeps the exception')
+  const third = await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Billing', 'https://c.example.com'), name: 'Billing', collectionId: first.collectionId },
+  })
+  const moved = await post(third.json.id, [{ ...occ(1), path: ['Billing', 'Payments', 'Create'] }])
+  assert.equal(moved.json.occurrences[0].status, 'open')
+  assert.equal(((await call(`/api/projects/${projectA}/exceptions?state=expired`, 'dev@example.com')).json.exceptions as Json[]).length, 1)
+  const notices = exceptionNotices(projectA, { id: 'x', subject: 'nobody', groups: [] })
+  assert.equal(notices.length, 0)
 })

@@ -9,7 +9,15 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
-import { decideException, ExceptionInvalidError, listExceptions, requestException, withdrawException } from './exceptionStore'
+import {
+  exceptionNotices,
+  sweepExpired,
+  decideException,
+  ExceptionInvalidError,
+  listExceptions,
+  requestException,
+  withdrawException,
+} from './exceptionStore'
 import { bulkTriage } from './bulkTriage'
 import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
 import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
@@ -47,7 +55,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|notifications|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -97,6 +105,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
@@ -220,6 +229,18 @@ async function handleOwnership(
   return true
 }
 
+/** `GET /api/projects/:id/notifications`: the caller's in-app notices about expired and expiring exceptions. */
+async function handleNotifications(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  sweepExpired(projectId)
+  sendJson(res, 200, { notices: exceptionNotices(projectId, actor) })
+  return true
+}
+
 /**
  * `POST /api/projects/:id/exceptions/decision`: approve, reject or revoke a request. Needs the reviewer or administrator
  * role in the project, checked on this request, and the requester cannot decide on their own request unless the
@@ -258,6 +279,7 @@ async function handleExceptions(req: IncomingMessage, res: ServerResponse, url: 
     return true
   }
   await authorize(actor, projectId, read ? 'collection.list' : 'collection.upload')
+  sweepExpired(projectId)
   if (read) {
     sendJson(res, 200, { exceptions: listExceptions(projectId, url.searchParams.get('state') ?? undefined) })
     return true
@@ -324,6 +346,7 @@ async function handleInbox(req: IncomingMessage, res: ServerResponse, url: URL, 
     return true
   }
   await authorize(actor, projectId, 'collection.list')
+  sweepExpired(projectId)
   const members = await membersOf(projectId)
   const viewId = url.searchParams.get('view')
   let view: SavedView | null = null

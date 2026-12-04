@@ -473,6 +473,27 @@ export function reconcileRevision(
       )
     }
     const before = new Map(previous.map((record) => [record.fingerprint, record]))
+    // A covered finding that moved to another collection, folder or request needs a new review of its accepted risk.
+    for (const item of seen) {
+      const was = before.get(item.fingerprint)
+      if (!was || !item.path || !was.path || JSON.stringify(was.path) === JSON.stringify(item.path)) continue
+      const approved = tx.all<{ id: string }>(
+        `SELECT e.id FROM finding_exceptions e JOIN finding_exception_scope s ON s.exception_id = e.id
+         WHERE s.workflow_id = ? AND e.state = 'approved'`,
+        was.workflowId
+      )
+      for (const { id } of approved) {
+        for (const { workflow_id } of tx.all<{ workflow_id: string }>(
+          'SELECT workflow_id FROM finding_exception_scope WHERE exception_id = ?',
+          id
+        )) {
+          const status = tx.get<{ status: string }>('SELECT status FROM finding_occurrences WHERE workflow_id = ?', workflow_id)?.status
+          if (status === 'accepted_risk')
+            writeStatus(tx, workflow_id, 'accepted_risk', 'open', 'rereview', `exception ${id} needs re-review`, now)
+        }
+        tx.run("UPDATE finding_exceptions SET state = 'expired', decision_note = 'scope changed; re-review needed' WHERE id = ?", id)
+      }
+    }
     for (const record of records) {
       const was = before.get(record.fingerprint)
       if (!was) continue
@@ -485,7 +506,13 @@ export function reconcileRevision(
       collectionId: own.collection_id,
       revision: own.seq,
       summary,
-      occurrences: records.map((r) => ({ ...r, status: r.status ?? 'open' })),
+      occurrences: tx
+        .all<Row>(
+          'SELECT * FROM finding_occurrences WHERE project_id = ? AND collection_id = ? ORDER BY rule_id, request_id, location, workflow_id',
+          projectId,
+          own.collection_id
+        )
+        .map(toRecord),
     }
   })
 }

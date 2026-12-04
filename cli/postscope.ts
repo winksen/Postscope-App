@@ -95,6 +95,8 @@ interface CliOptions {
   manifest?: string
   /** Environment to apply, by name (`--use-environment`). An unknown name applies none and is disclosed. */
   useEnvironment?: string
+  /** Explicit clock for expiring suppressions (`--now`, or `POSTSCOPE_NOW`). UTC; the machine's time zone is never used. */
+  now?: Date
   /** Audit against several environments (`--matrix all` or `--matrix a,b`), each with its own outcome. */
   matrix?: 'all' | string[]
   quiet: boolean
@@ -150,6 +152,7 @@ Options:
       --use-environment <name>             Apply the environment with this name; an unknown name applies none and is stated in the report
       --matrix <all|a,b>                   Audit against every environment, or the named ones (at most 8), with a separate outcome for each;
                                            the run fails when any of them fails
+      --now <date|datetime>                Clock for expiring suppressions, in UTC (also POSTSCOPE_NOW); default is the current time
       --list-rules                         Print every rule id and exit
   -q, --quiet                              Only print the report (no summary on stderr)
   -v, --version                            Print the version
@@ -310,6 +313,13 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         options.matrix = raw === 'all' ? 'all' : raw.split(',').map((item) => item.trim()).filter(Boolean)
         break
       }
+      case '--now': {
+        const raw = value()
+        const when = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00Z` : raw)
+        if (Number.isNaN(when.getTime())) throw new UsageError(`--now: ${raw} is not a date.`)
+        options.now = when
+        break
+      }
       case '--manifest':
         options.manifest = value()
         break
@@ -331,6 +341,11 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   if (unknownRules.length) throw new UsageError(`Unknown rule id(s): ${unknownRules.join(', ')}`)
   options.audit = sanitizeAuditOptions({ disabledRules: disabled, severityOverrides: overrides, rulePacks })
 
+  if (!options.now && process.env.POSTSCOPE_NOW) {
+    const when = new Date(/^\d{4}-\d{2}-\d{2}$/.test(process.env.POSTSCOPE_NOW) ? `${process.env.POSTSCOPE_NOW}T00:00:00Z` : process.env.POSTSCOPE_NOW)
+    if (Number.isNaN(when.getTime())) throw new UsageError('POSTSCOPE_NOW is not a date.')
+    options.now = when
+  }
   if (options.manifest) applyManifest(options)
   if (!options.inputs.length) throw new UsageError('Provide at least one collection file.')
   if (options.redactPii && !options.sanitize) throw new UsageError('--redact-pii needs --sanitize <file>.')
@@ -531,7 +546,7 @@ function analyzeFile(
   const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
   const config = configFile ? loadProjectConfig(configFile) : undefined
   const policy = effectivePolicy(options, config)
-  const { findings: allActive, suppressed, packs } = runAuditDetailed(parsed, policy.audit)
+  const { findings: allActive, suppressed, packs } = runAuditDetailed(parsed, { ...policy.audit, now: options.now })
   const provenance = buildProvenance({
     appVersion,
     parsed,

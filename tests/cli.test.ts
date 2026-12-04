@@ -413,3 +413,41 @@ test('a legacy version 1 baseline still works but is disclosed as unbound', () =
   assert.match(run.stderr, /not bound to a collection or a policy/)
   assert.equal(JSON.parse(run.stdout).baseline.binding, 'unbound')
 })
+
+test('--now fixes the clock for expiring suppressions, whatever the time zone', () => {
+  const collection = {
+    ...kitchenSinkCollection(),
+    event: [],
+  }
+  const { file, dir } = project(
+    { suppressions: [{ ruleId: 'GET_WITH_BODY', reason: 'Accepted until the gateway is replaced', expires: '2026-03-31' }] },
+    collection
+  )
+  const run = (now: string, tz: string) => {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'cli/postscope.ts', file, '--format', 'json', '--fail-on', 'none', '--now', now],
+      {
+        encoding: 'utf8',
+        cwd: process.cwd(),
+        env: { ...process.env, TZ: tz },
+      }
+    )
+    return JSON.parse(result.stdout) as { findings: Array<{ ruleId: string }>; suppressed: Array<{ ruleId: string }> }
+  }
+  void dir
+  for (const tz of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) {
+    const before = run('2026-03-31T23:00:00Z', tz)
+    assert.ok(
+      before.suppressed.some((item) => item.ruleId === 'GET_WITH_BODY'),
+      `${tz}: still in force on the last day`
+    )
+    const after = run('2026-04-01', tz)
+    assert.ok(
+      after.findings.some((item) => item.ruleId === 'GET_WITH_BODY'),
+      `${tz}: the finding is back the next day`
+    )
+    assert.ok(!after.suppressed.some((item) => item.ruleId === 'GET_WITH_BODY'))
+  }
+  assert.equal(cli(file, '--now', 'tomorrow-ish').code, 2)
+})

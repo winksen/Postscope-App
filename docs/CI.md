@@ -54,6 +54,7 @@ Useful options (all in `postscope --help`):
 | `--manifest <file>` | JSON file listing the collection, `environments` and `globals` in order (each a path or `{ "file", "sha256" }`) and `activeEnvironment`; a missing file or a hash mismatch exits 2 |
 | `--matrix <all\|a,b>` | Audit against every environment or the named ones (at most 8). Each gets its own outcome and the run fails when any of them fails |
 | `--use-environment <name>` | Apply the environment with this name. An unknown name applies none, and the report says so |
+| `--now <date\|datetime>` | Clock for expiring suppressions, in UTC (also `POSTSCOPE_NOW`). A suppression ends after its `expires` day, whatever the machine's time zone |
 | `--auto-env` | Also analyze `*.postman_environment.json` and `*.postman_globals.json` stored next to each collection |
 | `--format text\|json\|sarif\|markdown\|html\|junit` | Report format; `--output file` writes it to a file |
 
@@ -84,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.4.9
+        uses: winksen/Postscope-App@v0.4.10
         with:
           path: collections
           fail-on: critical

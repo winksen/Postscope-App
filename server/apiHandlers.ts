@@ -28,6 +28,7 @@ import { requestActor, requestSession } from './identity'
 import { authorize, projectsInUse, type Action } from './permissions'
 import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
 import { ProjectError, membersOf, roleIn } from './projectStore'
+import { sweepExpired } from './exceptionStore'
 import { findingTimeline } from './findingTimeline'
 import { addNote, listNotes, removeNote } from './findingNotes'
 import { isMember, isOverdue, ownerState, parseDueDate, parseOwner, type FindingOwner } from '../src/lib/findingOwner'
@@ -412,6 +413,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         const history = revisionsOfCollection(project, id!.toLowerCase())
         if (!history) sendJson(res, 404, { error: 'Collection not found' })
         else {
+          sweepExpired(project)
           const occurrences = listOccurrences(project, history.collectionId)
           const members = await membersOf(project)
           sendJson(res, 200, {
