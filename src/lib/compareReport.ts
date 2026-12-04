@@ -37,6 +37,13 @@ export function buildComparisonText(comparison: Comparison): string {
     `Requests ${before.totalRequests} -> ${after.totalRequests}: ${requests.added.length} added, ${requests.removed.length} removed, ${requests.changed.length} changed, ${requests.unchanged} unchanged`
   )
   lines.push(`Findings: ${findings.added.length} new, ${findings.resolved.length} resolved, ${findings.unchanged} unchanged`)
+  for (const note of comparison.comparability?.notes ?? []) lines.push(`Note: ${note}`)
+  if (comparison.ambiguous.length)
+    lines.push(
+      '',
+      'Ambiguous requests (same method and URL, not paired; map them to carry findings and approvals across)',
+      ...capped(comparison.ambiguous, (group) => `${group.key}: ${group.before.length} before, ${group.after.length} after`, '  ')
+    )
   if (findings.added.length) lines.push('', 'New findings', ...capped(findings.added, findingLabel, '  '))
   if (findings.resolved.length) lines.push('', 'Resolved findings', ...capped(findings.resolved, findingLabel, '  '))
   if (requests.added.length) lines.push('', 'Added requests', ...capped(requests.added, requestLabel, '  '))
@@ -86,6 +93,13 @@ export function buildComparisonMarkdown(comparison: Comparison): string {
   lines.push(
     `${findings.added.length} new, ${findings.resolved.length} resolved and ${findings.unchanged} unchanged finding occurrence(s).`,
     ''
+  )
+  lines.push(...bulletList('Comparability', (comparison.comparability?.notes ?? []).map(escapeMarkdown)))
+  lines.push(
+    ...bulletList(
+      'Ambiguous requests (not paired; map them to carry findings and approvals across)',
+      comparison.ambiguous.map((group) => `${escapeMarkdown(group.key)}: ${group.before.length} before, ${group.after.length} after`)
+    )
   )
   lines.push(
     ...bulletList(

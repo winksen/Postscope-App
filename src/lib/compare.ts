@@ -3,6 +3,7 @@ import { activeEnvironmentOf } from './environment'
 import { resolveLeadingVariable, urlHostname } from './auditor'
 import { findingOccurrences, occurrenceFingerprint } from './occurrences'
 import type { ParsedCollection, ParsedRequest } from './parser'
+import type { ScanProvenance } from './provenance'
 import { calculateScore, type ScoreBreakdown } from './scorer'
 import { severityRank, type FindingCategory, type Severity } from './severity'
 
@@ -12,6 +13,14 @@ export interface CompareInput {
   findings: Finding[]
   /** Calculated from the findings when omitted. */
   score?: ScoreBreakdown
+  /** What the result was made with. When both sides have it, the comparison says whether they are comparable. */
+  provenance?: ScanProvenance
+}
+
+/** The caller's answers for requests that could not be paired automatically. */
+export interface CompareOptions {
+  /** Older request id to newer request id, for requests that share a method and URL with others. */
+  mapping?: Readonly<Record<string, string>>
 }
 
 export interface CompareSide {
@@ -41,8 +50,30 @@ export interface RequestChange {
   before: ComparedRequest
   after: ComparedRequest
   /** `id` when the ids are equal, otherwise `url` (same method and normalized URL). */
-  matchedBy: 'id' | 'url'
+  matchedBy: 'id' | 'url' | 'mapping'
   fields: RequestChangeField[]
+}
+
+/**
+ * Requests that share a method and URL with other requests and could not be paired with certainty. They are not paired:
+ * pairing them by position would let a reordered duplicate inherit another request's findings and approvals. They are
+ * reported as removed and added until a person maps them.
+ */
+export interface AmbiguousGroup {
+  key: string
+  before: ComparedRequest[]
+  after: ComparedRequest[]
+}
+
+/** Whether two results were made the same way. Differences here explain finding changes that are not changes in the collection. */
+export interface Comparability {
+  /** The effective policy differs: findings can change with no change to the collection. */
+  policyChanged: boolean
+  rulesetChanged: boolean
+  /** The environments applied or recorded differ. */
+  environmentsChanged: boolean
+  inputChanged: boolean
+  notes: string[]
 }
 
 export interface ComparedFinding {
@@ -74,6 +105,10 @@ export interface Comparison {
     resolved: ComparedFinding[]
     unchanged: number
   }
+  /** Duplicate method and URL groups that need a mapping. Empty when every request was paired with certainty. */
+  ambiguous: AmbiguousGroup[]
+  /** Null when either side has no provenance. */
+  comparability: Comparability | null
   newHosts: string[]
   removedHosts: string[]
   newAuthTypes: string[]
@@ -141,14 +176,23 @@ function changedFields(before: ParsedRequest, after: ParsedRequest): RequestChan
 interface RequestMatch {
   before: ParsedRequest
   after: ParsedRequest
-  matchedBy: 'id' | 'url'
+  matchedBy: 'id' | 'url' | 'mapping'
 }
 
-/** Pairs requests by id first, then by method and normalized URL (in order of appearance when several share one). */
+/**
+ * Pairs requests by id first, then by method and normalized URL. A URL that only one request on each side has pairs them;
+ * a URL shared by several requests is ambiguous and pairs only what `mapping` says.
+ */
 function matchRequests(
   before: ParsedRequest[],
-  after: ParsedRequest[]
-): { matches: RequestMatch[]; added: ParsedRequest[]; removed: ParsedRequest[] } {
+  after: ParsedRequest[],
+  mapping: Readonly<Record<string, string>> = {}
+): {
+  matches: RequestMatch[]
+  added: ParsedRequest[]
+  removed: ParsedRequest[]
+  ambiguous: Array<{ key: string; before: ParsedRequest[]; after: ParsedRequest[] }>
+} {
   const matches: RequestMatch[] = []
   const afterById = new Map(after.map((request) => [request.id, request]))
   const usedAfter = new Set<ParsedRequest>()
@@ -164,25 +208,72 @@ function matchRequests(
   }
 
   const urlKey = (request: ParsedRequest) => `${request.method} ${normalizeRequestUrl(request.url)}`
-  const candidates = new Map<string, ParsedRequest[]>()
+  const beforeGroups = new Map<string, ParsedRequest[]>()
+  for (const request of unmatchedBefore) beforeGroups.set(urlKey(request), [...(beforeGroups.get(urlKey(request)) ?? []), request])
+  const afterGroups = new Map<string, ParsedRequest[]>()
   for (const request of after) {
     if (usedAfter.has(request)) continue
-    const key = urlKey(request)
-    candidates.set(key, [...(candidates.get(key) ?? []), request])
+    afterGroups.set(urlKey(request), [...(afterGroups.get(urlKey(request)) ?? []), request])
   }
+  const afterByRequestId = new Map(after.map((request) => [request.id, request]))
   const removed: ParsedRequest[] = []
-  for (const request of unmatchedBefore) {
-    const list = candidates.get(urlKey(request))
-    const found = list?.shift()
-    if (found) {
-      usedAfter.add(found)
-      matches.push({ before: request, after: found, matchedBy: 'url' })
-    } else {
-      removed.push(request)
+  const ambiguous: Array<{ key: string; before: ParsedRequest[]; after: ParsedRequest[] }> = []
+  for (const [key, group] of beforeGroups) {
+    const candidates = afterGroups.get(key) ?? []
+    if (group.length === 1 && candidates.length === 1) {
+      usedAfter.add(candidates[0])
+      matches.push({ before: group[0], after: candidates[0], matchedBy: 'url' })
+      continue
     }
+    if (candidates.length === 0) {
+      removed.push(...group)
+      continue
+    }
+    // Several requests share this method and URL on at least one side: pair only what the caller mapped.
+    const leftBefore: ParsedRequest[] = []
+    for (const request of group) {
+      const target = mapping[request.id] === undefined ? undefined : afterByRequestId.get(mapping[request.id])
+      if (target && candidates.includes(target) && !usedAfter.has(target)) {
+        usedAfter.add(target)
+        matches.push({ before: request, after: target, matchedBy: 'mapping' })
+      } else leftBefore.push(request)
+    }
+    const leftAfter = candidates.filter((request) => !usedAfter.has(request))
+    if (leftBefore.length || leftAfter.length) ambiguous.push({ key, before: leftBefore, after: leftAfter })
+    removed.push(...leftBefore)
   }
   const added = after.filter((request) => !usedAfter.has(request))
-  return { matches, added, removed }
+  return { matches, added, removed, ambiguous }
+}
+
+/** Whether the two scans were made with the same policy, ruleset, environments and input. */
+function comparabilityOf(before?: ScanProvenance, after?: ScanProvenance): Comparability | null {
+  if (!before || !after) return null
+  const environments = (provenance: ScanProvenance) =>
+    provenance.environments
+      .map((env) => `${env.name}:${env.namesDigest}`)
+      .sort()
+      .join('|')
+  const comparability: Comparability = {
+    policyChanged: before.policy.digest !== after.policy.digest,
+    rulesetChanged: before.engine.ruleset.digest !== after.engine.ruleset.digest,
+    environmentsChanged: environments(before) !== environments(after),
+    inputChanged: before.input.sha256 !== after.input.sha256,
+    notes: [],
+  }
+  if (comparability.policyChanged)
+    comparability.notes.push(
+      'The effective policy differs between the two scans, so some new or resolved findings come from the policy, not from the collection.'
+    )
+  if (comparability.rulesetChanged)
+    comparability.notes.push(
+      'The rules differ between the two scans (a different engine version), so new findings may come from new or changed rules.'
+    )
+  if (comparability.environmentsChanged)
+    comparability.notes.push('The environments applied differ, so host and variable based findings may differ for that reason.')
+  if (!comparability.inputChanged && (comparability.policyChanged || comparability.rulesetChanged))
+    comparability.notes.push('The collection file is identical: every difference in findings comes from the policy or the rules.')
+  return comparability
 }
 
 interface KeyedFinding extends ComparedFinding {
@@ -268,11 +359,11 @@ function side(input: CompareInput, score: ScoreBreakdown): CompareSide {
  * older collection's request ids, so a rename does not turn every finding of that request into a new one. The
  * result holds no secret values and its lists are in a deterministic order.
  */
-export function compareCollections(before: CompareInput, after: CompareInput): Comparison {
+export function compareCollections(before: CompareInput, after: CompareInput, options: CompareOptions = {}): Comparison {
   const beforeScore = before.score ?? calculateScore(before.parsed, before.findings)
   const afterScore = after.score ?? calculateScore(after.parsed, after.findings)
 
-  const { matches, added, removed } = matchRequests(before.parsed.requests, after.parsed.requests)
+  const { matches, added, removed, ambiguous } = matchRequests(before.parsed.requests, after.parsed.requests, options.mapping)
   const idMap = new Map(matches.map((match) => [match.after.id, match.before.id]))
 
   const changed: RequestChange[] = []
@@ -320,6 +411,14 @@ export function compareCollections(before: CompareInput, after: CompareInput): C
         .sort(compareFindings),
       unchanged: afterFindings.filter((finding) => beforeKeys.has(finding.key)).length,
     },
+    ambiguous: ambiguous
+      .map((group) => ({
+        key: group.key,
+        before: group.before.map(describeRequest).sort(byName),
+        after: group.after.map(describeRequest).sort(byName),
+      }))
+      .sort((a, b) => a.key.localeCompare(b.key)),
+    comparability: comparabilityOf(before.provenance, after.provenance),
     newHosts: difference(afterHosts, beforeHosts),
     removedHosts: difference(beforeHosts, afterHosts),
     newAuthTypes: difference(afterAuth, beforeAuth),

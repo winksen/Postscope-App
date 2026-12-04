@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowsLeftRight, Books, CheckCircle, FileArrowUp, Minus, X } from '@phosphor-icons/react'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { compareCollections, type CompareInput, type ComparedFinding, type ComparedRequest } from '../lib/compare'
@@ -111,7 +111,10 @@ export function ComparePage({
   onClear,
 }: ComparePageProps) {
   const fileInput = useRef<HTMLInputElement>(null)
-  const comparison = useMemo(() => (reference ? compareCollections(reference, current) : null), [reference, current])
+  const [mapping, setMapping] = useState<Record<string, string>>({})
+  // The groups to choose from come from the comparison without a mapping, so a request stays listed after it is mapped.
+  const choices = useMemo(() => (reference ? compareCollections(reference, current).ambiguous : []), [reference, current])
+  const comparison = useMemo(() => (reference ? compareCollections(reference, current, { mapping }) : null), [reference, current, mapping])
   const candidates = library.filter((item) => item.id !== currentLibraryId)
 
   return (
@@ -224,6 +227,62 @@ export function ComparePage({
               </p>
             </Card>
           </div>
+
+          {comparison.comparability && comparison.comparability.notes.length > 0 && (
+            <Card className="border-warning/40 p-4" role="note" data-testid="compare-comparability">
+              <p className="text-sm font-medium">These two scans were not made the same way</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                {comparison.comparability.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {choices.length > 0 && (
+            <Card data-testid="compare-ambiguous">
+              <CardHeader>
+                <CardTitle className="text-base">Requests that could not be paired</CardTitle>
+                <CardDescription>
+                  Several requests share a method and address, so they are shown as removed and added instead of being paired by position.
+                  Choose which newer request each older one became; an approval or owner moves only with a request you map.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {choices.map((group) => (
+                  <fieldset key={group.key} className="space-y-2">
+                    <legend className="font-mono text-xs text-muted-foreground">{group.key}</legend>
+                    {group.before.map((request) => (
+                      <label key={request.id} className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate">{requestLabel(request)}</span>
+                        <span aria-hidden="true">became</span>
+                        <select
+                          className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+                          value={mapping[request.id] ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setMapping((current) => {
+                              const next = { ...current }
+                              if (value) next[request.id] = value
+                              else delete next[request.id]
+                              return next
+                            })
+                          }}
+                        >
+                          <option value="">Not paired</option>
+                          {group.after.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                              {requestLabel(candidate)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </fieldset>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           <p className="text-xs text-muted-foreground">
             Before: <span className="font-medium text-foreground">{comparison.before.name}</span>. After:{' '}
