@@ -104,6 +104,7 @@ export function setProjectPolicy(
       severityOverrides: config.severityOverrides,
       rulePacks: config.rulePacks,
       suppressions: config.suppressions,
+      allowlists: config.allowlists,
     },
     { ...DEFAULT_SCORE_WEIGHTS, ...config.weights }
   )

@@ -20,3 +20,22 @@ Add an object to `CORPUS` with a unique `id`, a `location`, a `platform`, a buil
 Scripts are read as text and never executed. `src/lib/scriptConstants.ts` follows `const`, `let` and `var` bindings built from string literals, template literals and other resolved bindings, so a secret behind an alias, a concatenation or a computed key is still reported (the finding points at the literal that holds the secret, and redaction removes that literal). The provider-pattern scan remains as a fallback.
 
 Not followed, and therefore never reported from a resolved value: function calls, property reads (`pm.environment.get(...)`, `pm.response.json()`), loops and conditionals, names declared more than once or assigned again, escape sequences, `eval` and dynamic `require`. Scripts over 200,000 characters skip propagation, at most 300 bindings are read per script, and an expression is limited to 24 terms. Scripts that use dynamic constructs are listed as a partial analysis in the coverage summary.
+
+## Allowlists
+
+A project can say "this host, path or placeholder is expected for this rule" in `.postscope.json` (and the project policy record) without disabling the rule:
+
+```json
+{
+  "policyVersion": 1,
+  "allowlists": [
+    { "ruleId": "INSECURE_HTTP", "kind": "host", "pattern": "dev.example.com", "scope": "Internal/*", "reason": "Internal dev box on a private network", "expires": "2027-03-01" }
+  ]
+}
+```
+
+- `kind` is `host` (matched without port, case-insensitive), `path` (matched without query string) or `placeholder` (matched against a whole header, auth or query value).
+- `pattern` is a glob with `*` only. It is matched by a linear scan, never compiled to a regular expression, so a policy cannot cause unbounded matching work. At most 120 characters, at least 4 characters besides `*`, at most 50 entries.
+- `reason` (10 characters or more) and `expires` (a date at most 366 days away) are required. An expired entry stops applying and is reported as `SUPPRESSION_EXPIRED`.
+- `scope` limits an entry to requests whose id matches a glob such as `Users/*`.
+- Matching occurrences are hidden like suppressions: listed as suppressed with source `allowlist`, never scored. Only the project layer carries allowlists, and they are part of the policy digest.

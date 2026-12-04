@@ -2,6 +2,7 @@ import { isRuleId } from './rules'
 import { isRulePackId, RULE_PACKS, sanitizeRulePacks, type RulePackSettings } from './rulePacks'
 import { isSeverity, type ScoreWeights, type Severity, SEVERITY_ORDER, sanitizeScoreWeights } from './severity'
 import { isValidDate, type ConfigSuppression } from './suppressions'
+import { parseAllowlists, type AllowlistEntry } from './allowlists'
 import { migratePolicyDocument } from './policy'
 import { isReportProfile, REPORT_PROFILES, type ReportPrivacy } from './reportPrivacy'
 
@@ -17,11 +18,22 @@ export interface ProjectConfig {
   /** Rule pack selection: `{ "enabled": ["iam-am"], "disabled": ["iam-pam"] }`. Packs in neither list follow `auto`. */
   rulePacks?: RulePackSettings
   suppressions?: ConfigSuppression[]
+  /** Reviewed host, path and placeholder allowlists (see `allowlists.ts`). */
+  allowlists?: AllowlistEntry[]
   /** Sharing profile and the identifiers that must not leave the organization (see `reportPrivacy.ts`). */
   privacy?: Partial<ReportPrivacy>
 }
 
-const KEYS = new Set(['policyVersion', 'disabledRules', 'severityOverrides', 'weights', 'rulePacks', 'suppressions', 'privacy'])
+const KEYS = new Set([
+  'policyVersion',
+  'disabledRules',
+  'severityOverrides',
+  'weights',
+  'rulePacks',
+  'suppressions',
+  'allowlists',
+  'privacy',
+])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
 const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'expires'])
 
@@ -154,6 +166,12 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
         }
       })
     }
+  }
+
+  if (raw.allowlists !== undefined) {
+    const parsedAllowlists = parseAllowlists(raw.allowlists)
+    errors.push(...parsedAllowlists.errors)
+    config.allowlists = parsedAllowlists.entries
   }
 
   return { config, errors, ...(migration.from < (raw.policyVersion as number) ? { migratedFrom: migration.from } : {}) }

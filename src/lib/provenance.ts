@@ -52,6 +52,7 @@ export function policyDigest(audit: AuditOptions, weights: ScoreWeights): string
       severityOverrides: audit.severityOverrides ?? {},
       rulePacks: audit.rulePacks ?? null,
       suppressions,
+      allowlists: [...(audit.allowlists ?? [])],
       weights,
     })
   ).slice(0, 16)
@@ -100,7 +101,7 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
       mode: input.policyMode ?? 'open',
       disabledRules: audit.disabledRules?.length ?? 0,
       severityOverrides: Object.keys(audit.severityOverrides ?? {}).length,
-      suppressions: audit.suppressions?.length ?? 0,
+      suppressions: (audit.suppressions?.length ?? 0) + (audit.allowlists?.length ?? 0),
     },
     run: { origin: input.origin ?? 'browser' },
     packs: [...input.packs].sort(),

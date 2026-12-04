@@ -2,6 +2,7 @@ import type { AuditOptions, Finding } from './auditor'
 import { splitFindingByOccurrence, type Occurrence } from './occurrences'
 import type { ParsedCollection, ParsedRequest } from './parser'
 import { isRuleId } from './rules'
+import { allowlistMatches, isAllowlistExpired, type AllowlistEntry } from './allowlists'
 
 /**
  * Reviewed suppressions. A suppression hides specific occurrences of a rule (not the whole rule) with a mandatory
@@ -21,7 +22,7 @@ export interface ConfigSuppression {
 
 export interface SuppressionInfo {
   reason: string
-  source: 'config' | 'inline'
+  source: 'config' | 'inline' | 'allowlist'
   expires?: string
 }
 
@@ -131,7 +132,7 @@ function parseInline(parsed: ParsedCollection, requests: Map<string, ParsedReque
 export function applySuppressions(
   parsed: ParsedCollection,
   findings: Finding[],
-  options: Pick<AuditOptions, 'suppressions' | 'now'> = {}
+  options: Pick<AuditOptions, 'suppressions' | 'allowlists' | 'now'> = {}
 ): { active: Finding[]; suppressed: SuppressedFinding[]; notices: SuppressionNotice[] } {
   const now = options.now ?? new Date()
   const requests = new Map(parsed.requests.map((request) => [request.id, request]))
@@ -158,6 +159,24 @@ export function applySuppressions(
         if (entry.location && !(occurrence.location && occurrence.location.includes(entry.location))) return false
         return true
       },
+    })
+  }
+
+  for (const entry of options.allowlists ?? []) {
+    if (isAllowlistExpired(entry, now)) {
+      notices.push({
+        ruleId: 'SUPPRESSION_EXPIRED',
+        location: `allowlist ${entry.ruleId} ${entry.kind} "${entry.pattern}" (expired ${entry.expires})`,
+      })
+      continue
+    }
+    suppressions.push({
+      ruleId: entry.ruleId,
+      reason: `allowlisted ${entry.kind} ${entry.pattern}: ${entry.reason}`,
+      source: 'allowlist',
+      expires: entry.expires,
+      matches: (occurrence) =>
+        allowlistMatches(entry as AllowlistEntry, occurrence, occurrence.requestId ? requests.get(occurrence.requestId) : undefined),
     })
   }
 

@@ -2,6 +2,7 @@ import { sanitizeAuditOptions, type AuditOptions } from './auditor'
 import { OPTIONAL_PACK_IDS, packMode, rulePacksFromModes, type PackMode, type RulePackId, type RulePackSettings } from './rulePacks'
 import { DEFAULT_SCORE_WEIGHTS, severityRank, type ScoreWeights, type Severity } from './severity'
 import type { ConfigSuppression } from './suppressions'
+import type { AllowlistEntry } from './allowlists'
 import type { ReportPrivacy } from './reportPrivacy'
 import { canonicalJson } from './canonicalJson'
 
@@ -23,6 +24,7 @@ import { canonicalJson } from './canonicalJson'
  *   - rule packs          per pack, the stronger layer wins; a pack the minimums switch on or off keeps that state
  *   - weights, privacy    the stronger layer wins
  *   - suppressions        only the project layer carries them (they are reviewed and expire)
+ *   - allowlists          only the project layer carries them; every entry needs a reason and an expiry
  *
  * A `local` layer marked `replacesDefaults` (the browser rules dialog, which edits a full copy of the defaults) stands in
  * for the deployment and project settings of rules, severities and packs; minimums still apply to it.
@@ -38,6 +40,7 @@ export interface PolicyLayer {
   weights?: Partial<ScoreWeights>
   privacy?: Partial<ReportPrivacy>
   suppressions?: readonly ConfigSuppression[]
+  allowlists?: readonly AllowlistEntry[]
 }
 
 export interface PolicyLayers {
@@ -129,6 +132,7 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
     rulePacks: rulePacksFromModes(packModes),
   })
   const suppressions = project?.suppressions
+  const allowlists = project?.allowlists
   const weights = { ...DEFAULT_SCORE_WEIGHTS, ...deployment?.weights, ...project?.weights, ...local?.weights, ...minimums?.weights }
   const privacy = { ...deployment?.privacy, ...project?.privacy, ...local?.privacy, ...minimums?.privacy }
   const governed = hasSettings(minimums)
@@ -137,7 +141,7 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
     mode: governed ? (preview ? 'preview' : 'governed') : 'open',
     policy: {
       policyVersion: POLICY_VERSION,
-      audit: suppressions ? { ...audit, suppressions } : audit,
+      audit: { ...audit, ...(suppressions ? { suppressions } : {}), ...(allowlists ? { allowlists } : {}) },
       weights,
       ...(Object.keys(privacy).length ? { privacy } : {}),
     },

@@ -13,6 +13,7 @@ import { findDescriptionSecrets } from './descriptions'
 import { findScriptSecrets } from './scriptSecrets'
 import { lookupVariableValue } from './environment'
 import { analyzeVariableUsage } from './variableUsage'
+import type { AllowlistEntry } from './allowlists'
 import { applySuppressions, type ConfigSuppression, type SuppressedFinding } from './suppressions'
 import { extractVariableNames, isVariableOrEmpty } from './variables'
 import {
@@ -64,6 +65,8 @@ export interface AuditOptions {
   severityOverrides?: Partial<Record<string, Severity>>
   /** Reviewed suppressions (from `.postscope.json`); inline `postscope-ignore` lines are always honored. */
   suppressions?: readonly ConfigSuppression[]
+  /** Reviewed host, path and placeholder allowlists (from the policy document); see `allowlists.ts`. */
+  allowlists?: readonly AllowlistEntry[]
   /** Clock used to decide whether a suppression has expired. Defaults to now. */
   now?: Date
   /** Rule pack selection. Optional packs not listed follow `auto`: on when the collection shows identity signals. */

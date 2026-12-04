@@ -27,7 +27,7 @@ export function summarizePolicyChange(before: ProjectConfig | null, after: Proje
   }
   const oldWeights = JSON.stringify(before?.weights ?? null)
   if (oldWeights !== JSON.stringify(after.weights ?? null) && (before?.weights || after.weights)) lines.push('Score weights change')
-  const sup = (config: ProjectConfig | null) => config?.suppressions?.length ?? 0
+  const sup = (config: ProjectConfig | null) => (config?.suppressions?.length ?? 0) + (config?.allowlists?.length ?? 0)
   if (sup(before) !== sup(after)) lines.push(`Suppressions: ${sup(before)} to ${sup(after)}`)
   if (JSON.stringify(before?.privacy ?? null) !== JSON.stringify(after.privacy ?? null) && (before?.privacy || after.privacy))
     lines.push('Sharing profile changes')
