@@ -9,7 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
-import { ExceptionInvalidError, listExceptions, requestException, withdrawException } from './exceptionStore'
+import { decideException, ExceptionInvalidError, listExceptions, requestException, withdrawException } from './exceptionStore'
 import { bulkTriage } from './bulkTriage'
 import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
 import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
@@ -47,7 +47,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|exceptions|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -97,6 +97,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
     if (projectId && match?.[2] === 'inbox') return await handleInbox(req, res, url, actor, projectId)
@@ -216,6 +217,33 @@ async function handleOwnership(
     return true
   }
   sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
+}
+
+/**
+ * `POST /api/projects/:id/exceptions/decision`: approve, reject or revoke a request. Needs the reviewer or administrator
+ * role in the project, checked on this request, and the requester cannot decide on their own request unless the
+ * deployment turns separation off (`EXCEPTION_REQUIRE_SEPARATION=false`). The client sends only the decision; the status
+ * of the findings is never taken from the client.
+ */
+async function handleDecision(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  await authorize(actor, projectId, 'exception.decide')
+  const body = await readJsonBody<{ id?: unknown; decision?: unknown; note?: unknown }>(req, 10_000)
+  if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
+  const decided = decideException(projectId, body.id, body.decision, actor.id, body.note)
+  void recordAudit({
+    action: 'exception.decide',
+    id: projectId,
+    target: `${decided.id}:${decided.state}`,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
+  })
+  sendJson(res, 200, decided)
   return true
 }
 

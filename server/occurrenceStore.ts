@@ -95,9 +95,9 @@ export function parseSeenOccurrences(input: unknown): SeenOccurrence[] {
   })
 }
 
-type TxLike = Parameters<Parameters<ReturnType<typeof metadataDatabase>['transaction']>[0]>[0]
+export type TxLike = Parameters<Parameters<ReturnType<typeof metadataDatabase>['transaction']>[0]>[0]
 
-function writeStatus(
+export function writeStatus(
   tx: TxLike,
   workflow: string,
   from: FindingStatus,
@@ -193,6 +193,9 @@ export function setOccurrenceStatus(
     const from = isFindingStatus(row.status) ? row.status : 'open'
     if (expected !== undefined && expected !== from) throw new ProjectError(409, `The status is now ${from}; reload and try again.`)
     if (from === to) return toRecord(row)
+    // Risk acceptance is granted only by an approved exception and ended only by revoking it, never by a status call.
+    if (to === 'accepted_risk') throw new ProjectError(400, 'Accepting a risk needs an approved exception request.')
+    if (from === 'accepted_risk') throw new ProjectError(400, 'This risk was accepted by an exception; revoke the exception to reopen it.')
     if (!canTransition(from, to)) throw new ProjectError(400, `A finding cannot move from ${from} to ${to}.`)
     writeStatus(tx, workflow, from, to, by, typeof note === 'string' ? note : null, Date.now())
     return toRecord(tx.get<Row>('SELECT * FROM finding_occurrences WHERE workflow_id = ?', workflow) as Row)

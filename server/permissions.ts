@@ -15,6 +15,7 @@ import { ProjectError, loadedProjectCount, roleIn, type ProjectRole } from './pr
  * | policy.read         | yes    | yes         | yes      | yes   |
  * | collection.upload   |        | yes         | yes      | yes   |
  * | collection.delete   |        |             |          | yes   |
+ * | exception.decide    |        |             | yes      | yes   |
  * | policy.write        |        |             |          | yes   |
  * | membership.read     |        |             |          | yes   |
  * | membership.write    |        |             |          | yes   |
@@ -28,6 +29,7 @@ export const ACTIONS = [
   'collection.delete',
   'policy.read',
   'policy.write',
+  'exception.decide',
   'membership.read',
   'membership.write',
 ] as const
@@ -35,11 +37,12 @@ export type Action = (typeof ACTIONS)[number]
 
 const VIEW: Action[] = ['project.read', 'collection.list', 'collection.read', 'collection.export', 'policy.read']
 const CONTRIBUTE: Action[] = [...VIEW, 'collection.upload']
+const REVIEW: Action[] = [...CONTRIBUTE, 'exception.decide']
 
 export const PERMISSION_MATRIX: Record<ProjectRole, readonly Action[]> = {
   viewer: VIEW,
   contributor: CONTRIBUTE,
-  reviewer: CONTRIBUTE,
+  reviewer: REVIEW,
   admin: ACTIONS,
 }
 

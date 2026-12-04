@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EXCEPTION_STATES, validateExceptionRequest, type ExceptionRequestInput, type ExceptionState } from '../src/lib/exceptionRequest'
+import type { FindingStatus } from '../src/lib/findingLifecycle'
+import { writeStatus } from './occurrenceStore'
 import { ProjectError, metadataDatabase } from './projectStore'
 
 export interface FindingException {
@@ -133,6 +135,85 @@ export function withdrawException(projectId: string, id: string, by: string, now
     if (row.requested_by !== by) throw new ProjectError(403, 'Only the requester can withdraw a request.')
     if (row.state !== 'requested') throw new ProjectError(400, `A ${row.state} exception cannot be withdrawn.`)
     tx.run("UPDATE finding_exceptions SET state = 'withdrawn', decided_by = ?, decided_at = ? WHERE id = ?", by, now, id)
+    return toException(tx, tx.get<Row>('SELECT * FROM finding_exceptions WHERE id = ?', id) as Row)
+  })
+}
+
+/** Whether the person who asked may also decide. Separation is on unless the deployment turns it off explicitly. */
+export function separationRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !/^(0|false|no|off)$/i.test(env.EXCEPTION_REQUIRE_SEPARATION ?? '')
+}
+
+export type ExceptionDecision = 'approve' | 'reject' | 'revoke'
+
+/**
+ * Decides on a request. The caller has already been authorized for `exception.decide` (reviewer or administrator) on this
+ * project; this checks the rest: separation of requester and approver, a reason for a refusal, and that the request is
+ * in the right state. Approving sets the named findings to accepted risk (a human decision) and leaves the scanner result
+ * (`present`) alone, so counts and the original findings are preserved. Revoking returns them to open.
+ */
+export function decideException(
+  projectId: string,
+  id: string,
+  decision: unknown,
+  by: string,
+  noteInput: unknown,
+  options: { now?: number; separation?: boolean } = {}
+): FindingException {
+  if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke')
+    throw new ProjectError(400, 'decision must be approve, reject or revoke.')
+  let note: string | undefined
+  if (noteInput !== undefined && noteInput !== null && noteInput !== '') {
+    if (typeof noteInput !== 'string' || noteInput.length > 500) throw new ProjectError(400, 'note must be text of at most 500 characters.')
+    note = noteInput
+  }
+  if (decision !== 'approve' && !note) throw new ProjectError(400, `A ${decision === 'reject' ? 'refusal' : 'revocation'} needs a reason.`)
+  const now = options.now ?? Date.now()
+  const separation = options.separation ?? separationRequired()
+  return metadataDatabase().transaction((tx) => {
+    const row = tx.get<Row>('SELECT * FROM finding_exceptions WHERE id = ? AND project_id = ?', id, projectId)
+    if (!row) throw new ProjectError(404, 'Exception not found')
+    const scope = tx
+      .all<{ workflow_id: string }>('SELECT workflow_id FROM finding_exception_scope WHERE exception_id = ?', id)
+      .map((r) => r.workflow_id)
+    if (decision === 'revoke') {
+      if (row.state !== 'approved') throw new ProjectError(400, `Only an approved exception can be revoked, this one is ${row.state}.`)
+    } else {
+      if (row.state !== 'requested') throw new ProjectError(400, `This request is already ${row.state}.`)
+      if (separation && row.requested_by === by)
+        throw new ProjectError(403, 'You cannot decide on your own request; another reviewer must.')
+    }
+    if (decision === 'approve') {
+      if (row.expires <= utcDay(now)) throw new ProjectError(400, 'The requested expiry has already passed; ask for a new request.')
+      for (const workflow of scope) {
+        const finding = tx.get<{ status: string; present: number }>(
+          'SELECT status, present FROM finding_occurrences WHERE workflow_id = ?',
+          workflow
+        )
+        if (!finding || finding.present !== 1 || finding.status === 'verified_resolved')
+          throw new ProjectError(400, 'A finding in this request is already resolved; ask for a new request.')
+      }
+      for (const workflow of scope) {
+        const from = tx.get<{ status: string }>('SELECT status FROM finding_occurrences WHERE workflow_id = ?', workflow)
+          ?.status as FindingStatus
+        if (from !== 'accepted_risk') writeStatus(tx, workflow, from, 'accepted_risk', by, `exception ${id}`, now)
+      }
+    } else if (decision === 'revoke') {
+      for (const workflow of scope) {
+        const from = tx.get<{ status: string }>('SELECT status FROM finding_occurrences WHERE workflow_id = ?', workflow)
+          ?.status as FindingStatus
+        if (from === 'accepted_risk') writeStatus(tx, workflow, from, 'open', by, `exception ${id} revoked`, now)
+      }
+    }
+    const state: ExceptionState = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'revoked'
+    tx.run(
+      'UPDATE finding_exceptions SET state = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?',
+      state,
+      by,
+      now,
+      note ?? null,
+      id
+    )
     return toException(tx, tx.get<Row>('SELECT * FROM finding_exceptions WHERE id = ?', id) as Row)
   })
 }

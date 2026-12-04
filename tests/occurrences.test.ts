@@ -156,6 +156,22 @@ test('roles and project isolation apply', async () => {
   assert.equal((await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'view@example.com')).status, 200)
 })
 
+/** Accepts the risk the legitimate way: a contributor requests an exception, an administrator approves it. */
+async function accept(workflowIds: string[]) {
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  const created = await call(`/api/projects/${projectA}/exceptions`, 'dev@example.com', {
+    method: 'POST',
+    body: { workflowIds, justification: 'Compensating control documented in the design review.', expires: future },
+  })
+  assert.equal(created.status, 201, JSON.stringify(created.json))
+  const decided = await call(`/api/projects/${projectA}/exceptions/decision`, 'admin@example.com', {
+    method: 'POST',
+    body: { id: created.json.id, decision: 'approve' },
+  })
+  assert.equal(decided.status, 200, JSON.stringify(decided.json))
+  return created.json.id as string
+}
+
 const setStatus = (id: string, workflowId: string, status: string, as = 'dev@example.com', extra: Record<string, unknown> = {}) =>
   call(`/api/collections/${id}/occurrences/status?project=${projectA}`, as, { method: 'POST', body: { workflowId, status, ...extra } })
 
@@ -170,7 +186,7 @@ test('human status stays apart from scanner presence and only a later scan verif
   assert.equal(progress.json.occurrence.status, 'in_progress')
   assert.equal(progress.json.history.length, 1)
   assert.equal((await setStatus(first.id, wf(1), 'verified_resolved')).status, 400, 'a person cannot verify')
-  assert.equal((await setStatus(first.id, wf(2), 'accepted_risk')).status, 200)
+  await accept([wf(2)])
 
   const listed = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'view@example.com')).json
   assert.equal(listed.counts.present, 2, 'in progress and accepted risk still count')
@@ -206,7 +222,7 @@ test('status changes are role checked and guard against concurrent edits', async
   assert.equal((await setStatus(first.id, 'fo1_nope', 'in_progress')).status, 404)
   assert.equal((await setStatus(first.id, id, 'bogus')).status, 400)
   assert.equal((await setStatus(first.id, id, 'in_progress', 'dev@example.com', { expectedStatus: 'open' })).status, 200)
-  assert.equal((await setStatus(first.id, id, 'accepted_risk', 'dev@example.com', { expectedStatus: 'open' })).status, 409)
+  assert.equal((await setStatus(first.id, id, 'in_progress', 'dev@example.com', { expectedStatus: 'open' })).status, 409)
 })
 
 const assign = (id: string, workflowId: string, body: Record<string, unknown>, as = 'dev@example.com') =>
@@ -319,7 +335,7 @@ test('the inbox shows new, unowned and overdue findings, saved views reproduce t
   const scan = (await post(second.id, [occ(2), occ(3), occ(4)])).json.occurrences as Json[]
   const wf = (n: number) => scan.find((o) => o.fingerprint === fp(n)).workflowId as string
   await assign(second.id, wf(2), { owner: { subject: 'dev@example.com' }, dueDate: '2000-01-01' })
-  await setStatus(second.id, wf(4), 'accepted_risk')
+  await accept([wf(4)])
   const inbox = (query: string, as = 'dev@example.com', project = projectA) => call(`/api/projects/${project}/inbox?${query}`, as)
 
   const all = (await inbox('')).json
@@ -386,7 +402,7 @@ test('bulk triage previews, applies per finding and reports partial failures wit
   const { first } = await twoRevisions()
   const items = (await post(first.id, [occ(1), occ(2), occ(3), occ(4)])).json.occurrences as Json[]
   const ids = items.map((o) => o.workflowId as string)
-  await setStatus(first.id, ids[1], 'accepted_risk')
+  await accept([ids[1]])
 
   const action = { type: 'status', status: 'in_progress' }
   const preview = await bulk({ action, targets: ids.map((workflowId) => ({ workflowId })), dryRun: true })
@@ -400,7 +416,7 @@ test('bulk triage previews, applies per finding and reports partial failures wit
   )
 
   // One finding changes after the person selected it; one is a stranger's workflow id; one is a viewer-forbidden change below.
-  await setStatus(first.id, ids[2], 'accepted_risk')
+  await accept([ids[2]])
   const outcome = await bulk({
     action,
     targets: [
@@ -578,4 +594,75 @@ test('an exception request alone suppresses nothing and is refused when unscoped
   const withdrawn = await call(`/api/projects/${projectA}/exceptions?id=${created.json.id}`, 'dev@example.com', { method: 'DELETE' })
   assert.equal(withdrawn.json.state, 'withdrawn')
   assert.equal((await request({ ...good, workflowIds: [b] })).status, 201)
+})
+
+test('independent approval: reviewers decide, requesters cannot approve their own, forged status cannot accept risk', async () => {
+  const { first } = await twoRevisions()
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev@example.com', actorId: actorId('proxy', 'rev@example.com') },
+    'reviewer',
+    'test'
+  )
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev2@example.com', actorId: actorId('proxy', 'rev2@example.com') },
+    'reviewer',
+    'test'
+  )
+  const [a, b] = ((await post(first.id, [occ(1), occ(2)])).json.occurrences as Json[]).map((o) => o.workflowId as string)
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  const request = (as: string, ids: string[]) =>
+    call(`/api/projects/${projectA}/exceptions`, as, {
+      method: 'POST',
+      body: { workflowIds: ids, justification: 'Compensating control documented in the design review.', expires: future },
+    })
+  const decide = (as: string, id: string, decision: string, note?: string) =>
+    call(`/api/projects/${projectA}/exceptions/decision`, as, { method: 'POST', body: { id, decision, note } })
+
+  // Forged client state: the status endpoint and bulk triage can never grant accepted risk.
+  assert.equal((await setStatus(first.id, a, 'accepted_risk')).status, 400)
+  const forged = await call(`/api/projects/${projectA}/bulk`, 'dev@example.com', {
+    method: 'POST',
+    body: { action: { type: 'status', status: 'accepted_risk' }, targets: [{ workflowId: a }] },
+  })
+  assert.equal(forged.json.applied, 0)
+  assert.match(forged.json.results[0].reason, /approved exception/)
+
+  const req = (await request('rev@example.com', [a])).json
+  assert.equal((await decide('dev@example.com', req.id, 'approve')).status, 403, 'a contributor cannot decide')
+  assert.equal((await decide('view@example.com', req.id, 'approve')).status, 403)
+  assert.equal((await decide('stranger@example.com', req.id, 'approve')).status, 404)
+  const self = await decide('rev@example.com', req.id, 'approve')
+  assert.equal(self.status, 403, 'separation of requester and approver')
+  assert.match(self.json.error, /your own request/)
+  assert.equal((await decide('rev2@example.com', req.id, 'reject')).status, 400, 'a refusal needs a reason')
+
+  const approved = await decide('rev2@example.com', req.id, 'approve', 'Checked the gateway config.')
+  assert.equal(approved.status, 200, JSON.stringify(approved.json))
+  assert.equal(approved.json.state, 'approved')
+  const after = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json
+  const found = after.occurrences.find((o: Json) => o.workflowId === a)
+  assert.equal(found.status, 'accepted_risk')
+  assert.equal(found.present, true, 'the scanner result is preserved')
+  assert.equal(after.counts.present, 2, 'it still counts as a finding')
+  assert.equal((await decide('rev2@example.com', req.id, 'approve')).status, 400, 'already decided')
+  assert.equal((await setStatus(first.id, a, 'open')).status, 400, 'only revoking reopens it')
+
+  const timeline = (await call(`/api/collections/${first.id}/occurrences/timeline?project=${projectA}&workflowId=${a}`, 'dev@example.com'))
+    .json.timeline as Json[]
+  assert.ok(
+    timeline.some((e) => e.type === 'status' && e.actor === actorId('proxy', 'rev2@example.com') && /accepted_risk/.test(e.summary))
+  )
+
+  const revoked = await decide('admin@example.com', req.id, 'revoke', 'Control was removed.')
+  assert.equal(revoked.json.state, 'revoked')
+  const reopened = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json.occurrences.find(
+    (o: Json) => o.workflowId === a
+  )
+  assert.equal(reopened.status, 'open')
+
+  const second = (await request('dev@example.com', [b])).json
+  assert.equal((await decide('rev@example.com', second.id, 'reject', 'Not enough evidence.')).json.state, 'rejected')
+  assert.equal((await call(`/api/projects/${projectA}/inbox?status=open`, 'dev@example.com')).json.total, 2)
 })
