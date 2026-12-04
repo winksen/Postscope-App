@@ -1,0 +1,42 @@
+# Azure DevOps. The scan step fails the run on a new critical finding; the publish steps always run, so the reports are
+# kept after a policy failure. One scan writes every report.
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  postscopeRef: v0.5.7
+
+steps:
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '22.x'
+
+  - script: |
+      git clone --depth 1 --branch "$(postscopeRef)" https://github.com/winksen/Postscope-App.git "$(Agent.TempDirectory)/postscope"
+      npm --prefix "$(Agent.TempDirectory)/postscope" ci
+      npm --prefix "$(Agent.TempDirectory)/postscope" run build:node
+    displayName: Build PostScope
+
+  - script: >
+      node "$(Agent.TempDirectory)/postscope/dist-node/cli.js" scan collections --fail-on critical
+      --report junit=$(Build.ArtifactStagingDirectory)/postscope-junit.xml
+      --report html=$(Build.ArtifactStagingDirectory)/postscope-report.html
+      --report sarif=$(Build.ArtifactStagingDirectory)/postscope.sarif
+    displayName: Scan Postman collections
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: '$(Build.ArtifactStagingDirectory)/postscope-junit.xml'
+      testRunTitle: PostScope
+
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)'
+      artifact: postscope-reports

@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.6
+        uses: winksen/Postscope-App@v0.5.7
         with:
           path: collections
           fail-on: critical
@@ -315,3 +315,9 @@ A pull request from a fork must be scanned without giving its code any write acc
 `postscope summarize <report.json> [--output file] [--max-findings N]` reads the uploaded JSON report as untrusted data: a fixed set of fields, checked types and sizes (5 MB at most), rules this version knows, every value escaped so a name cannot add a link, image, heading, mention or markup. The summary says it was built from an uploaded report and was not scanned again. A fork cannot reach a write token through a script or a config: a collection or `.postscope.json` is read as data and the scanner never runs scripts, and the scan job holds no token that can write.
 
 Do not use `pull_request_target` to scan a fork's collections, and do not check out the pull request in a job that holds secrets or write permissions.
+
+## Ready-made templates
+
+`examples/ci/` holds minimal templates that each scan once, fail on a new critical finding, keep the reports after a policy failure and keep the exit code: `github-scan.yml`, `github-pr-scan.yml` with `github-pr-comment.yml` (forks), `gitlab-ci.yml`, `azure-pipelines.yml` and `plain.sh` for any other system. Each pins a release tag. `tests/ciTemplates.test.ts` checks that they keep their reports with `always()` or `when: always`, never hide a failure, and runs the shared command against three cases: a clean collection passes, a new critical finding fails with the reports still written, and an approved exception (a reviewed suppression with a reason and an expiry) passes, while an expired one fails again.
+
+Grant each platform the least permission it needs: `contents: read` on GitHub (plus `security-events: write` only for the SARIF upload), a job token without write scope on GitLab, and a read only service connection on Azure DevOps.

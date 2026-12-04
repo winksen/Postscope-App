@@ -1,0 +1,45 @@
+# GitHub Actions for pushes and trusted branches. For pull requests from forks use github-pr-scan.yml and
+# github-pr-comment.yml instead. The action scans once, fails the job on a new critical finding and the reports are kept
+# whether it passes or fails.
+name: PostScope
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  postscope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Scan Postman collections
+        uses: winksen/Postscope-App@v0.5.7
+        with:
+          path: collections
+          fail-on: critical
+          sarif-output: postscope.sarif
+          junit-output: postscope.xml
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('postscope.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: postscope.sarif
+          category: postscope
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postscope-report
+          path: |
+            postscope.sarif
+            postscope.xml
+          retention-days: 14
