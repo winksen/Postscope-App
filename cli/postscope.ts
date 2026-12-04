@@ -45,6 +45,8 @@ import { baselineReviewLines, compareBaselines } from '../src/lib/baselineReview
 import { applyBaseline, baselineDelta, buildBaseline, checkBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
 import { attachEnvironments, detectEnvironmentKind, parseEnvironment, type EnvironmentKind } from '../src/lib/environment'
 import { RULE_LIST } from '../src/lib/rules'
+import { RepairPlanError, applyRepairPlanFile, createRepairPlanFile, parseRepairPlanFile } from '../src/lib/repairPlanFile'
+import { RepairConflictError } from '../src/lib/repairConflicts'
 import {
   COMPLIANCE_FRAMEWORKS,
   FRAMEWORK_LABELS,
@@ -312,7 +314,13 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         break
       case '--matrix': {
         const raw = value()
-        options.matrix = raw === 'all' ? 'all' : raw.split(',').map((item) => item.trim()).filter(Boolean)
+        options.matrix =
+          raw === 'all'
+            ? 'all'
+            : raw
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean)
         break
       }
       case '--now': {
@@ -344,15 +352,16 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   options.audit = sanitizeAuditOptions({ disabledRules: disabled, severityOverrides: overrides, rulePacks })
 
   if (!options.now && process.env.POSTSCOPE_NOW) {
-    const when = new Date(/^\d{4}-\d{2}-\d{2}$/.test(process.env.POSTSCOPE_NOW) ? `${process.env.POSTSCOPE_NOW}T00:00:00Z` : process.env.POSTSCOPE_NOW)
+    const when = new Date(
+      /^\d{4}-\d{2}-\d{2}$/.test(process.env.POSTSCOPE_NOW) ? `${process.env.POSTSCOPE_NOW}T00:00:00Z` : process.env.POSTSCOPE_NOW
+    )
     if (Number.isNaN(when.getTime())) throw new UsageError('POSTSCOPE_NOW is not a date.')
     options.now = when
   }
   if (options.manifest) applyManifest(options)
   if (!options.inputs.length) throw new UsageError('Provide at least one collection file.')
   if (options.redactPii && !options.sanitize) throw new UsageError('--redact-pii needs --sanitize <file>.')
-  if (options.rebaseBaseline && (options.baseline || options.writeBaseline))
-    throw new UsageError('Use --rebase-baseline on its own.')
+  if (options.rebaseBaseline && (options.baseline || options.writeBaseline)) throw new UsageError('Use --rebase-baseline on its own.')
   if (options.baseline && options.writeBaseline) throw new UsageError('Use either --baseline or --write-baseline, not both.')
   if (options.config && options.noConfig) throw new UsageError('Use either --config or --no-config, not both.')
   return options
@@ -470,7 +479,8 @@ function applyManifest(options: CliOptions): void {
 
 function verifyPin(file: string, text: string): void {
   const pinned = manifestPins.get(path.resolve(file))
-  if (pinned && sha256Hex(text) !== pinned) throw new UsageError(`${file}: sha256 does not match the manifest (expected ${pinned.slice(0, 12)}...)`)
+  if (pinned && sha256Hex(text) !== pinned)
+    throw new UsageError(`${file}: sha256 does not match the manifest (expected ${pinned.slice(0, 12)}...)`)
 }
 
 interface LoadedEnvironment {
@@ -606,9 +616,7 @@ function analyzeFile(
         sourceText,
         compliance: options.compliance,
         provenance,
-        matrix: options.matrix
-          ? runEnvironmentMatrix(parsed, options.matrix, policy.audit, policy.weights, options.failOn)
-          : undefined,
+        matrix: options.matrix ? runEnvironmentMatrix(parsed, options.matrix, policy.audit, policy.weights, options.failOn) : undefined,
         privacy: {
           profile: options.profile ?? config?.privacy?.profile ?? 'internal',
           internalIdentifiers: [...(config?.privacy?.internalIdentifiers ?? []), ...options.internalIdentifiers],
@@ -885,6 +893,137 @@ Options:
 Exit codes: 0 no errors, 1 the server would refuse to start or a setting is unusable, 2 usage error.
 `
 
+const REPAIR_HELP = `Usage: postscope repair <collection.json> [options]
+
+Previews, plans and applies repairs without touching the source file.
+
+  (default)                 dry run: print the exact masked changes and write nothing
+  --select <default|all|ID,ID>   fixes to include (default: the safe defaults)
+  --plan <file>             also write a nonsecret plan file (never overwritten without --force)
+  --apply <plan.json>       apply a plan to the collection it was made for (needs --output)
+  --output <file>           where the repaired collection is written (never the source unless --in-place --force)
+  --in-place                allow --output to be the source file; needs --force
+  --force                   allow overwriting an existing plan or output file
+  --config <file> | --no-config   project config, as for scans
+
+Exit codes: 0 done, 1 refused (changed input, changed policy, conflict or failed verification), 2 usage.
+`
+
+interface RepairCliOptions {
+  input?: string
+  select: 'default' | 'all' | string[]
+  plan?: string
+  apply?: string
+  output?: string
+  inPlace: boolean
+  force: boolean
+  config?: string
+  noConfig: boolean
+}
+
+function parseRepairArgs(argv: string[]): RepairCliOptions | 'help' {
+  const options: RepairCliOptions = { select: 'default', inPlace: false, force: false, noConfig: false }
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    const value = () => {
+      const next = argv[(index += 1)]
+      if (next === undefined) throw new UsageError(`${arg} needs a value`)
+      return next
+    }
+    if (arg === '-h' || arg === '--help') return 'help'
+    else if (arg === '--select') {
+      const raw = value()
+      options.select = raw === 'default' || raw === 'all' ? raw : raw.split(',').filter(Boolean)
+    } else if (arg === '--plan') options.plan = value()
+    else if (arg === '--apply') options.apply = value()
+    else if (arg === '--output') options.output = value()
+    else if (arg === '--config') options.config = value()
+    else if (arg === '--no-config') options.noConfig = true
+    else if (arg === '--in-place') options.inPlace = true
+    else if (arg === '--force') options.force = true
+    else if (arg.startsWith('-')) throw new UsageError(`unknown option ${arg}`)
+    else if (options.input === undefined) options.input = arg
+    else throw new UsageError('repair takes one collection')
+  }
+  if (!options.input) throw new UsageError('a collection file is required')
+  if (options.apply && !options.output) throw new UsageError('--apply needs --output')
+  if (options.output && !options.apply) throw new UsageError('--output is only used with --apply')
+  return options
+}
+
+/** Writes a new file; an existing one is replaced only with `--force`. */
+function writeProtected(file: string, text: string, force: boolean): void {
+  if (fs.existsSync(file) && !force) throw new RepairPlanError(`${file} already exists; use --force to replace it`)
+  fs.writeFileSync(file, text)
+}
+
+function runRepair(argv: string[], appVersion: string): number {
+  let options: RepairCliOptions | 'help'
+  try {
+    options = parseRepairArgs(argv)
+  } catch (error) {
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}
+
+${REPAIR_HELP}`)
+    return 2
+  }
+  if (options === 'help') {
+    process.stdout.write(REPAIR_HELP)
+    return 0
+  }
+  try {
+    const input = options.input as string
+    const rawText = fs.readFileSync(input, 'utf8')
+    const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
+    const policy = effectivePolicy({ audit: {} }, configFile ? loadProjectConfig(configFile) : undefined)
+    if (options.apply) {
+      const output = path.resolve(options.output as string)
+      if (output === path.resolve(input) && !(options.inPlace && options.force))
+        throw new RepairPlanError('--output is the source file; use --in-place --force to replace it')
+      const applied = applyRepairPlanFile(
+        rawText,
+        parseRepairPlanFile(fs.readFileSync(options.apply, 'utf8')),
+        policy.audit,
+        policy.weights
+      )
+      writeProtected(output, applied.text, options.force)
+      process.stderr
+        .write(`Repair: wrote ${options.output} (${applied.verification.verdict}: ${applied.verification.fixed.length} fixed, ${applied.verification.remaining.length} remaining, ${applied.verification.introduced.length} introduced)
+`)
+      return 0
+    }
+    const { file, report, conflicts } = createRepairPlanFile(
+      rawText,
+      policy.audit,
+      { select: options.select },
+      appVersion,
+      path.basename(input),
+      policy.weights
+    )
+    process.stdout.write(`${report}
+`)
+    for (const conflict of conflicts)
+      process.stderr.write(`Conflict: ${conflict.reason}
+`)
+    if (options.plan) {
+      writeProtected(
+        options.plan,
+        `${JSON.stringify(file, null, 2)}
+`,
+        options.force
+      )
+      process.stderr.write(`Repair: wrote plan ${options.plan} for input sha256 ${file.input.sha256.slice(0, 12)}
+`)
+    }
+    process.stderr.write('Repair: dry run, no source file was written.\n')
+    return conflicts.length ? 1 : 0
+  } catch (error) {
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}
+`)
+    return error instanceof RepairPlanError || error instanceof RepairConflictError ? 1 : 2
+  }
+}
+
 function runDoctor(argv: string[]): number {
   let json = false
   let strict = false
@@ -909,6 +1048,7 @@ export function main(argv: string[]): number {
   const appVersion = readVersion()
   if (argv[0] === 'diff') return runDiff(argv.slice(1), appVersion)
   if (argv[0] === 'doctor') return runDoctor(argv.slice(1))
+  if (argv[0] === 'repair') return runRepair(argv.slice(1), appVersion)
   let options: ReturnType<typeof parseArgs>
   try {
     options = parseArgs(argv)
@@ -999,7 +1139,9 @@ export function main(argv: string[]): number {
     )
     if (options.rebaseBaseline && previousBaseline) {
       const delta = baselineDelta(previousBaseline.entries, baseline.entries)
-      process.stderr.write(`Rebase: ${delta.added.length ? `adds ${delta.added.join(', ')}` : 'adds nothing'}; ${delta.removed.length ? `removes ${delta.removed.join(', ')}` : 'removes nothing'}\n`)
+      process.stderr.write(
+        `Rebase: ${delta.added.length ? `adds ${delta.added.join(', ')}` : 'adds nothing'}; ${delta.removed.length ? `removes ${delta.removed.join(', ')}` : 'removes nothing'}\n`
+      )
     }
     if (existing) {
       const change = compareBaselines(existing.entries, baseline.entries)
@@ -1007,7 +1149,9 @@ export function main(argv: string[]): number {
       // A governed run in CI does not update the accepted findings by itself: that is a reviewed decision.
       const governed = files.some((file) => file.ctx.provenance?.policy.mode === 'governed')
       if (governed && isCi() && (change.added.length > 0 || change.blanket)) {
-        process.stderr.write('Error: this deployment is governed, so a baseline that accepts more findings needs review. Propose it in PostScope or commit it through review.\n')
+        process.stderr.write(
+          'Error: this deployment is governed, so a baseline that accepts more findings needs review. Propose it in PostScope or commit it through review.\n'
+        )
         return 2
       }
     }

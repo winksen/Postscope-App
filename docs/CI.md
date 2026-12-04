@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.4.21
+        uses: winksen/Postscope-App@v0.4.22
         with:
           path: collections
           fail-on: critical
@@ -270,3 +270,7 @@ Every JSON, SARIF, Markdown and HTML report carries an input manifest in its pro
 ## Baseline binding
 
 A baseline written by `--write-baseline` (version 2) records the collection names, the analysis policy digests and the ruleset it was written with. A baseline written for another collection is refused (exit 2), so it cannot hide findings elsewhere. When the effective policy changed (a rule disabled, a severity changed), the baseline is refused until it is replaced on purpose with `--rebase-baseline <file>`, which prints the occurrences it adds and removes by rule. A different ruleset only warns, because findings from new rules then show as new. A legacy version 1 file still works, with a warning and `baseline.binding: "unbound"` in the JSON report.
+
+## Repair plans for repositories
+
+`postscope repair <collection.json>` is a dry run: it prints the exact masked field changes and writes nothing. `--plan plan.json` also writes a nonsecret plan (fix ids, masked changes, the sha256 of the input and the policy digest). Review the plan in a pull request, then apply it with `postscope repair <collection.json> --apply plan.json --output fixed.json`. Applying is refused (exit 1) when the collection or the policy changed since the plan was made, when a fix no longer exists, when conflicting fixes were not resolved, or when the repaired output fails verification. Existing plan and output files are not overwritten without `--force`, and the source file is replaced only with `--in-place --force`.
