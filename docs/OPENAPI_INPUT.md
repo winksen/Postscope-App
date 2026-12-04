@@ -27,3 +27,12 @@ PostScope reads an OpenAPI 3.0 or 3.1 document from a local file, as JSON or YAM
 - **Nothing is dropped silently**: a reference that cannot be resolved (`network`, `outside-root`, `missing`, `cycle`, `depth`, `limit`, `invalid`, `pointer`) stays in the result as its `{ $ref }` and has a diagnostic with its location. `complete` is true only when there are none.
 
 JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.
+
+## Matching requests to operations
+
+`matchOperations(api, requests, { bindings })` (`src/lib/openapi/match.ts`) pairs each collection request with an operation by method and normalized path. It never guesses.
+
+- **Base URLs** are bound explicitly: `{ baseUrl: 'https://api.example.com/v1' }` says what `{{baseUrl}}` means. A variable with no binding is `unmatched` (`unbound-variable`) and named in `unboundVariables`. Absolute URLs must fit a declared server (server variables match any value) and the server path prefix is removed; a relative URL is matched as written.
+- **Paths**: segments are compared one by one. `{petId}` matches any segment, `{name}.json` matches by its fixed text, `:id` and `{{variable}}` in a request are dynamic, trailing slashes, queries and percent encoding are normalized.
+- **Results**: `exact`; `probable` (one operation fits only if a dynamic segment is read as fixed text, with the assumption stated); `ambiguous` (several fit, all listed for a person to choose, for example `/pets/mine` and `/pets/{petId}` for `/pets/{{ref}}`); `unmatched` with a reason (`no-operation`, `method-mismatch` with the allowed methods, `server-mismatch`, `unbound-variable`, `invalid-url`). For a static path the operation with the fixed segment wins over the parameter, as the OpenAPI specification defines.
+- **Coverage**: `uncovered` lists the operations no request reaches exactly or probably; `clarifications` has one line for each decision that needs a person.
