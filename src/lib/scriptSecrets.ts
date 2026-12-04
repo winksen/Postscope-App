@@ -1,3 +1,4 @@
+import { leadingExpression, readBindings, resolveExpression, widestPiece } from './scriptConstants'
 import { AUTH_HEADER_SCHEME, SESSION_COOKIE, TOKEN_HEADER, findSecretPatterns, isLikelySecretValue, isSensitiveKey } from './secretPatterns'
 
 /**
@@ -28,6 +29,10 @@ const HEADER_STRING = /pm\.request\.headers\.(?:add|upsert)\s*\(\s*(['"`])([A-Za
 const BTOA = /\bbtoa\s*\(\s*(['"`])([^'"`\n:$\s]{1,64}):([^'"`\n]{6,})\1\s*\)/g
 const BUFFER_BASE64 =
   /\bBuffer\.from\s*\(\s*(['"`])([^'"`\n:$\s]{1,64}):([^'"`\n]{6,})\1[^)\n]{0,40}\)\s*\.toString\(\s*['"`]base64['"`]\s*\)/g
+
+/** `pm.environment.set(<expr>, <expr>)` where either side may be a binding or a concatenation. */
+const SET_EXPR = /pm\.(?:environment|collectionVariables|globals|variables|iterationData)\.set\(\s*([^,\n)]{1,120}),\s*([^\n]{1,400})/g
+const KEY_VALUE_EXPR = /\bkey\s*:\s*([^,\n{}]{1,120}),[^{}]{0,120}?\bvalue\s*:\s*([^\n]{1,400})/g
 
 const AUTHORIZATION_HEADER = /^(?:proxy-)?authorization$/i
 
@@ -102,6 +107,30 @@ export function findScriptSecrets(source: string | undefined | null, patternLimi
   }
   for (const pattern of [ASSIGNMENT, PROPERTY]) {
     for (const match of source.matchAll(pattern)) addNamed(match[1], match[3], literalStart(match, match[3]))
+  }
+  // Bounded constant propagation: aliases, concatenation and template literals built from known literals. Unknown parts
+  // leave the value unresolved, and an unresolved value is never reported.
+  const { map: bindings } = readBindings(source)
+  const addResolved = (name: string, raw: string, base: number, label?: string) => {
+    const expr = leadingExpression(raw)
+    const resolved = resolveExpression(expr, base, bindings)
+    if (!resolved) return
+    const classified = label
+      ? isSensitiveKey(name) && isLikelySecretValue(resolved.value)
+        ? { label }
+        : null
+      : classifyNamedLiteral(name, resolved.value)
+    const piece = classified ? widestPiece(resolved) : null
+    if (!classified || !piece) return
+    add({ label: `${classified.label} (resolved)`, value: source.slice(piece.start, piece.end), start: piece.start, end: piece.end })
+  }
+  for (const match of source.matchAll(SET_EXPR)) {
+    const key = resolveExpression(leadingExpression(match[1]), (match.index ?? 0) + match[0].indexOf(match[1]), bindings)
+    if (key) addResolved(key.value, match[2], (match.index ?? 0) + match[0].length - match[2].length, `sets ${key.value}`)
+  }
+  for (const match of source.matchAll(KEY_VALUE_EXPR)) {
+    const key = resolveExpression(leadingExpression(match[1]), (match.index ?? 0) + match[0].indexOf(match[1]), bindings)
+    if (key) addResolved(key.value, match[2], (match.index ?? 0) + match[0].length - match[2].length)
   }
   for (const secret of findSecretPatterns(source, patternLimit)) {
     add({ label: secret.label, value: secret.match, start: secret.index, end: secret.index + secret.match.length })

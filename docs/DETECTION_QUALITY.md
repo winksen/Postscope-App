@@ -14,3 +14,9 @@ Run it with `npm run corpus`. It prints true positives, false positives, false n
 ## Adding a case
 
 Add an object to `CORPUS` with a unique `id`, a `location`, a `platform`, a builder, and either `expect` (rules that must report) or `forbid` plus a `rationale` (why the shape is not a finding). Never paste a real value.
+
+## Script analysis limits
+
+Scripts are read as text and never executed. `src/lib/scriptConstants.ts` follows `const`, `let` and `var` bindings built from string literals, template literals and other resolved bindings, so a secret behind an alias, a concatenation or a computed key is still reported (the finding points at the literal that holds the secret, and redaction removes that literal). The provider-pattern scan remains as a fallback.
+
+Not followed, and therefore never reported from a resolved value: function calls, property reads (`pm.environment.get(...)`, `pm.response.json()`), loops and conditionals, names declared more than once or assigned again, escape sequences, `eval` and dynamic `require`. Scripts over 200,000 characters skip propagation, at most 300 bindings are read per script, and an expression is limited to 24 terms. Scripts that use dynamic constructs are listed as a partial analysis in the coverage summary.

@@ -346,6 +346,62 @@ export const CORPUS: CorpusCase[] = [
     forbid: ['SECRET_IN_SCRIPT', 'HARDCODED_TOKEN'],
     rationale: 'The token is read at run time from the environment; the script stores no literal.',
   },
+  {
+    id: 'script-alias-secret',
+    location: 'script',
+    platform: 'generic',
+    description: 'A literal secret stored in a constant and assigned through an alias.',
+    collection: () =>
+      collection('Alias', [
+        request(
+          'Alias',
+          { url: 'https://api.example.com/items' },
+          {
+            event: [
+              {
+                listen: 'prerequest',
+                script: { exec: [`const seed = '${FAKE.refreshToken}'`, 'const alias = seed', "pm.environment.set('accessToken', alias)"] },
+              },
+            ],
+          }
+        ),
+      ]),
+    expect: ['SECRET_IN_SCRIPT'],
+    forbid: [],
+  },
+  {
+    id: 'script-dynamic-value',
+    location: 'script',
+    platform: 'generic',
+    description: 'A script that builds a header from a value fetched at run time.',
+    collection: () =>
+      collection(
+        'Dynamic',
+        [
+          request(
+            'Dynamic',
+            { url: 'https://api.example.com/items' },
+            {
+              event: [
+                {
+                  listen: 'prerequest',
+                  script: {
+                    exec: [
+                      "const t = 'Bearer ' + pm.environment.get('token')",
+                      "pm.request.headers.add({ key: 'Authorization', value: t })",
+                    ],
+                  },
+                },
+              ],
+            }
+          ),
+        ],
+        { auth: bearerAuth }
+      ),
+    expect: [],
+    forbid: ['SECRET_IN_SCRIPT', 'HARDCODED_TOKEN'],
+    rationale: 'The token is read from the environment at run time; the script only concatenates a scheme with an unknown value.',
+  },
   // Identity platforms.
   {
     id: 'okta-implicit-grant',
