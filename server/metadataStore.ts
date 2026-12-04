@@ -388,6 +388,27 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX service_tokens_project ON service_tokens (project_id, created_at)')
     },
   },
+  {
+    version: 18,
+    up(tx) {
+      // Scan summaries reported by CI. No collection content is stored, only what the ingestion schema allows. A retry with
+      // the same idempotency key finds the first row instead of adding one.
+      tx.run(`CREATE TABLE ci_scans (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        token_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        body_digest TEXT NOT NULL,
+        trust TEXT NOT NULL,
+        trust_reason TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        findings TEXT NOT NULL,
+        received_at INTEGER NOT NULL,
+        UNIQUE (project_id, idempotency_key)
+      )`)
+      tx.run('CREATE INDEX ci_scans_project ON ci_scans (project_id, received_at)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

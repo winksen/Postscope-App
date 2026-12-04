@@ -19,6 +19,7 @@ export type AuditAction =
   | 'bulk.triage'
   | 'rotation.record'
   | 'service_token.create'
+  | 'ingest.scan'
   | 'service_token.rotate'
   | 'service_token.revoke'
   | 'exception.request'

@@ -36,6 +36,7 @@ import {
   setOwnershipRules,
 } from './occurrenceStore'
 import { reviewGateFor } from './reviewStore'
+import { listCiScans } from './ciScans'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
@@ -72,7 +73,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -127,6 +128,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
@@ -353,6 +355,17 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
   await authorize(actor, projectId, 'collection.list')
   sweepExpired(projectId)
   sendJson(res, 200, decisionEvidence(projectId))
+  return true
+}
+
+/** `GET /api/projects/:id/ci-scans`: scan summaries reported by CI, each with its trust label. Counts and coordinates only. */
+async function handleCiScans(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  sendJson(res, 200, { scans: listCiScans(projectId) })
   return true
 }
 
