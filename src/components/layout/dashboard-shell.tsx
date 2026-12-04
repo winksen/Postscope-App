@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AppSidebar, type NavId } from './app-sidebar'
 import { AppHeader, type EnvironmentOption, type ExportFormat } from './app-header'
 import { cn } from '@/lib/utils'
+import { GuidedWalkthrough } from '../GuidedWalkthrough'
 
 interface DashboardShellProps {
   issueCount: number
@@ -128,7 +129,10 @@ export function DashboardShell({
         )}
         style={{ paddingLeft: sidebarW }}
       >
-        <div className={cn('px-4 py-5 sm:px-5 lg:px-6 lg:py-6', active === 'requests' && 'h-full overflow-hidden')}>{children}</div>
+        <div className={cn('px-4 py-5 sm:px-5 lg:px-6 lg:py-6', active === 'requests' && 'h-full overflow-hidden')}>
+          {active !== 'requests' && <GuidedWalkthrough />}
+          {children}
+        </div>
       </main>
     </div>
   )

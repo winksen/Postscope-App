@@ -1,4 +1,5 @@
 import { CheckCircle, ArrowSquareOut, FunnelSimple, Info, ShieldWarning, Warning, X } from '@phosphor-icons/react'
+import { recordWalkthroughEvent } from '../lib/walkthrough'
 import { confidenceLine, explainRule } from '../lib/ruleExplanations'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { FindingEvidence } from '../components/FindingEvidence'
@@ -64,7 +65,10 @@ export function SecurityPage({ parsed, findings, suppressed = [], score, search,
   const showingSuppressed = view === 'suppressed' && suppressed.length > 0
   const shown = showingSuppressed ? suppressed : findings
   const detail: Finding | null = (location.finding && shown.find((f) => f.ruleId === location.finding)) || null
-  const setDetail = (finding: Finding | null) => update({ finding: finding?.ruleId }, finding === null)
+  const setDetail = (finding: Finding | null) => {
+    if (finding) recordWalkthroughEvent('evidence')
+    update({ finding: finding?.ruleId }, finding === null)
+  }
   const filtered = shown.filter((f) => {
     if (ruleFilter && f.ruleId !== ruleFilter) return false
     if (severityFilter !== 'all' && f.severity !== severityFilter) return false

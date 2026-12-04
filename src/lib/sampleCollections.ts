@@ -1,3 +1,5 @@
+import { markSampleLoaded } from './walkthrough'
+
 export const SAMPLE_COLLECTIONS = [
   {
     id: 'default',
@@ -59,5 +61,6 @@ export async function loadSampleCollection(id: SampleCollectionId): Promise<stri
     throw new Error(`Failed to load sample collection (${response.status})`)
   }
   const json = await response.json()
+  markSampleLoaded(selected.id)
   return JSON.stringify(json)
 }

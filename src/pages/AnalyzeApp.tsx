@@ -71,6 +71,7 @@ import { getPolicy } from '../lib/teamApi'
 import { getSelectedProject } from '../lib/teamProject'
 import { resolveEnabledPacks } from '../lib/rulePacks'
 import { buildCoverage } from '../lib/coverage'
+import { clearSampleMarker } from '../lib/walkthrough'
 import { analysisLimits } from '../lib/analysisLimits'
 import { detectIdentitySignals } from '../lib/iam/signals'
 import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
@@ -568,6 +569,7 @@ export function AnalyzeApp({
           return
         }
       }
+      clearSampleMarker()
       setLandingLoading(true)
       Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() })))
         .then((loaded) => {
@@ -659,6 +661,7 @@ export function AnalyzeApp({
   )
 
   const handleAnalyzeAnother = useCallback(() => {
+    clearSampleMarker()
     analysisSeq.current += 1
     viewGeneration.current += 1
     importController.current?.abort()

@@ -14,6 +14,7 @@ import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../l
 import { simulateRepair } from '../lib/repairSimulation'
 import { buildRepairDiff, repairDiffReport } from '../lib/repairDiff'
 import { verifyRepairedCollection, type RepairVerification } from '../lib/repairVerification'
+import { recordWalkthroughEvent } from '../lib/walkthrough'
 import { downloadTextFile } from '../lib/download'
 import { applyCheckedRepairs, detectRepairConflicts, effectiveSelection, unresolvedConflicts } from '../lib/repairConflicts'
 import { useRepairPlan } from '../hooks/use-repair-plan'
@@ -323,6 +324,7 @@ function RepairWorkspace({
 
   const handleExport = () => {
     downloadCollectionJson(`${parsed.name}-repaired`, rawJson)
+    recordWalkthroughEvent('download')
   }
 
   const handleReset = async () => {
