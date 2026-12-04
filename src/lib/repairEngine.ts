@@ -1381,10 +1381,22 @@ function patchDescriptions(
   return { changed, skipped }
 }
 
+/** Requests the reviewer left out of a fix, by fix id. A fix without an entry applies to every request it lists. */
+export type RequestExclusions = ReadonlyMap<string, ReadonlySet<string>>
+
+/** The fix restricted to the requests that were not excluded. Fixes without request targets are unchanged. */
+export function narrowFix(fix: RepairFix, excluded: RequestExclusions | undefined): RepairFix {
+  const out = excluded?.get(fix.id)
+  if (!out?.size || fix.affectedRequests.length === 0) return fix
+  const affectedRequests = fix.affectedRequests.filter((target) => !out.has(target.requestId))
+  return { ...fix, affectedRequests, affectedRequestCount: affectedRequests.length }
+}
+
 export function applyRepairPlan(
   rawJson: unknown,
   selectedFixIds: string[],
-  plan: RepairPlan
+  plan: RepairPlan,
+  excluded?: RequestExclusions
 ): {
   fixedJson: unknown
   applied: AppliedRepair[]
@@ -1395,8 +1407,13 @@ export function applyRepairPlan(
   const applied: AppliedRepair[] = []
   const skipped: SkippedRepair[] = []
 
-  for (const fix of plan.fixes) {
-    if (!selected.has(fix.id)) continue
+  for (const planned of plan.fixes) {
+    if (!selected.has(planned.id)) continue
+    const fix = narrowFix(planned, excluded)
+    if (planned.affectedRequests.length > 0 && fix.affectedRequests.length === 0) {
+      skipped.push({ fixId: fix.id, title: fix.title, reason: 'Every request was left out of this fix.' })
+      continue
+    }
     if (fix.status !== 'auto') {
       skipped.push({ fixId: fix.id, title: fix.title, reason: 'Manual-review fixes cannot be applied automatically.' })
       continue

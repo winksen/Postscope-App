@@ -10,7 +10,8 @@ import {
 import { StatCard } from '../components/StatCard'
 import type { Finding } from '../lib/auditor'
 import type { ParsedCollection } from '../lib/parser'
-import { calculateScore, type ScoreBreakdown } from '../lib/scorer'
+import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../lib/scorer'
+import { simulateRepair } from '../lib/repairSimulation'
 import {
   applyRepairPlan,
   createRepairPlan,
@@ -66,6 +67,8 @@ function riskVariant(risk: RepairRiskLevel): 'success' | 'warning' | 'critical' 
   return 'outline'
 }
 
+const NO_REQUESTS: ReadonlySet<string> = new Set()
+
 function countBySeverity(findings: Finding[]): Record<Finding['severity'], number> {
   return {
     critical: findings.filter((finding) => finding.severity === 'critical').length,
@@ -80,7 +83,19 @@ function scoreTone(score: number): string {
   return 'text-destructive-text'
 }
 
-function FixRow({ fix, selected, onToggle }: { fix: RepairFix; selected: boolean; onToggle: (checked: boolean) => void }) {
+function FixRow({
+  fix,
+  selected,
+  onToggle,
+  excluded,
+  onToggleRequest,
+}: {
+  fix: RepairFix
+  selected: boolean
+  onToggle: (checked: boolean) => void
+  excluded: ReadonlySet<string>
+  onToggleRequest: (requestId: string, include: boolean) => void
+}) {
   const isManual = fix.status === 'manual'
 
   return (
@@ -127,6 +142,26 @@ function FixRow({ fix, selected, onToggle }: { fix: RepairFix; selected: boolean
           </div>
         )}
 
+        {!isManual && selected && fix.affectedRequests.length > 1 && (
+          <details className="rounded-lg bg-muted/30 px-3 py-2 text-xs">
+            <summary className="cursor-pointer text-muted-foreground">
+              Choose requests ({fix.affectedRequests.length - excluded.size} of {fix.affectedRequests.length} included)
+            </summary>
+            <ul className="mt-2 max-h-48 space-y-1 overflow-auto">
+              {fix.affectedRequests.map((target) => (
+                <li key={target.requestId} className="flex items-center gap-2">
+                  <Checkbox
+                    checked={!excluded.has(target.requestId)}
+                    onCheckedChange={(checked) => onToggleRequest(target.requestId, checked === true)}
+                    aria-label={`Include ${target.requestName} in ${fix.title}`}
+                  />
+                  <span className="truncate">{target.requestName}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="uppercase">{fix.category}</span>
           <span className="text-muted-foreground/40">/</span>
@@ -150,6 +185,7 @@ export function RepairPage({
   const rawObject = useMemo(() => JSON.parse(rawJson) as unknown, [rawJson])
   const plan = useMemo(() => createRepairPlan(rawObject, parsed, findings), [rawObject, parsed, findings])
   const [selected, setSelected] = useState<Set<string>>(() => new Set(plan.defaultSelectedFixIds))
+  const [excluded, setExcluded] = useState<Map<string, Set<string>>>(() => new Map())
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all')
   const [applying, setApplying] = useState(false)
@@ -162,12 +198,13 @@ export function RepairPage({
 
   useEffect(() => {
     setSelected(new Set(plan.defaultSelectedFixIds))
+    setExcluded(new Map())
   }, [plan.defaultSelectedFixIds])
 
   const selectedFixes = plan.fixes.filter((fix) => selected.has(fix.id) && fix.status === 'auto')
-  const selectedFindingIds = new Set(selectedFixes.map((fix) => fix.sourceFindingId))
-  const estimatedFindings = findings.filter((finding) => !selectedFindingIds.has(finding.id))
-  const estimatedScore = calculateScore(parsed, estimatedFindings)
+  const simulation = useMemo(() => simulateRepair(findings, plan.fixes, selected, excluded), [findings, plan.fixes, selected, excluded])
+  const estimatedFindings = simulation.remaining
+  const estimatedScore = calculateScore(parsed, estimatedFindings, getActiveScoreWeights())
   const beforeCounts = countBySeverity(findings)
   const estimatedCounts = countBySeverity(estimatedFindings)
   const hasRepairsApplied = rawJson !== originalRawJson
@@ -182,6 +219,18 @@ export function RepairPage({
     category,
     fixes: filteredFixes.filter((fix) => fix.category === category),
   })).filter((group) => group.fixes.length > 0)
+
+  const toggleRequest = (fixId: string, requestId: string, include: boolean) => {
+    setExcluded((current) => {
+      const next = new Map(current)
+      const out = new Set(next.get(fixId) ?? [])
+      if (include) out.delete(requestId)
+      else out.add(requestId)
+      if (out.size) next.set(fixId, out)
+      else next.delete(fixId)
+      return next
+    })
+  }
 
   const toggleFix = (fixId: string, checked: boolean) => {
     setSelected((current) => {
@@ -201,7 +250,7 @@ export function RepairPage({
   const handleApply = async () => {
     setApplying(true)
     try {
-      const result = applyRepairPlan(rawObject, [...selected], plan)
+      const result = applyRepairPlan(rawObject, [...selected], plan, excluded)
       const nextRawJson = JSON.stringify(result.fixedJson, null, 2)
       const next = await onApplyRepairedCollection(nextRawJson)
       setLastRun({
@@ -390,7 +439,14 @@ export function RepairPage({
                       </Badge>
                     </div>
                     {group.fixes.map((fix) => (
-                      <FixRow key={fix.id} fix={fix} selected={selected.has(fix.id)} onToggle={(checked) => toggleFix(fix.id, checked)} />
+                      <FixRow
+                        key={fix.id}
+                        fix={fix}
+                        selected={selected.has(fix.id)}
+                        onToggle={(checked) => toggleFix(fix.id, checked)}
+                        excluded={excluded.get(fix.id) ?? NO_REQUESTS}
+                        onToggleRequest={(requestId, include) => toggleRequest(fix.id, requestId, include)}
+                      />
                     ))}
                   </section>
                 ))
@@ -432,6 +488,19 @@ export function RepairPage({
                 </div>
               ))}
             </div>
+            {selectedFixes.length > 0 && (
+              <div className="space-y-1 text-xs text-muted-foreground" data-testid="repair-estimate-notes">
+                {simulation.partial.map((item) => (
+                  <p key={item.findingId}>
+                    {item.findingId}: {item.fixed} fixed, {item.remaining} request{item.remaining === 1 ? '' : 's'} still affected.
+                  </p>
+                ))}
+                {simulation.uncertain.length > 0 && (
+                  <p>Estimate assumes the fix for {simulation.uncertain.join(', ')} clears every request it was raised for.</p>
+                )}
+                <p>The estimate cannot know which fixes will be skipped; the re-analysis after applying is the result that counts.</p>
+              </div>
+            )}
 
             {lastRun && (
               <>
