@@ -12,6 +12,8 @@ import type { Finding } from '../lib/auditor'
 import type { ParsedCollection } from '../lib/parser'
 import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../lib/scorer'
 import { simulateRepair } from '../lib/repairSimulation'
+import { buildRepairDiff, repairDiffReport } from '../lib/repairDiff'
+import { downloadTextFile } from '../lib/download'
 import { useRepairPlan } from '../hooks/use-repair-plan'
 import {
   applyRepairPlan,
@@ -230,6 +232,21 @@ function RepairWorkspace({
     category,
     fixes: filteredFixes.filter((fix) => fix.category === category),
   })).filter((group) => group.fixes.length > 0)
+
+  const [showDiff, setShowDiff] = useState(false)
+  const diff = useMemo(
+    () =>
+      showDiff
+        ? buildRepairDiff(
+            JSON.parse(rawJson) as unknown,
+            plan,
+            [...selected],
+            excluded,
+            (parsed.environments ?? []).map((environment) => environment.name)
+          )
+        : null,
+    [showDiff, rawJson, plan, selected, excluded, parsed.environments]
+  )
 
   const toggleRequest = (fixId: string, requestId: string, include: boolean) => {
     setExcluded((current) => {
@@ -512,6 +529,52 @@ function RepairWorkspace({
                 <p>The estimate cannot know which fixes will be skipped; the re-analysis after applying is the result that counts.</p>
               </div>
             )}
+
+            <div className="space-y-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => setShowDiff((value) => !value)}
+                aria-expanded={showDiff}
+              >
+                {showDiff ? 'Hide field changes' : 'Review field changes'}
+              </Button>
+              {diff && (
+                <div className="space-y-2 text-xs" data-testid="repair-diff">
+                  <p className="text-muted-foreground">
+                    {diff.entries.length} changed field{diff.entries.length === 1 ? '' : 's'}
+                    {diff.truncated ? ' (list truncated)' : ''}. Literal values are shown by length only.
+                  </p>
+                  <div className="max-h-72 overflow-auto rounded-lg bg-muted/30 p-2 font-mono">
+                    {diff.entries.map((entry, index) => (
+                      <div key={`${entry.fixId}-${entry.pointer}-${index}`} className="py-0.5">
+                        <span className="uppercase text-muted-foreground">{entry.operation}</span> {entry.pointer}
+                        {entry.before !== undefined ? <span className="text-muted-foreground"> {entry.before}</span> : null}
+                        {entry.after !== undefined ? (
+                          <span>
+                            {' '}
+                            {'->'} {entry.after}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => void navigator.clipboard?.writeText(repairDiffReport(diff))}>
+                      Copy
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => downloadTextFile(`${parsed.name}-repair-preview.txt`, repairDiffReport(diff))}
+                    >
+                      Download
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {lastRun && (
               <>
