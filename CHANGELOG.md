@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.14
+
+- Bound approvals to an exact input and policy revision
+- Recorded immutable review decisions and marked changed approvals stale
+- Added a review gate that refuses a stale or withdrawn approval
+
 ## V0.4.13
 
 - Showed disabled, skipped, suppressed and unresolved checks beside results

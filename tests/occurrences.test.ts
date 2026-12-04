@@ -862,3 +862,72 @@ test('policy changes are drafted, reviewed by someone else, activated with a rec
     404
   )
 })
+
+test('a review decision is bound to the exact revision, scan and policy, and a stale approval never passes the gate', async () => {
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev@example.com', actorId: actorId('proxy', 'rev@example.com') },
+    'reviewer',
+    'test'
+  )
+  const { first } = await twoRevisions()
+  await post(first.id, [occ(1)])
+  const reviews = `/api/collections/${first.id}/reviews?project=${projectA}`
+  const gate = () => call(`/api/collections/${first.id}/reviews/gate?project=${projectA}`, 'view@example.com')
+  const decide = (decision: string, as = 'rev@example.com', note?: string) =>
+    call(reviews, as, { method: 'POST', body: { decision, note } })
+
+  assert.equal((await gate()).json.pass, false, 'no decision yet')
+  assert.equal((await decide('approve', 'dev@example.com')).status, 403, 'a contributor cannot decide')
+  assert.equal((await decide('reject')).status, 400, 'a refusal needs a reason')
+  const approved = await decide('approve')
+  assert.equal(approved.status, 201, JSON.stringify(approved.json))
+  assert.equal(approved.json.snapshot.revision, 2, 'the newest revision of the logical collection')
+  assert.match(approved.json.snapshotDigest, /^[0-9a-f]{32}$/)
+  const passing = (await gate()).json
+  assert.equal(passing.pass, true, JSON.stringify(passing))
+  assert.deepEqual((await call(reviews, 'view@example.com')).json.reviews[0].stale, [])
+
+  // A policy change makes the approval stale and the gate refuses it.
+  assert.equal(
+    (
+      await call(`/api/projects/${projectA}/policy`, 'admin@example.com', {
+        method: 'PUT',
+        body: { policy: { disabledRules: [RULE] } },
+        ifMatch: '0',
+      })
+    ).status,
+    200
+  )
+  const afterPolicy = (await gate()).json
+  assert.equal(afterPolicy.pass, false)
+  assert.match(afterPolicy.reason, /stale: the project policy changed/)
+  const listed = (await call(reviews, 'view@example.com')).json.reviews[0]
+  assert.ok(listed.stale.length > 0)
+  assert.equal(listed.snapshot.policyDigest, 'none', 'the record itself never changes')
+
+  // A new decision on the new state passes again; a changed scan makes it stale; a later refusal withdraws it.
+  assert.equal((await decide('approve')).status, 201)
+  assert.equal((await gate()).json.pass, true)
+  await post(first.id, [occ(1), occ(2)])
+  assert.match((await gate()).json.reason, /the scan results changed/)
+  await decide('approve')
+  assert.equal((await gate()).json.pass, true)
+  assert.equal((await decide('reject', 'admin@example.com', 'regression found')).status, 201)
+  assert.equal((await gate()).json.pass, false)
+  assert.match((await gate()).json.reason, /refused/)
+  assert.equal((await call(reviews, 'view@example.com')).json.reviews.length, 4)
+
+  // A new revision of the collection makes the previous approval stale.
+  await decide('approve')
+  await call(`/api/collections?project=${projectA}`, 'dev@example.com', {
+    method: 'POST',
+    body: { rawJson: collection('Billing', 'https://c.example.com'), name: 'Billing', collectionId: first.collectionId },
+  })
+  assert.match((await gate()).json.reason, /newer revision/)
+  assert.equal(
+    (await call(`/api/collections/${first.id}/reviews?project=${projectB}`, 'admin@example.com')).status,
+    404,
+    'another project cannot read them'
+  )
+})

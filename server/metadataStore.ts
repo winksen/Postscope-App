@@ -325,6 +325,26 @@ export const MIGRATIONS: Migration[] = [
       tx.run('ALTER TABLE policy_history ADD COLUMN review_summary TEXT')
     },
   },
+  {
+    version: 15,
+    up(tx) {
+      // Review decisions are append only: the snapshot they name is what was approved, and it never changes.
+      tx.run(`CREATE TABLE review_records (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        collection_id TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        snapshot TEXT NOT NULL,
+        snapshot_digest TEXT NOT NULL,
+        reviewer TEXT NOT NULL,
+        note TEXT,
+        created_at INTEGER NOT NULL
+      )`)
+      tx.run('CREATE INDEX review_records_collection ON review_records (project_id, collection_id, created_at)')
+      tx.run(`CREATE TRIGGER review_records_immutable BEFORE UPDATE ON review_records
+        BEGIN SELECT RAISE(ABORT, 'review records are immutable'); END`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

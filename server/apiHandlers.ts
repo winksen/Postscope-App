@@ -30,6 +30,7 @@ import { CONFLICT_MESSAGE, etag, ifMatch } from './concurrency'
 import { ProjectError, membersOf, roleIn } from './projectStore'
 import { sweepExpired } from './exceptionStore'
 import { findingTimeline } from './findingTimeline'
+import { listReviews, recordReview, reviewGateFor } from './reviewStore'
 import { addNote, listNotes, removeNote } from './findingNotes'
 import { isMember, isOverdue, ownerState, parseDueDate, parseOwner, type FindingOwner } from '../src/lib/findingOwner'
 import {
@@ -197,9 +198,10 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   const actor = requestActor(req)
   try {
     if (actor && (await projectsInUse())) {
-      const withId = /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/occurrences|\/occurrences\/(?:status|owner|notes|timeline))?$/.test(
-        url.pathname
-      )
+      const withId =
+        /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/reviews(?:\/gate)?|\/occurrences|\/occurrences\/(?:status|owner|notes|timeline))?$/.test(
+          url.pathname
+        )
       const action: Action =
         req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT'
           ? 'collection.upload'
@@ -223,13 +225,15 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
     url.pathname.match(
-      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes|occurrences\/timeline)$/
+      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|reviews|reviews\/gate|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes|occurrences\/timeline)$/
     )
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
   const wantsOwner = /\/occurrences\/owner$/.test(url.pathname)
   const wantsNotes = /\/occurrences\/notes$/.test(url.pathname)
   const wantsTimeline = /\/occurrences\/timeline$/.test(url.pathname)
+  const wantsReviews = /\/reviews$/.test(url.pathname)
+  const wantsReviewGate = /\/reviews\/gate$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
@@ -303,6 +307,39 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         { collections: capped ? all.slice(0, LEGACY_LIST_CAP) : all, ...(capped ? { truncated: true, total: all.length } : {}) },
         { Deprecation: 'true', Link: '</api/collections?limit=25>; rel="successor-version"' }
       )
+      return true
+    }
+
+    if (wantsReviews || wantsReviewGate) {
+      const project = currentLibraryProject()
+      if (!project) {
+        sendJson(res, 404, { error: 'Not found' })
+        return true
+      }
+      const recordId = id!.toLowerCase()
+      if (isReadMethod(req.method)) {
+        sendJson(res, 200, wantsReviewGate ? reviewGateFor(project, recordId) : listReviews(project, recordId))
+        return true
+      }
+      if (req.method !== 'POST' || wantsReviewGate) {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+        return true
+      }
+      const actor = requestActor(req)
+      if (!actor) throw new ProjectError(403, 'Review decisions need a signed-in reviewer.')
+      await authorize(actor, project, 'exception.decide')
+      const body = await readJsonBody<{ decision?: unknown; note?: unknown }>(req, 10_000)
+      const record = recordReview(project, recordId, body?.decision, actor.id, body?.note)
+      void recordAudit({
+        action: 'review.decide',
+        id: record.id,
+        target: `${recordId}:${record.decision}`,
+        role: record.snapshotDigest,
+        actor: actor.id,
+        user: actor.subject,
+        ip: getClientIp(req),
+      })
+      sendJson(res, 201, record)
       return true
     }
 
