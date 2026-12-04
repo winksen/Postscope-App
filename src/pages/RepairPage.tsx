@@ -8,11 +8,12 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import { StatCard } from '../components/StatCard'
-import type { Finding } from '../lib/auditor'
+import type { AuditOptions, Finding } from '../lib/auditor'
 import type { ParsedCollection } from '../lib/parser'
 import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../lib/scorer'
 import { simulateRepair } from '../lib/repairSimulation'
 import { buildRepairDiff, repairDiffReport } from '../lib/repairDiff'
+import { verifyRepairedCollection, type RepairVerification } from '../lib/repairVerification'
 import { downloadTextFile } from '../lib/download'
 import { applyCheckedRepairs, detectRepairConflicts, effectiveSelection, unresolvedConflicts } from '../lib/repairConflicts'
 import { useRepairPlan } from '../hooks/use-repair-plan'
@@ -46,6 +47,8 @@ interface RepairPageProps {
   originalRawJson: string
   onApplyRepairedCollection: (rawJson: string) => Promise<RepairApplyResult>
   onResetRepairs: () => Promise<void>
+  /** The effective audit settings, so the check after repairing uses the same policy as the first scan. */
+  auditOptions?: AuditOptions
 }
 
 const CATEGORY_ORDER: Finding['category'][] = ['secrets', 'variables', 'auth', 'identity', 'hygiene']
@@ -188,6 +191,7 @@ function RepairWorkspace({
   originalRawJson,
   onApplyRepairedCollection,
   onResetRepairs,
+  auditOptions,
   plan,
 }: RepairPageProps & { plan: RepairPlan }) {
   const { notify } = useToast()
@@ -201,6 +205,7 @@ function RepairWorkspace({
     skipped: SkippedRepair[]
     beforeScore: number
     afterScore: number
+    verification: RepairVerification
   } | null>(null)
 
   useEffect(() => {
@@ -295,6 +300,15 @@ function RepairWorkspace({
         skipped: result.skipped,
         beforeScore: score.total,
         afterScore: next.score.total,
+        verification: verifyRepairedCollection({
+          before: JSON.parse(rawJson) as unknown,
+          after: result.fixedJson,
+          beforeFindings: findings,
+          audit: auditOptions ?? {},
+          plan,
+          selectedFixIds: result.selection,
+          skipped: result.skipped,
+        }),
       })
     } catch (error) {
       console.error(error)
@@ -623,6 +637,29 @@ function RepairWorkspace({
                     <p className="mt-1 text-xs text-muted-foreground">
                       Actual score moved from {lastRun.beforeScore}/100 to {lastRun.afterScore}/100 after re-analysis.
                     </p>
+                  </div>
+                  <div className="rounded-lg bg-muted/30 px-3 py-2 text-xs" data-testid="repair-verification">
+                    <p className="font-medium">
+                      {lastRun.verification.verdict === 'verified'
+                        ? 'Verified: nothing remains and nothing was introduced'
+                        : lastRun.verification.verdict === 'incomplete'
+                          ? 'Not fully verified'
+                          : 'Verification failed'}
+                    </p>
+                    <p className="mt-1 text-muted-foreground">
+                      {lastRun.verification.fixed.length} fixed, {lastRun.verification.remaining.length} remaining,{' '}
+                      {lastRun.verification.introduced.length} introduced, {lastRun.verification.unverified.length} unverified.
+                    </p>
+                    {lastRun.verification.reasons.map((reason) => (
+                      <p key={reason} className="text-muted-foreground">
+                        {reason}
+                      </p>
+                    ))}
+                    {lastRun.verification.residual.slice(0, 5).map((item) => (
+                      <p key={item.pointer} className="font-mono text-muted-foreground">
+                        {item.pointer} ({item.reason}, {item.length} characters)
+                      </p>
+                    ))}
                   </div>
                   {lastRun.applied.slice(0, 3).map((item) => (
                     <p key={item.fixId} className="text-xs text-muted-foreground">

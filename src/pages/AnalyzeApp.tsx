@@ -1092,6 +1092,7 @@ export function AnalyzeApp({
               originalRawJson={originalRawJson || rawJson}
               onApplyRepairedCollection={handleApplyRepairedCollection}
               onResetRepairs={handleResetRepairs}
+              auditOptions={auditOptions}
             />
           )}
           {active === 'score' && <ScorePage score={score} findings={findings} />}
