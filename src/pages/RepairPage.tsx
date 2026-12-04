@@ -280,6 +280,14 @@ function RepairWorkspace({
     setApplying(true)
     try {
       const result = applyCheckedRepairs(JSON.parse(rawJson) as unknown, plan, [...selected], { excluded, resolutions })
+      if (result.invariants.violations.length > 0)
+        notify({
+          variant: 'error',
+          title: 'Repair changed more than it declares',
+          description: `${result.invariants.violations[0]}${result.invariants.violations.length > 1 ? ` (and ${result.invariants.violations.length - 1} more)` : ''}`,
+        })
+      if (result.invariants.unsupportedFormat)
+        notify({ variant: 'error', title: 'Collection format is not fully supported', description: result.invariants.unsupportedFormat })
       const nextRawJson = JSON.stringify(result.fixedJson, null, 2)
       const next = await onApplyRepairedCollection(nextRawJson)
       setLastRun({

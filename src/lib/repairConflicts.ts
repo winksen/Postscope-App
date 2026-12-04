@@ -1,5 +1,6 @@
 import { applyRepairPlan, type RepairFix, type RepairFixKind, type RepairPlan, type RequestExclusions } from './repairEngine'
 import { walk, type RawChange } from './repairDiff'
+import { verifyRepair } from './repairInvariants'
 
 export type ConflictKind = 'overlap' | 'auth' | 'variable'
 
@@ -153,5 +154,6 @@ export function applyCheckedRepairs(
   const open = unresolvedConflicts(conflicts, resolutions)
   if (open.length) throw new RepairConflictError(open)
   const ids = effectiveSelection(selectedFixIds, conflicts, resolutions)
-  return { ...applyRepairPlan(rawJson, ids, orderedPlan(plan), options.excluded), conflicts, selection: ids }
+  const applied = applyRepairPlan(rawJson, ids, orderedPlan(plan), options.excluded)
+  return { ...applied, conflicts, selection: ids, invariants: verifyRepair(rawJson, applied.fixedJson, plan, ids) }
 }
