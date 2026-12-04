@@ -1,5 +1,6 @@
 import type { Finding } from './auditor'
 import { coverageLines, noFindingsText } from './coverage'
+import { confidenceLine, explainRule } from './ruleExplanations'
 import { manifestLines } from './inputManifest'
 import { matrixLines } from './environmentMatrix'
 import type { ParsedRequest } from './parser'
@@ -83,6 +84,7 @@ function renderFinding(finding: Finding, requests: Map<string, ParsedRequest>, e
 <p class="muted small"><code>${escapeHtml(finding.ruleId)}</code> / ${escapeHtml(finding.category)}${refs ? ` / ${refs}` : ''}</p>
 <p>${escapeHtml(finding.description)}</p>
 <p><b>Recommendation:</b> ${escapeHtml(finding.recommendation || rule?.recommendation || '')}</p>
+<p class="muted small"><b>${escapeHtml(confidenceLine(finding.ruleId))}</b> ${escapeHtml(explainRule(finding.ruleId).limits)}</p>
 ${affected}${evidence}${extra}
 </article>`
 }

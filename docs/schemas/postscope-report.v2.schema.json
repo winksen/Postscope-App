@@ -550,6 +550,8 @@
         "title": { "type": "string" },
         "description": { "type": "string" },
         "recommendation": { "type": "string" },
+        "confidence": { "enum": ["high", "medium", "low"] },
+        "basis": { "enum": ["literal", "structure", "pattern", "absence"] },
         "cwe": { "type": "string", "pattern": "^CWE-\\d+$" },
         "owasp": { "type": "string" },
         "pack": { "$ref": "#/definitions/pack" },

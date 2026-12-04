@@ -1,4 +1,5 @@
 import { CheckCircle, ArrowSquareOut, FunnelSimple, Info, ShieldWarning, Warning, X } from '@phosphor-icons/react'
+import { confidenceLine, explainRule } from '../lib/ruleExplanations'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { FindingEvidence } from '../components/FindingEvidence'
 import { StatCard } from '../components/StatCard'
@@ -340,6 +341,12 @@ export function SecurityPage({ parsed, findings, suppressed = [], score, search,
               <div className="rounded-lg bg-muted/45 p-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Recommendation</p>
                 <p className="mt-2 text-sm">{detail.recommendation}</p>
+              </div>
+              <div className="rounded-lg bg-muted/30 p-4" data-testid="rule-explanation">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">How certain is this</p>
+                <p className="mt-2 text-sm font-medium">{confidenceLine(detail.ruleId)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{explainRule(detail.ruleId).limits}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{explainRule(detail.ruleId).applicability}</p>
               </div>
             </div>
           </DialogContent>

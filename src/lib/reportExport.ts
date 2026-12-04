@@ -13,6 +13,7 @@ import { buildHtmlReport } from './htmlReport'
 import { applyReportProfile, type ReportPrivacy } from './reportPrivacy'
 import type { ScanProvenance } from './provenance'
 import { coverageLines, noFindingsText } from './coverage'
+import { confidenceLine, explainRule } from './ruleExplanations'
 import { manifestLines } from './inputManifest'
 import { matrixLines, type EnvironmentMatrix } from './environmentMatrix'
 
@@ -171,6 +172,8 @@ function buildJsonReportBase(ctx: ReportContext): string {
         title: finding.title,
         description: finding.description,
         recommendation: finding.recommendation,
+        confidence: explainRule(finding.ruleId).confidence,
+        basis: explainRule(finding.ruleId).basis,
         cwe: finding.cwe,
         owasp: finding.owasp,
         pack: RULES[finding.ruleId].pack,
@@ -410,6 +413,7 @@ function buildMarkdownReportBase(ctx: ReportContext): string {
       lines.push(`\`${finding.ruleId}\` · ${finding.category}${refs ? ` · ${refs}` : ''}`, '')
       lines.push(escapeMarkdown(finding.description), '')
       lines.push(`**Recommendation:** ${escapeMarkdown(finding.recommendation || rule?.recommendation || '')}`, '')
+      lines.push(`**${confidenceLine(finding.ruleId)}** ${escapeMarkdown(explainRule(finding.ruleId).limits)}`, '')
       if (finding.affected.length) {
         lines.push(`**Affected requests (${finding.affected.length}):**`, '')
         for (const id of finding.affected.slice(0, MAX_MARKDOWN_AFFECTED)) lines.push(`- ${escapeMarkdown(labels.get(id) ?? id)}`)
