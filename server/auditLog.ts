@@ -21,6 +21,7 @@ export type AuditAction =
   | 'exception.decide'
   | 'baseline.propose'
   | 'baseline.decide'
+  | 'policy.decide'
 
 export interface AuditEntry {
   action: AuditAction

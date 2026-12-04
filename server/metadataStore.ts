@@ -302,6 +302,29 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE TABLE baseline_removed (project_id TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY (project_id, fingerprint))')
     },
   },
+  {
+    version: 14,
+    up(tx) {
+      // Policy drafts are kept apart from the active policy; activation records the reviewer and the reviewed summary.
+      tx.run(`CREATE TABLE policy_drafts (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        state TEXT NOT NULL,
+        base_version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        author TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        decided_by TEXT,
+        decided_at INTEGER,
+        note TEXT
+      )`)
+      tx.run('ALTER TABLE policy_history ADD COLUMN reviewed_by TEXT')
+      tx.run('ALTER TABLE policy_history ADD COLUMN draft_id TEXT')
+      tx.run('ALTER TABLE policy_history ADD COLUMN review_summary TEXT')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

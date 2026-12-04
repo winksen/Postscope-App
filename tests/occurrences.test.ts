@@ -766,7 +766,8 @@ test('baseline updates are proposals with a server-computed summary, approved by
   )
 
   assert.equal((await decide(first.json.id, 'approve', 'dev@example.com')).status, 403, 'a contributor cannot approve')
-  assert.equal((await decide(first.json.id, 'reject', 'rev@example.com')).status, 400, 'a refusal needs a reason')
+  const rr = await decide(first.json.id, 'reject', 'rev@example.com')
+  assert.equal(rr.status, 400, JSON.stringify(rr.json))
   const approved = await decide(first.json.id, 'approve', 'rev@example.com')
   assert.equal(approved.status, 200, JSON.stringify(approved.json))
   assert.equal((await call(`/api/projects/${projectA}/baseline`, 'view@example.com')).json.current.entries, 2)
@@ -794,4 +795,70 @@ test('baseline updates are proposals with a server-computed summary, approved by
   assert.equal((await decide(blanket.json.id, 'approve', 'rev@example.com')).status, 403)
   assert.equal((await decide(blanket.json.id, 'approve', 'admin@example.com')).status, 200)
   assert.equal((await call(`/api/projects/${projectA}/baseline`, 'stranger@example.com')).status, 404)
+})
+
+test('policy changes are drafted, reviewed by someone else, activated with a recorded review, and can be rolled back', async () => {
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev@example.com', actorId: actorId('proxy', 'rev@example.com') },
+    'reviewer',
+    'test'
+  )
+  const draft = (policy: unknown, as = 'dev@example.com') =>
+    call(`/api/projects/${projectA}/policy/drafts`, as, { method: 'POST', body: { policy } })
+  const decide = (id: string, decision: string, as: string, note?: string) =>
+    call(`/api/projects/${projectA}/policy/drafts/decision`, as, { method: 'POST', body: { id, decision, note } })
+  const active = async () => (await call(`/api/projects/${projectA}/policy`, 'view@example.com')).json
+
+  const before = await active()
+  assert.equal((await draft({ disabledRules: ['NOT_A_RULE'] })).status, 400)
+  assert.equal((await draft({ disabledRules: [RULE] }, 'view@example.com')).status, 403)
+  const first = await draft({ disabledRules: [RULE] })
+  assert.equal(first.status, 201, JSON.stringify(first.json))
+  assert.deepEqual(first.json.summary.changes, [`Switches off ${RULE}`])
+  assert.deepEqual(first.json.summary.affectedRules, [RULE])
+  assert.equal(typeof first.json.summary.sample.collections, 'number')
+  assert.equal((await active()).version, before.version, 'a draft changes nothing')
+
+  assert.equal((await decide(first.json.id, 'approve', 'dev@example.com')).status, 403, 'a contributor cannot activate')
+  const rr = await decide(first.json.id, 'reject', 'rev@example.com')
+  assert.equal(rr.status, 400, JSON.stringify(rr.json))
+  const approved = await decide(first.json.id, 'approve', 'rev@example.com')
+  assert.equal(approved.status, 200, JSON.stringify(approved.json))
+  assert.equal(approved.json.published.version, (before.version ?? 0) + 1)
+  assert.equal(approved.json.draft.state, 'approved')
+  const entry = (await call(`/api/projects/${projectA}/policy`, 'view@example.com')).json.history[0]
+  assert.equal(entry.reviewedBy, actorId('proxy', 'rev@example.com'))
+  assert.equal(entry.draftId, first.json.id)
+  assert.deepEqual(entry.reviewSummary.affectedRules, [RULE])
+
+  // The author cannot activate their own draft, and a draft made against an older policy cannot be activated.
+  const own = await draft({ disabledRules: [RULE, 'GET_WITH_BODY'] }, 'rev@example.com')
+  assert.equal((await decide(own.json.id, 'approve', 'rev@example.com')).status, 403)
+  const stale = await draft({ severityOverrides: { [RULE]: 'warning' } })
+  assert.equal((await decide(own.json.id, 'approve', 'admin@example.com')).status, 200)
+  const st = await decide(stale.json.id, 'approve', 'admin@example.com')
+  assert.equal(st.status, 409, JSON.stringify(st.json))
+  assert.equal((await decide(stale.json.id, 'reject', 'admin@example.com', 'out of date')).status, 200)
+  const withdrawn = await draft({ disabledRules: [] })
+  assert.equal((await decide(withdrawn.json.id, 'withdraw', 'rev@example.com')).status, 403, 'only the author withdraws')
+  assert.equal((await decide(withdrawn.json.id, 'withdraw', 'dev@example.com')).json.draft.state, 'withdrawn')
+  assert.equal((await call(`/api/projects/${projectA}/policy/drafts`, 'view@example.com')).json.drafts.length >= 4, true)
+
+  // Rollback republishes an earlier document as a new version.
+  const current = await active()
+  assert.equal(
+    (await call(`/api/projects/${projectA}/policy/rollback`, 'rev@example.com', { method: 'POST', body: { version: before.version } }))
+      .status,
+    403
+  )
+  const target = (before.version ?? 0) + 1
+  const back = await call(`/api/projects/${projectA}/policy/rollback`, 'admin@example.com', { method: 'POST', body: { version: target } })
+  assert.equal(back.status, 200, JSON.stringify(back.json))
+  assert.equal(back.json.published.version, current.version + 1)
+  assert.deepEqual((await active()).published.policy.disabledRules, [RULE])
+  assert.equal(
+    (await call(`/api/projects/${projectA}/policy/rollback`, 'admin@example.com', { method: 'POST', body: { version: 999 } })).status,
+    404
+  )
 })

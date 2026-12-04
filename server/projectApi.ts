@@ -9,6 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { createDraft, decideDraft, listDrafts, rollbackPolicy } from './policyDrafts'
 import { approvedBaseline, decideProposal, listProposals, proposeBaseline } from './baselineStore'
 import {
   exceptionNotices,
@@ -56,7 +57,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|notifications|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -105,6 +106,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     const projectId = match?.[1] ? decodeURIComponent(match[1]) : null
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('policy/')) return await handlePolicyReview(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('baseline'))
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
@@ -464,6 +466,77 @@ async function handleViews(req: IncomingMessage, res: ServerResponse, url: URL, 
     return true
   }
   sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST, DELETE' })
+  return true
+}
+
+/**
+ * Reviewed policy changes. `GET/POST .../policy/drafts` lists and creates drafts (a draft never changes the active policy; its
+ * affected rules and sample scan delta are computed on the server). `POST .../policy/drafts/decision` activates (reviewer or
+ * administrator, not the author when separation is required), refuses or withdraws a draft. `POST .../policy/rollback`
+ * (administrators) publishes an earlier version again as a new one.
+ */
+async function handlePolicyReview(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  which: string
+): Promise<boolean> {
+  if (which === 'policy/drafts') {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      await authorize(actor, projectId, 'policy.read')
+      sendJson(res, 200, { drafts: listDrafts(projectId) })
+      return true
+    }
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+      return true
+    }
+    await authorize(actor, projectId, 'collection.upload')
+    const body = await readJsonBody<{ policy?: unknown }>(req, 250_000)
+    sendJson(res, 201, await createDraft(projectId, body?.policy, actor.id))
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  if (which === 'policy/drafts/decision') {
+    const body = await readJsonBody<{ id?: unknown; decision?: unknown; note?: unknown }>(req, 10_000)
+    await authorize(actor, projectId, body?.decision === 'withdraw' ? 'collection.upload' : 'exception.decide')
+    if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
+    const result = decideDraft(projectId, body.id, body.decision, actor.id, body.note)
+    void recordAudit({
+      action: 'policy.decide',
+      id: projectId,
+      target: `${result.draft.id}:${result.draft.state}`,
+      role: result.draft.digest,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+    sendJson(res, 200, result)
+    return true
+  }
+  if (which === 'policy/rollback') {
+    await authorize(actor, projectId, 'policy.write')
+    const body = await readJsonBody<{ version?: unknown }>(req, 10_000)
+    if (!Number.isInteger(body?.version)) throw new ProjectError(400, 'version must be a whole number.')
+    const token = ifMatch(req)
+    const published = rollbackPolicy(projectId, body!.version as number, actor.id, token === undefined ? undefined : Number(token))
+    void recordAudit({
+      action: 'policy.set',
+      id: projectId,
+      target: `version:${published.version}`,
+      role: published.digest,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+    sendJson(res, 200, { published, version: published.version })
+    return true
+  }
+  sendJson(res, 404, { error: 'Not found' })
   return true
 }
 
