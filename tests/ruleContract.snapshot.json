@@ -1,0 +1,497 @@
+{
+  "version": "0.4.30",
+  "rules": {
+    "BASIC_AUTH_PLAINTEXT": {
+      "title": "Basic auth with literal credentials",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "CERTIFICATION_BULK_APPROVE": {
+      "title": "Bulk approval of certification items",
+      "severity": "warning",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "CREDENTIALS_IN_URL": {
+      "title": "Credentials embedded in URL",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "CREDENTIAL_MINTING_ENDPOINT": {
+      "title": "Request that creates credentials",
+      "severity": "info",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "DEEP_FOLDER_NESTING": {
+      "title": "Deep folder nesting",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "DEPRECATED_IDENTITY_API": {
+      "title": "Retired or legacy identity API",
+      "severity": "warning",
+      "pack": "iam-platform",
+      "since": "0.4.30"
+    },
+    "DUPLICATE_REQUEST_NAMES": {
+      "title": "Duplicate request names",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "EMPTY_HEADERS": {
+      "title": "Requests with empty header values",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "GET_WITH_BODY": {
+      "title": "GET or HEAD request with a body",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "GOVERNANCE_SELF_APPROVAL": {
+      "title": "Requester approves their own request",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "HARDCODED_API_KEY": {
+      "title": "Hardcoded API key",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_AUTH_CREDENTIAL": {
+      "title": "Hardcoded credential in auth settings",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_BASEURL": {
+      "title": "Hardcoded base URL",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_ENV_URL": {
+      "title": "Environment-specific URL",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_PASSWORD": {
+      "title": "Hardcoded password in headers or body",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_SECRET": {
+      "title": "Hardcoded secret in request body",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HARDCODED_TOKEN": {
+      "title": "Hardcoded Authorization token",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "HIGH_ENTROPY_LITERAL": {
+      "title": "High-entropy literal in a credential position",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "ID_TOKEN_AS_BEARER": {
+      "title": "ID token sent as a bearer token",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "INCONSISTENT_AUTH": {
+      "title": "Multiple auth types in use",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "INSECURE_HTTP": {
+      "title": "Plaintext HTTP endpoint",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "JML_LEAVER_NOT_COVERED": {
+      "title": "Joiner requests without a leaver step",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "JWT_ALG_NONE": {
+      "title": "Unsigned JWT (alg none)",
+      "severity": "critical",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "JWT_EXPIRED_STORED": {
+      "title": "Expired token still stored",
+      "severity": "info",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "JWT_LONG_LIVED": {
+      "title": "Long-lived or non-expiring JWT",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "JWT_SENSITIVE_CLAIMS": {
+      "title": "Personal or privilege claims in a stored token",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "KNOWN_SECRET_PATTERN": {
+      "title": "Provider token detected",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "LEAVER_DELETE_WITHOUT_DISABLE": {
+      "title": "Account deleted without a disable step first",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "LEAVER_SESSION_NOT_REVOKED": {
+      "title": "Account disabled without revoking sessions or tokens",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "MFA_POLICY_WEAKENING": {
+      "title": "Policy change that weakens multi-factor authentication",
+      "severity": "warning",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "MISSING_AUTH": {
+      "title": "Potentially unprotected mutation request",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "MISSING_DESCRIPTION": {
+      "title": "Requests without description",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "MIXED_TENANT_ENVIRONMENTS": {
+      "title": "Preview and production tenants in one collection",
+      "severity": "warning",
+      "pack": "iam-platform",
+      "since": "0.4.30"
+    },
+    "NO_COLLECTION_VARIABLES": {
+      "title": "Few collection variables defined",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "OAUTH_BROAD_SCOPE": {
+      "title": "Over-broad OAuth scope",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_CLIENT_SECRET_POST": {
+      "title": "Client secret sent in the request body",
+      "severity": "info",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_IMPLICIT_GRANT": {
+      "title": "OAuth implicit grant",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_PASSWORD_GRANT": {
+      "title": "OAuth password grant",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_PKCE_MISSING": {
+      "title": "Authorization code flow without PKCE",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_PKCE_PLAIN": {
+      "title": "PKCE with the plain method",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_REDIRECT_URI_UNSAFE": {
+      "title": "Unsafe OAuth redirect URI",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_STATE_MISSING": {
+      "title": "Authorize request without state",
+      "severity": "info",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_TOKEN_ENDPOINT_HTTP": {
+      "title": "OAuth endpoint over plain HTTP",
+      "severity": "critical",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "OAUTH_TOKEN_IN_URL": {
+      "title": "Token or authorization code in a URL",
+      "severity": "critical",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "PAM_CHECKOUT_WITHOUT_CHECKIN": {
+      "title": "Checkout without a check-in",
+      "severity": "info",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_PRIVILEGED_ACCOUNT_LITERAL": {
+      "title": "Privileged account name used as a literal credential",
+      "severity": "warning",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_RETRIEVAL_WITHOUT_REASON": {
+      "title": "Credential retrieval without a reason or ticket",
+      "severity": "warning",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_RETRIEVED_SECRET_CAPTURED": {
+      "title": "Retrieved secret captured in a saved example",
+      "severity": "critical",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_ROOT_TOKEN_USAGE": {
+      "title": "Vault root token used or generated",
+      "severity": "critical",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_SAFE_ADMIN_CHANGE": {
+      "title": "Safe, policy or permission change",
+      "severity": "info",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PAM_VAULT_TOKEN_LITERAL": {
+      "title": "Vault or PAM session token stored in the collection",
+      "severity": "critical",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "PII_IN_REQUEST_BODY": {
+      "title": "Personal data in a request body",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "PII_IN_SAVED_RESPONSE": {
+      "title": "Personal data in a saved example",
+      "severity": "warning",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "PLACEHOLDER_REQUEST_NAMES": {
+      "title": "Placeholder request names",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "PRIVILEGED_ROLE_ASSIGNMENT": {
+      "title": "Top-tier role assigned as a literal",
+      "severity": "warning",
+      "pack": "iam-pam",
+      "since": "0.4.30"
+    },
+    "QUALITY_NO_ERROR_EXAMPLE": {
+      "title": "No error example saved with the request",
+      "severity": "info",
+      "pack": "quality",
+      "since": "0.4.30"
+    },
+    "QUALITY_NO_IDEMPOTENCY_EXAMPLE": {
+      "title": "Create request shows no idempotency key",
+      "severity": "info",
+      "pack": "quality",
+      "since": "0.4.30"
+    },
+    "QUALITY_NO_PAGINATION_EXAMPLE": {
+      "title": "List request shows no pagination parameter",
+      "severity": "info",
+      "pack": "quality",
+      "since": "0.4.30"
+    },
+    "QUALITY_NO_VERSION_METADATA": {
+      "title": "No API version shown in the collection",
+      "severity": "info",
+      "pack": "quality",
+      "since": "0.4.30"
+    },
+    "QUALITY_THIN_DESCRIPTION": {
+      "title": "Request description adds nothing",
+      "severity": "info",
+      "pack": "quality",
+      "since": "0.4.30"
+    },
+    "ROOT_LEVEL_REQUESTS": {
+      "title": "Loose root-level requests",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SAML_ASSERTION_CAPTURED": {
+      "title": "SAML assertion captured in the collection",
+      "severity": "critical",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "SAML_IDP_METADATA_HTTP": {
+      "title": "SAML endpoint over plain HTTP",
+      "severity": "warning",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "SCIM_BULK_DESTRUCTIVE": {
+      "title": "Destructive or unguarded SCIM bulk operation",
+      "severity": "warning",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "SCIM_CONTENT_TYPE": {
+      "title": "SCIM request without application/scim+json",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "SCIM_PRIVILEGE_PATCH": {
+      "title": "SCIM PATCH that changes roles, groups or account state",
+      "severity": "warning",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "SCIM_SCHEMA_MISMATCH": {
+      "title": "SCIM body without the expected schema URN",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "SCIM_UNBOUNDED_LIST": {
+      "title": "SCIM list without filter or paging",
+      "severity": "info",
+      "pack": "iam-iga",
+      "since": "0.4.30"
+    },
+    "SECRET_IN_COLLECTION_VARIABLE": {
+      "title": "Secret stored in collection variable",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SECRET_IN_ENVIRONMENT": {
+      "title": "Secret stored in environment or globals export",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SECRET_IN_QUERY": {
+      "title": "Secret passed in query string",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SECRET_IN_SAVED_RESPONSE": {
+      "title": "Secret in saved example response",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SECRET_IN_SCRIPT": {
+      "title": "Hardcoded secret in script",
+      "severity": "critical",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SECRET_LOGGED_IN_SCRIPT": {
+      "title": "Sensitive value logged by script",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SESSION_COOKIE_FLAGS": {
+      "title": "Session cookie saved without security flags",
+      "severity": "info",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "SUPPRESSION_EXPIRED": {
+      "title": "Expired suppression",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "SUPPRESSION_INVALID": {
+      "title": "Malformed suppression",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "TENANT_IDENTIFIER_HARDCODED": {
+      "title": "Tenant identifier repeated as a literal",
+      "severity": "info",
+      "pack": "iam-platform",
+      "since": "0.4.30"
+    },
+    "TLS_VERIFICATION_DISABLED": {
+      "title": "TLS certificate verification disabled",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "TOKEN_REVOCATION_NOT_COVERED": {
+      "title": "Tokens obtained but never revoked or logged out",
+      "severity": "info",
+      "pack": "iam-am",
+      "since": "0.4.30"
+    },
+    "UNDEFINED_VARIABLE": {
+      "title": "Variables referenced but never defined",
+      "severity": "warning",
+      "pack": "core",
+      "since": "0.4.30"
+    },
+    "UNUSED_COLLECTION_VARIABLE": {
+      "title": "Collection variables that are never used",
+      "severity": "info",
+      "pack": "core",
+      "since": "0.4.30"
+    }
+  }
+}

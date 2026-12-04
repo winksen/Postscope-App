@@ -36,6 +36,7 @@ import { resolvePolicy } from '../src/lib/policy'
 import { selectEnvironment, parseManifestFile, type ManifestFile } from '../src/lib/inputManifest'
 import { runEnvironmentMatrix, matrixLines } from '../src/lib/environmentMatrix'
 import { sha256Hex } from '../src/lib/sha256'
+import { compactContract, currentRuleContract } from '../src/lib/ruleGovernance'
 import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/provenance'
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
@@ -586,7 +587,12 @@ function analyzeFile(
   if (baseline) {
     const check = checkBaseline(
       baseline,
-      { source: parsed.name, policy: provenance.policy.digest, ruleset: provenance.engine.ruleset.digest },
+      {
+        source: parsed.name,
+        policy: provenance.policy.digest,
+        ruleset: provenance.engine.ruleset.digest,
+        contract: compactContract(currentRuleContract(), (text) => sha256Hex(text).slice(0, 8)),
+      },
       options.rebaseBaseline !== undefined
     )
     if (check.refusal) throw new UsageError(`${input}: baseline refused: ${check.refusal}`)
@@ -1144,6 +1150,7 @@ export function main(argv: string[]): number {
         engine: {
           version: appVersion,
           ruleset: files[0]?.ctx.provenance?.engine.ruleset.digest ?? '',
+          contract: compactContract(currentRuleContract(), (text) => sha256Hex(text).slice(0, 8)),
         },
       }
     )

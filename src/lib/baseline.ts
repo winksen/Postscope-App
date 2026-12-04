@@ -1,4 +1,5 @@
 import type { Finding } from './auditor'
+import { incompatibleChanges } from './ruleGovernance'
 import { findingOccurrences, splitFindingByOccurrence } from './occurrences'
 
 /**
@@ -19,7 +20,11 @@ export interface BaselineEntry {
 export interface BaselineBinding {
   sources: string[]
   policies: string[]
-  engine: { version: string; ruleset: string }
+  engine: {
+    version: string
+    ruleset: string
+    /** Rule contract at the time (`severity|pack|title hash` per rule), to name incompatible changes. */ contract?: Record<string, string>
+  }
 }
 
 export interface Baseline {
@@ -70,7 +75,7 @@ export interface BaselineCheck {
 /** Checks a baseline against the collection and policy being scanned. `rebase` skips the policy check so it can be replaced. */
 export function checkBaseline(
   baseline: Baseline,
-  current: { source: string; policy: string; ruleset: string },
+  current: { source: string; policy: string; ruleset: string; contract?: Record<string, string> },
   rebase = false
 ): BaselineCheck {
   const binding = baseline.binding
@@ -93,14 +98,14 @@ export function checkBaseline(
       warning: null,
       binding: 'bound',
     }
-  return {
-    refusal: null,
-    warning:
-      binding.engine.ruleset !== current.ruleset
-        ? 'the baseline was written with a different ruleset; findings from new or changed rules are reported as new'
-        : null,
-    binding: 'bound',
+  let warning: string | null = null
+  if (binding.engine.ruleset !== current.ruleset) {
+    const incompatible = binding.engine.contract && current.contract ? incompatibleChanges(binding.engine.contract, current.contract) : []
+    warning = incompatible.length
+      ? `the baseline was written with a different ruleset and ${incompatible.length} rule(s) changed incompatibly (${incompatible.slice(0, 5).join('; ')}${incompatible.length > 5 ? '; ...' : ''}); review before adopting it, and run --rebase-baseline once you have`
+      : 'the baseline was written with a different ruleset; findings from new or changed rules are reported as new'
   }
+  return { refusal: null, warning, binding: 'bound' }
 }
 
 /** Readable change between two baselines: occurrences added (now accepted) and removed (fixed or gone), by rule. */
@@ -140,7 +145,13 @@ export function parseBaseline(input: unknown): Baseline {
     const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
     if (!b || !strings(b.sources) || !strings(b.policies) || typeof b.engine?.version !== 'string' || typeof b.engine?.ruleset !== 'string')
       throw new Error('baseline binding is invalid')
-    binding = { sources: b.sources, policies: b.policies, engine: { version: b.engine.version, ruleset: b.engine.ruleset } }
+    const contract = b.engine.contract
+    const validContract = contract && typeof contract === 'object' && Object.values(contract).every((value) => typeof value === 'string')
+    binding = {
+      sources: b.sources,
+      policies: b.policies,
+      engine: { version: b.engine.version, ruleset: b.engine.ruleset, ...(validContract ? { contract } : {}) },
+    }
   }
   return {
     version: raw.version,

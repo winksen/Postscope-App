@@ -1,7 +1,7 @@
 {
   "name": "postscope",
   "private": true,
-  "version": "0.4.30",
+  "version": "0.4.31",
   "type": "module",
   "bin": {
     "postscope": "dist-node/cli.js"
@@ -26,6 +26,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:style": "node scripts/check-style.mjs",
+    "rules:snapshot": "tsx scripts/rules-snapshot.ts",
     "corpus": "node --import tsx --test tests/corpus.test.ts",
     "test:e2e": "playwright test",
     "test:visual": "playwright test -c playwright.visual.config.ts",
