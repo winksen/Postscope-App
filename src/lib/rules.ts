@@ -1,6 +1,7 @@
 import type { FindingCategory, Severity } from './severity'
 import type { RulePackId } from './rulePacks'
 import { IAM_RULE_DEFINITIONS } from './iam/rules'
+import { QUALITY_RULE_DEFINITIONS, type QualityRuleId } from './qualityRules'
 import type { IamRuleId } from './iam/ruleIds'
 import { coreMetadataFor, type RuleReferences } from './ruleMetadata'
 
@@ -41,7 +42,7 @@ export type CoreRuleId =
   | 'SUPPRESSION_EXPIRED'
   | 'SUPPRESSION_INVALID'
 
-export type RuleId = CoreRuleId | IamRuleId
+export type RuleId = CoreRuleId | IamRuleId | QualityRuleId
 
 export interface RuleDefinition {
   id: RuleId
@@ -380,7 +381,7 @@ const coreDefinitions: RuleDefinition[] = baseDefinitions.map((definition) => {
 })
 
 /** Core rules first (their order is a public contract), then the identity packs in release order. */
-const definitions: RuleDefinition[] = [...coreDefinitions, ...IAM_RULE_DEFINITIONS]
+const definitions: RuleDefinition[] = [...coreDefinitions, ...IAM_RULE_DEFINITIONS, ...QUALITY_RULE_DEFINITIONS]
 
 export const RULES: Record<RuleId, RuleDefinition> = Object.fromEntries(
   definitions.map((definition) => [definition.id, definition])

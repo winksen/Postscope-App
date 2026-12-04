@@ -58,3 +58,12 @@ When an export cannot show the whole lifecycle, a policy author can declare the 
 - `workflows` states that a control (`disable` or `revoke`) runs in another collection or workflow. `JML_LEAVER_NOT_COVERED`, `LEAVER_DELETE_WITHOUT_DISABLE`, `LEAVER_SESSION_NOT_REVOKED` and `TOKEN_REVOCATION_NOT_COVERED` are not raised for that control, so a legitimate split lifecycle is not reported as a complete missing-control claim.
 - A declared control is never treated as verified: every one appears in the coverage summary as `declared context: ... not verified from this export`, and that makes the analysis partial.
 - Declarations need a reason (10 to 200 characters) and the place that provides the control; at most 20 of each. They change only the four rules above and the platform attribution. Literal secret checks, transport checks and every other rule are untouched.
+
+## API quality pack
+
+The optional `quality` pack checks conventions that make a collection useful, not security: thin descriptions, saved error examples, pagination parameters on list requests, idempotency headers on create requests, and version metadata. All five rules are info severity in the hygiene category.
+
+- It never runs under `auto`, not even when identity signals exist. Switch it on with `--packs quality`, `"rulePacks": {"enabled": ["quality"]}` or the rules dialog.
+- Applicability: error examples are only expected when the collection saves examples at all; list and idempotency checks skip token, login, search, health and similar endpoints.
+- Wording describes the export, never the service. A missing example is "not shown in the export"; none of the rules claims that the API lacks pagination, idempotency, versioning or error handling. They are explained with an `absence` basis and low confidence.
+- A quality finding never hides or replaces a security finding.

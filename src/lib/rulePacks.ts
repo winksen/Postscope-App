@@ -3,7 +3,7 @@
  * `auto` by default: they run when the collection shows identity signals (see `iam/signals.ts`), and a team can
  * force them on or off with `AUDIT_RULE_PACKS`, `--packs`, `.postscope.json` or the rules dialog.
  */
-export const RULE_PACK_IDS = ['core', 'iam-am', 'iam-iga', 'iam-pam', 'iam-platform'] as const
+export const RULE_PACK_IDS = ['core', 'iam-am', 'iam-iga', 'iam-pam', 'iam-platform', 'quality'] as const
 export type RulePackId = (typeof RULE_PACK_IDS)[number]
 
 export interface RulePackDefinition {
@@ -12,6 +12,8 @@ export interface RulePackDefinition {
   description: string
   /** Optional packs can be switched; `core` cannot. */
   optional: boolean
+  /** What `auto` means: `identity` runs the pack when identity signals exist, `never` runs it only when switched on. */
+  auto?: 'identity' | 'never'
 }
 
 export const RULE_PACKS: Record<RulePackId, RulePackDefinition> = {
@@ -44,6 +46,14 @@ export const RULE_PACKS: Record<RulePackId, RulePackDefinition> = {
     title: 'Identity: platform profiles',
     description: 'Checks that depend on the identity platform in use, such as tenant identifiers and retired APIs.',
     optional: true,
+  },
+  quality: {
+    id: 'quality',
+    title: 'API collection quality',
+    description:
+      'Optional conventions for useful examples: descriptions, error and pagination examples, idempotency and version metadata. Info only, off unless switched on.',
+    optional: true,
+    auto: 'never',
   },
 }
 
@@ -102,7 +112,7 @@ export function resolveEnabledPacks(settings: RulePackSettings | undefined, iden
   const result = new Set<RulePackId>(['core'])
   for (const id of OPTIONAL_PACK_IDS) {
     if (settings?.disabled?.includes(id)) continue
-    if (settings?.enabled?.includes(id) || identityDetected) result.add(id)
+    if (settings?.enabled?.includes(id) || (identityDetected && RULE_PACKS[id].auto !== 'never')) result.add(id)
   }
   return result
 }

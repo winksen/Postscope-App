@@ -19,6 +19,8 @@ export interface KeyValue {
 
 export interface ParsedSavedResponse {
   name: string
+  /** HTTP status code of the saved example, when the export has one. */
+  code?: number
   headers: KeyValue[]
   /** Truncated body text, kept only for scanning. */
   body?: string
@@ -379,6 +381,7 @@ function readSavedResponses(responses: unknown): ParsedSavedResponse[] {
       const disabledRequestHeaders = originalHeaders.filter((header) => header.disabled).map(({ key, value }) => ({ key, value }))
       return {
         name: asText(response.name) || 'Example',
+        ...(typeof response.code === 'number' && Number.isFinite(response.code) ? { code: response.code } : {}),
         headers: normalizeHeaders(response.header).map(({ key, value }) => ({ key, value })),
         body: body ? body.slice(0, MAX_RESPONSE_BODY_SCAN) : undefined,
         requestHeaders: originalHeaders.filter((header) => !header.disabled).map(({ key, value }) => ({ key, value })),

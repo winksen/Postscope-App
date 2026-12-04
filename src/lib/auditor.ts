@@ -5,6 +5,7 @@ import { isLocalHost } from './localHost'
 import { detectIdentitySignals } from './iam/signals'
 import { buildIdentityProfile } from './iam/profile'
 import { runIdentityChecks } from './iam/checks'
+import { checkApiQuality } from './qualityChecks'
 import { isSeverity, severityRank, type FindingCategory, type Severity } from './severity'
 import { secretFieldsFor } from './authSchemes'
 import { parseTemplatedJson } from './jsonBody'
@@ -1030,7 +1031,9 @@ export function runAuditDetailed(parsed: ParsedCollection, options: AuditOptions
 
   // The profile depends on the selected environment (hosts behind variables), so every audit builds it again.
   const identity =
-    identityDetected || enabledPacks.size > 1 ? buildIdentityProfile(parsed, options.identityContext, options.now ?? new Date()) : undefined
+    identityDetected || [...enabledPacks].some((id) => id.startsWith('iam-'))
+      ? buildIdentityProfile(parsed, options.identityContext, options.now ?? new Date())
+      : undefined
   if (identity) parsed.identity = identity
   else delete parsed.identity
 
@@ -1051,6 +1054,7 @@ export function runAuditDetailed(parsed: ParsedCollection, options: AuditOptions
   runWarningChecks(parsed, out)
   checkVariableIntegrity(parsed, out)
   if (parsed.identity) runIdentityChecks(parsed, parsed.identity, out, enabledPacks, { now: options.now ?? new Date() })
+  if (enabledPacks.has('quality')) checkApiQuality(parsed, out)
   runInfoChecks(parsed, out)
 
   const { active, suppressed, notices } = applySuppressions(parsed, out.build(options, enabledPacks), options)

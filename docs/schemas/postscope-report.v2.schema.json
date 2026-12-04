@@ -360,7 +360,7 @@
     "score100": { "type": "integer", "minimum": 0, "maximum": 100 },
     "severity": { "enum": ["critical", "warning", "info"] },
     "category": { "enum": ["secrets", "variables", "auth", "identity", "hygiene"] },
-    "pack": { "enum": ["core", "iam-am", "iam-iga", "iam-pam", "iam-platform"] },
+    "pack": { "enum": ["core", "iam-am", "iam-iga", "iam-pam", "iam-platform", "quality"] },
     "references": {
       "type": "object",
       "properties": {

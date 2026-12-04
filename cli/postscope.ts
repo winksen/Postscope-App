@@ -131,7 +131,7 @@ Options:
       --severity <RULE=level,...>          Override rule severities (critical, warning, info)
       --packs <auto|none|PACK,-PACK,...>   Rule packs: auto (default) turns the identity packs on when the collection shows identity
                                            signals; list packs to force them on, prefix with - to force them off, none switches them
-                                           all off (packs: iam-am, iam-iga, iam-pam, iam-platform)
+                                           all off (packs: iam-am, iam-iga, iam-pam, iam-platform, quality; quality never runs under auto)
       --config <file>                      Project config (default: the nearest .postscope.json above the input file)
       --no-config                          Ignore any .postscope.json
       --deployment-policy <file>           Deployment policy (defaults and minimums that a project or flag cannot weaken); or POSTSCOPE_DEPLOYMENT_POLICY

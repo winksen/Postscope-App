@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.30
+
+- Added optional checks for operationally useful API examples
+- Kept the quality pack off by default and worded as export observations
+
 ## V0.4.29
 
 - Allowed teams to correct inferred platform and lifecycle context
