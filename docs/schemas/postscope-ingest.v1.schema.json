@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/winksen/Postscope-App/docs/schemas/postscope-ingest.v1.schema.json",
+  "title": "PostScope scan ingestion document, version 1",
+  "description": "What a CI job sends to report a scan. It holds identifiers, counts and digests only: no evidence, no values, no collection content. Unknown fields are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "run", "collection", "engine", "policy", "score", "analysis", "findings"],
+  "properties": {
+    "schema": { "const": "postscope-scan-ingest" },
+    "version": { "const": 1 },
+    "project": { "type": "string", "pattern": "^prj_[0-9a-f]{16}$" },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin"],
+      "properties": {
+        "origin": { "const": "ci" },
+        "repository": { "type": "string", "maxLength": 200 },
+        "ref": { "type": "string", "maxLength": 200 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "runId": { "type": "string", "maxLength": 100 },
+        "startedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256", "bytes", "requests"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "requests": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "rulesetDigest"],
+      "properties": {
+        "version": { "type": "string", "maxLength": 40 },
+        "rulesetDigest": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "mode"],
+      "properties": {
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" },
+        "mode": { "enum": ["open", "governed"] }
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "security", "hygiene"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "security": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "hygiene": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "analysis": { "enum": ["complete", "partial"] },
+    "findings": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ruleId", "severity", "fingerprint"],
+        "properties": {
+          "ruleId": { "type": "string" },
+          "severity": { "enum": ["critical", "warning", "info"] },
+          "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "requestId": { "type": "string", "maxLength": 200 },
+          "location": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

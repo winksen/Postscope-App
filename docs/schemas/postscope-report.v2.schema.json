@@ -179,7 +179,18 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["environment", "outcome", "critical", "warning", "info", "score", "security", "grade", "ruleIds", "unknownVariables"],
+            "required": [
+              "environment",
+              "outcome",
+              "critical",
+              "warning",
+              "info",
+              "score",
+              "security",
+              "grade",
+              "ruleIds",
+              "unknownVariables"
+            ],
             "properties": {
               "environment": { "type": "string" },
               "outcome": { "enum": ["pass", "fail", "error"] },
@@ -281,7 +292,18 @@
         "coverage": {
           "description": "What was not checked or not shown: disabled rules, optional packs that were off, suppressed and baselined occurrences, unresolved inputs.",
           "type": "object",
-          "required": ["requests", "disabledRules", "packs", "suppressed", "baselined", "unresolved", "active", "verdict", "gaps", "analysis"],
+          "required": [
+            "requests",
+            "disabledRules",
+            "packs",
+            "suppressed",
+            "baselined",
+            "unresolved",
+            "active",
+            "verdict",
+            "gaps",
+            "analysis"
+          ],
           "properties": {
             "requests": { "type": "integer", "minimum": 0 },
             "disabledRules": { "type": "array", "items": { "type": "string" } },

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { sendJson } from './http'
+import { HttpError, readJsonText, sendJson } from './http'
+import { MAX_INGEST_BYTES, validateScanIngest } from '../src/lib/scanIngest'
 import { authFailures, getClientIp } from './security'
 import { getRateLimits } from './runtimeConfig'
 import { bearerServiceToken } from '../src/lib/serviceToken'
@@ -49,6 +50,37 @@ export async function handleIngestApi(req: IncomingMessage, res: ServerResponse,
       scopes: token.scopes,
       expiresAt: token.expiresAt,
     })
+    return true
+  }
+  if (url.pathname === `${INGEST_PREFIX}validate`) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+      return true
+    }
+    const token = requireIngestToken(req, res)
+    if (!token) return true
+    let text: string
+    try {
+      text = await readJsonText(req, MAX_INGEST_BYTES)
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(res, error.status, { ok: false, problems: [error.message] }, error.headers)
+        return true
+      }
+      throw error
+    }
+    const result = validateScanIngest(text)
+    // A document that names another project is refused the same way as any other invalid document, so a token cannot probe project ids.
+    if (result.ok && result.scan.project !== undefined && result.scan.project !== token.projectId) {
+      sendJson(res, 422, { ok: false, problems: ['project does not match the project of this token.'] })
+      return true
+    }
+    if (!result.ok) {
+      sendJson(res, 422, result)
+      return true
+    }
+    // Validation only: nothing is stored here.
+    sendJson(res, 200, { ok: true, findings: result.scan.findings.length, analysis: result.scan.analysis, project: token.projectId })
     return true
   }
   const token = requireIngestToken(req, res)

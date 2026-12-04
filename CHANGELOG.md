@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.1
+
+- Added a strict schema for externally produced scan results
+- Rejected oversize, unknown, credential bearing and cross-project uploads
+
 ## V0.5.0
 
 - Added project-scoped automation credentials

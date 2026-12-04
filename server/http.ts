@@ -33,6 +33,16 @@ function isJsonContentType(req: IncomingMessage): boolean {
  * Oversized uploads answer 413 with `Connection: close` so a half-sent body never poisons a reused keep-alive socket.
  */
 export async function readJsonBody<T = unknown>(req: IncomingMessage, maxBytes: number): Promise<T> {
+  const text = await readJsonText(req, maxBytes)
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new HttpError(400, 'Request body is not valid JSON.')
+  }
+}
+
+/** The same checks as `readJsonBody`, returning the body text so a caller can validate it itself. */
+export async function readJsonText(req: IncomingMessage, maxBytes: number): Promise<string> {
   if (!isJsonContentType(req)) {
     throw new HttpError(415, 'Content-Type must be application/json.')
   }
@@ -57,11 +67,7 @@ export async function readJsonBody<T = unknown>(req: IncomingMessage, maxBytes: 
 
   const text = Buffer.concat(chunks).toString('utf8')
   if (!text.trim()) throw new HttpError(400, 'Request body is empty.')
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    throw new HttpError(400, 'Request body is not valid JSON.')
-  }
+  return text
 }
 
 /** Parses the request target without letting `//host/...` style paths change the authority. */
