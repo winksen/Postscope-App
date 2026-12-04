@@ -41,6 +41,8 @@ export interface CoverageInput {
   baselined?: number
   unresolved?: readonly string[]
   limits?: AnalysisLimits
+  /** The adapter's capabilities that are not fully supported (`adapterGaps`). A partial adapter makes the analysis partial. */
+  adapterGaps?: readonly string[]
 }
 
 export function buildCoverage(input: CoverageInput): Coverage {
@@ -61,6 +63,8 @@ export function buildCoverage(input: CoverageInput): Coverage {
   for (const item of unresolved) gaps.push(`unresolved input: ${item}`)
   const limited = input.limits ? limitGaps(input.limits) : []
   gaps.push(...limited)
+  const adapter = [...(input.adapterGaps ?? [])]
+  gaps.push(...adapter)
   const verdict = input.active > 0 ? 'findings' : gaps.length ? 'clean_with_gaps' : 'clean'
   return {
     requests: input.requests,
@@ -72,7 +76,7 @@ export function buildCoverage(input: CoverageInput): Coverage {
     active: input.active,
     verdict,
     gaps,
-    analysis: limited.length ? 'partial' : 'complete',
+    analysis: limited.length || adapter.length ? 'partial' : 'complete',
     ...(input.limits ? { limits: input.limits } : {}),
   }
 }

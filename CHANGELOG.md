@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.8
+
+- Defined capabilities and source pointers for format adapters
+- Listed unsupported capabilities as analysis gaps
+
 ## V0.5.7
 
 - Validated GitHub, GitLab and Azure pipeline templates
