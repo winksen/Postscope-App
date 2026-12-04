@@ -931,3 +931,53 @@ test('a review decision is bound to the exact revision, scan and policy, and a s
     'another project cannot read them'
   )
 })
+
+test('a repair is saved as a new revision with its source, never replaces an older one, and a failed save loses nothing', async () => {
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev@example.com', actorId: actorId('proxy', 'rev@example.com') },
+    'reviewer',
+    'test'
+  )
+  const { first, second } = await twoRevisions()
+  const revisions = async () =>
+    (await call(`/api/collections/${second.id}/revisions?project=${projectA}`, 'view@example.com')).json.revisions as Json[]
+  const repair = (body: Json, as = 'dev@example.com') =>
+    call(`/api/collections/${second.id}/repairs?project=${projectA}`, as, { method: 'POST', body })
+  const planDigest = 'a'.repeat(64)
+  const before = await revisions()
+  assert.equal(before.length, 2)
+
+  await call(`/api/collections/${second.id}/reviews?project=${projectA}`, 'rev@example.com', {
+    method: 'POST',
+    body: { decision: 'approve' },
+  })
+
+  const saved = await repair({ rawJson: collection('Billing', 'https://{{host}}/fixed'), fromRevision: 2, planDigest })
+  assert.equal(saved.status, 201, JSON.stringify(saved.json))
+  assert.equal(saved.json.revision, 3)
+  assert.equal(saved.json.repairedFrom, 2)
+  const after = await revisions()
+  assert.equal(after.length, 3)
+  assert.deepEqual(after.slice(0, 2), before, 'earlier revisions are untouched')
+  assert.deepEqual(after[2].source, { kind: 'repair', repairFrom: 2, repairPlan: planDigest })
+
+  // A repair made from an older revision, an identical one, an invalid one and one from a viewer all change nothing.
+  assert.equal((await repair({ rawJson: collection('Billing', 'https://{{host}}/other'), fromRevision: 2 })).status, 409)
+  const same = await repair({ rawJson: collection('Billing', 'https://a.example.com'), fromRevision: 3 })
+  assert.equal(same.status, 409, 'identical to revision 1')
+  assert.equal((await repair({ rawJson: '{not json', fromRevision: 3 })).status >= 400, true)
+  assert.equal((await repair({ rawJson: collection('Billing', 'https://x.example.com'), fromRevision: 3, planDigest: 'nope' })).status, 400)
+  assert.equal((await repair({ rawJson: collection('Billing', 'https://x.example.com'), fromRevision: 3 }, 'view@example.com')).status, 403)
+  assert.equal((await repair({ rawJson: collection('Billing', 'https://x.example.com') })).status, 400)
+  assert.equal((await revisions()).length, 3)
+  const original = await call(`/api/collections/${first.id}?project=${projectA}`, 'view@example.com')
+  assert.equal(original.status, 200)
+  assert.match(original.json.rawJson, /a\.example\.com/, 'the original is still readable')
+
+  // The approval of revision 2 is kept as it was and no longer passes the gate for the repaired collection.
+  const reviews = (await call(`/api/collections/${second.id}/reviews?project=${projectA}`, 'view@example.com')).json.reviews
+  assert.equal(reviews[0].snapshot.revision, 2)
+  assert.ok(reviews[0].stale.length > 0)
+  assert.equal((await call(`/api/collections/${second.id}/reviews/gate?project=${projectA}`, 'view@example.com')).json.pass, false)
+})

@@ -786,6 +786,11 @@ export function AnalyzeApp({
     [goTo]
   )
 
+  /** Raw texts before each applied repair, newest last, so a repair can be undone before it is saved. */
+  const repairUndoRef = useRef<string[]>([])
+  const [repairUndoCount, setRepairUndoCount] = useState(0)
+  const undoingRef = useRef(false)
+
   const handleApplyRepairedCollection = useCallback(
     async (raw: string) => {
       const seq = ++analysisSeq.current
@@ -803,6 +808,9 @@ export function AnalyzeApp({
         setParsed(p)
         setFindings(f)
         setSuppressed(s)
+        // Only a repair that was analyzed successfully is recorded, so a failed apply leaves the history and the preview as they were.
+        if (!undoingRef.current && rawJsonRef.current && rawJsonRef.current !== raw) repairUndoRef.current.push(rawJsonRef.current)
+        setRepairUndoCount(repairUndoRef.current.length)
         setRawJson(raw)
         setCurrentLibraryId(null)
         goTo({ page: 'repair' }, true)
@@ -820,6 +828,19 @@ export function AnalyzeApp({
     },
     [loggingMode, storageMode, goTo]
   )
+
+  const handleUndoRepair = useCallback(async () => {
+    const previous = repairUndoRef.current[repairUndoRef.current.length - 1]
+    if (previous === undefined) return
+    undoingRef.current = true
+    try {
+      await handleApplyRepairedCollection(previous)
+      repairUndoRef.current.pop()
+      setRepairUndoCount(repairUndoRef.current.length)
+    } finally {
+      undoingRef.current = false
+    }
+  }, [handleApplyRepairedCollection])
 
   const handleResetRepairs = useCallback(async () => {
     if (!originalRawJson) return
@@ -1092,6 +1113,7 @@ export function AnalyzeApp({
               originalRawJson={originalRawJson || rawJson}
               onApplyRepairedCollection={handleApplyRepairedCollection}
               onResetRepairs={handleResetRepairs}
+              onUndoRepair={repairUndoCount > 0 ? handleUndoRepair : undefined}
               auditOptions={auditOptions}
             />
           )}

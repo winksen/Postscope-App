@@ -11,9 +11,12 @@ import { metadataDatabase, ProjectError } from './projectStore'
  * Revisions are recorded per project, so nothing here can relate records of two projects.
  */
 export interface SourceInfo {
-  kind: 'upload' | 'cli' | 'git' | 'api'
+  kind: 'upload' | 'cli' | 'git' | 'api' | 'repair'
   path?: string
   revision?: string
+  /** For a repair: the revision number it was made from and the sha256 of the repair plan, when there was one. */
+  repairFrom?: number
+  repairPlan?: string
 }
 
 export interface EnvironmentRef {
@@ -41,6 +44,16 @@ export interface RevisionInfo extends Provenance {
 
 const KINDS = ['upload', 'cli', 'git', 'api']
 const hasControl = (value: string) => [...value].some((char) => (char.codePointAt(0) as number) < 32 || char === '\u007f')
+
+/** Provenance of a repaired revision, set by the server from the revision it was made from. A client cannot claim it on a plain upload. */
+export function repairProvenance(importedBy: string, repairFrom: number, repairPlan?: string): Provenance {
+  return {
+    importedBy,
+    source: { kind: 'repair', repairFrom, ...(repairPlan ? { repairPlan } : {}) },
+    engineVersion: getAppVersion(),
+    environments: [],
+  }
+}
 
 /** Validates caller supplied provenance: bounded, printable, and environment entries are names with digests only. */
 export function parseProvenance(input: { source?: unknown; environments?: unknown }, importedBy: string): Provenance {

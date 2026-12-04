@@ -47,6 +47,8 @@ interface RepairPageProps {
   originalRawJson: string
   onApplyRepairedCollection: (rawJson: string) => Promise<RepairApplyResult>
   onResetRepairs: () => Promise<void>
+  /** Present while there is a repair that has not been saved and can be taken back. */
+  onUndoRepair?: () => Promise<void>
   /** The effective audit settings, so the check after repairing uses the same policy as the first scan. */
   auditOptions?: AuditOptions
 }
@@ -191,6 +193,7 @@ function RepairWorkspace({
   originalRawJson,
   onApplyRepairedCollection,
   onResetRepairs,
+  onUndoRepair,
   auditOptions,
   plan,
 }: RepairPageProps & { plan: RepairPlan }) {
@@ -397,6 +400,22 @@ function RepairWorkspace({
             <Download className="h-4 w-4" weight="fill" />
             Export repaired
           </Button>
+          {onUndoRepair && (
+            <Button
+              variant="secondary"
+              className="gap-2"
+              onClick={() =>
+                void onUndoRepair()
+                  .then(() => setLastRun(null))
+                  .catch((error: unknown) =>
+                    notify({ variant: 'error', title: 'Undo failed', description: error instanceof Error ? error.message : undefined })
+                  )
+              }
+            >
+              <RotateCcw className="h-4 w-4" />
+              Undo last repair
+            </Button>
+          )}
           <Button variant="secondary" className="gap-2" disabled={!hasRepairsApplied && !lastRun} onClick={() => void handleReset()}>
             <RotateCcw className="h-4 w-4" weight="fill" />
             Reset repairs

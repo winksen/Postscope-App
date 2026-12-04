@@ -132,6 +132,25 @@ export async function saveToLibrary(rawJson: string, name: string, requestCount:
   return (await res.json()) as SavedCollectionMeta
 }
 
+/**
+ * Saves a repaired collection as a new revision of the logical collection `id`, naming the revision it was made from and,
+ * when there was one, the sha256 of the repair plan. The server refuses it when a newer revision exists; nothing older is replaced.
+ */
+export async function saveRepairedRevision(
+  id: string,
+  rawJson: string,
+  fromRevision: number,
+  planDigest?: string
+): Promise<{ id: string; collectionId: string; revision: number; repairedFrom: number }> {
+  const res = await request(`${API_BASE}/${encodeURIComponent(id)}/repairs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rawJson, fromRevision, ...(planDigest ? { planDigest } : {}) }),
+  })
+  if (!res.ok) throw new Error(await parseError(res))
+  return (await res.json()) as { id: string; collectionId: string; revision: number; repairedFrom: number }
+}
+
 export async function removeFromLibrary(id: string): Promise<void> {
   const res = await request(`${API_BASE}/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(await parseError(res))

@@ -40,6 +40,7 @@ import {
   parseTags,
   recordIdsWithTag,
   recordRevision,
+  repairProvenance,
   collectionState,
   renameLogicalCollection,
   type Guarded,
@@ -199,7 +200,7 @@ export async function handleLibraryApi(req: IncomingMessage, res: ServerResponse
   try {
     if (actor && (await projectsInUse())) {
       const withId =
-        /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/reviews(?:\/gate)?|\/occurrences|\/occurrences\/(?:status|owner|notes|timeline))?$/.test(
+        /^\/api\/collections\/[^/]+(\/revisions|\/tags|\/repairs|\/reviews(?:\/gate)?|\/occurrences|\/occurrences\/(?:status|owner|notes|timeline))?$/.test(
           url.pathname
         )
       const action: Action =
@@ -225,7 +226,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   const idMatch =
     url.pathname.match(/^\/api\/collections\/([^/]+)$/) ??
     url.pathname.match(
-      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|reviews|reviews\/gate|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes|occurrences\/timeline)$/
+      /^\/api\/collections\/([^/]+)\/(?:revisions|tags|repairs|reviews|reviews\/gate|occurrences|occurrences\/status|occurrences\/owner|occurrences\/notes|occurrences\/timeline)$/
     )
   const wantsOccurrences = /\/occurrences$/.test(url.pathname)
   const wantsStatus = /\/occurrences\/status$/.test(url.pathname)
@@ -235,6 +236,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
   const wantsReviews = /\/reviews$/.test(url.pathname)
   const wantsReviewGate = /\/reviews\/gate$/.test(url.pathname)
   const wantsRevisions = /\/revisions$/.test(url.pathname)
+  const wantsRepairs = /\/repairs$/.test(url.pathname)
   const wantsTags = /\/tags$/.test(url.pathname)
   let id: string | null = null
   if (idMatch) {
@@ -471,6 +473,72 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       }
       const body = await readJsonBody<{ occurrences?: unknown }>(req, 2_000_000)
       sendJson(res, 200, reconcileRevision(project, id!.toLowerCase(), parseSeenOccurrences(body?.occurrences)))
+      return true
+    }
+
+    if (wantsRepairs) {
+      const project = currentLibraryProject()
+      if (!project) {
+        sendJson(res, 404, { error: 'Not found' })
+        return true
+      }
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+        return true
+      }
+      if (!isUploadAllowed()) {
+        sendJson(res, 403, { error: 'Collection storage is disabled in public mode.' })
+        return true
+      }
+      const body = await readJsonBody<{ rawJson?: unknown; fromRevision?: unknown; planDigest?: unknown; name?: unknown }>(
+        req,
+        getMaxCollectionBytes() * 2 + 1_000_000
+      )
+      if (typeof body?.rawJson !== 'string' || !body.rawJson) throw new ProjectError(400, 'rawJson is required.')
+      if (!Number.isInteger(body.fromRevision))
+        throw new ProjectError(400, 'fromRevision is required: the revision number the repair was made from.')
+      if (body.planDigest !== undefined && !(typeof body.planDigest === 'string' && /^[0-9a-f]{64}$/.test(body.planDigest)))
+        throw new ProjectError(400, 'planDigest must be a sha256 (64 hex characters).')
+      const history = revisionsOfCollection(project, id!.toLowerCase())
+      if (!history) throw new ProjectError(404, 'Collection not found')
+      const latest = history.revisions[history.revisions.length - 1]
+      // A repair is only valid against the newest revision: older revisions are never replaced, and a newer one is never overwritten.
+      if (body.fromRevision !== latest.seq) {
+        sendJson(res, 409, {
+          error: `The collection has revision ${latest.seq}; this repair was made from revision ${body.fromRevision}.`,
+          latest: latest.seq,
+        })
+        return true
+      }
+      const user = getProxyUser(req)
+      const importer = requestActor(req)?.subject ?? user ?? 'unknown'
+      const meta = await saveCollection(body.rawJson, typeof body.name === 'string' && body.name ? body.name : history.name, undefined, {
+        transform: isLibraryRedactionEnabled() ? redactCollection : undefined,
+        savedBy: user,
+      })
+      if (meta.deduplicated) {
+        sendJson(res, 409, {
+          error: 'The repaired collection is identical to an existing revision, so there is nothing new to save.',
+          revision: meta.id,
+        })
+        return true
+      }
+      const revision = recordRevision(
+        project,
+        meta,
+        repairProvenance(importer, latest.seq, body.planDigest as string | undefined),
+        history.collectionId
+      )
+      void recordAudit({
+        action: 'save',
+        id: meta.id,
+        name: meta.name,
+        user,
+        ip: getClientIp(req),
+        requestId: requestIdOf(res),
+        redactedCount: meta.redactedCount,
+      })
+      sendJson(res, 201, { id: meta.id, collectionId: revision.collectionId, revision: revision.seq, repairedFrom: latest.seq })
       return true
     }
 

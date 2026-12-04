@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.23
+
+- Saved repairs as new revisions with a reversible history
+- Added undo before save and a repair source reference on revisions
+
 ## V0.4.22
 
 - Added reviewable repair plans for repository workflows
