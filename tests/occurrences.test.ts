@@ -735,3 +735,63 @@ test('a covered finding that moves to another place needs a new review', async (
   const notices = exceptionNotices(projectA, { id: 'x', subject: 'nobody', groups: [] })
   assert.equal(notices.length, 0)
 })
+
+const baselineOf = (n: number[]) => ({
+  version: 1,
+  tool: 'PostScope',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  entries: n.map((i) => ({ fingerprint: fp(i), ruleId: RULE })),
+})
+
+test('baseline updates are proposals with a server-computed summary, approved by an independent reviewer', async () => {
+  await setMembership(
+    projectA,
+    { type: 'user', subject: 'rev@example.com', actorId: actorId('proxy', 'rev@example.com') },
+    'reviewer',
+    'test'
+  )
+  const propose = (body: unknown, as = 'dev@example.com') => call(`/api/projects/${projectA}/baseline`, as, { method: 'POST', body })
+  const decide = (id: string, decision: string, as: string, note?: string) =>
+    call(`/api/projects/${projectA}/baseline/decision`, as, { method: 'POST', body: { id, decision, note } })
+
+  assert.equal((await propose({ version: 9, entries: [] })).status, 400)
+  assert.equal((await propose(baselineOf([1]), 'view@example.com')).status, 403)
+  const first = await propose(baselineOf([1, 2]))
+  assert.equal(first.status, 201, JSON.stringify(first.json))
+  assert.deepEqual(first.json.counts, { added: 2, removed: 0, reappearing: 0, unchanged: 0 })
+  assert.equal(
+    (await call(`/api/projects/${projectA}/baseline`, 'view@example.com')).json.current,
+    null,
+    'a proposal alone changes nothing'
+  )
+
+  assert.equal((await decide(first.json.id, 'approve', 'dev@example.com')).status, 403, 'a contributor cannot approve')
+  assert.equal((await decide(first.json.id, 'reject', 'rev@example.com')).status, 400, 'a refusal needs a reason')
+  const approved = await decide(first.json.id, 'approve', 'rev@example.com')
+  assert.equal(approved.status, 200, JSON.stringify(approved.json))
+  assert.equal((await call(`/api/projects/${projectA}/baseline`, 'view@example.com')).json.current.entries, 2)
+  assert.equal((await decide(first.json.id, 'approve', 'rev@example.com')).status, 400, 'already decided')
+
+  // The proposer cannot approve their own update.
+  const own = await propose(baselineOf([1, 3]), 'rev@example.com')
+  assert.deepEqual(own.json.counts, { added: 1, removed: 1, reappearing: 0, unchanged: 1 })
+  assert.equal((await decide(own.json.id, 'approve', 'rev@example.com')).status, 403)
+  assert.equal((await decide(own.json.id, 'approve', 'admin@example.com')).status, 200)
+
+  // A removed occurrence that comes back is shown as accepted again.
+  const back = await propose(baselineOf([1, 2, 3]))
+  assert.equal(back.json.counts.reappearing, 1)
+  // A proposal made against an older baseline cannot be approved after another one lands.
+  const rival = await propose(baselineOf([1, 3, 5]), 'rev@example.com')
+  assert.equal((await decide(rival.json.id, 'approve', 'admin@example.com')).status, 200)
+  assert.equal((await decide(back.json.id, 'approve', 'admin@example.com')).status, 409)
+  assert.equal((await propose(baselineOf([1, 3, 5]))).status, 400, 'no change, no proposal')
+
+  // A blanket regeneration is a policy decision for an administrator.
+  const blanket = await propose(baselineOf(Array.from({ length: 30 }, (_, i) => i + 100)))
+  assert.equal(blanket.json.blanket, true)
+  assert.match(blanket.json.review.join(' '), /needs a reviewer/)
+  assert.equal((await decide(blanket.json.id, 'approve', 'rev@example.com')).status, 403)
+  assert.equal((await decide(blanket.json.id, 'approve', 'admin@example.com')).status, 200)
+  assert.equal((await call(`/api/projects/${projectA}/baseline`, 'stranger@example.com')).status, 404)
+})

@@ -9,6 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { approvedBaseline, decideProposal, listProposals, proposeBaseline } from './baselineStore'
 import {
   exceptionNotices,
   sweepExpired,
@@ -55,7 +56,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|notifications|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|notifications|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -105,6 +106,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2]?.startsWith('baseline'))
+      return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
@@ -226,6 +229,61 @@ async function handleOwnership(
     return true
   }
   sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
+}
+
+/**
+ * `GET/POST /api/projects/:id/baseline` and `POST .../baseline/decision`: the project's approved baseline and the proposals to
+ * change it. Anyone who can save proposes (the change summary is computed on the server); a reviewer or administrator
+ * approves, never the proposer when separation is required, and only an administrator approves a blanket update.
+ */
+async function handleBaseline(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  decision: boolean
+): Promise<boolean> {
+  if (decision) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+      return true
+    }
+    const role = await authorize(actor, projectId, 'exception.decide')
+    const body = await readJsonBody<{ id?: unknown; decision?: unknown; note?: unknown }>(req, 10_000)
+    if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
+    const decided = decideProposal(projectId, body.id, body.decision, actor.id, role, body.note)
+    void recordAudit({
+      action: 'baseline.decide',
+      id: projectId,
+      target: `${decided.id}:${decided.state}`,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+    sendJson(res, 200, decided)
+    return true
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    await authorize(actor, projectId, 'collection.list')
+    sendJson(res, 200, { current: approvedBaseline(projectId).current, proposals: listProposals(projectId) })
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.upload')
+  const proposal = proposeBaseline(projectId, await readJsonBody<unknown>(req, 5_000_000), actor.id)
+  void recordAudit({
+    action: 'baseline.propose',
+    id: projectId,
+    target: `${proposal.id}:${proposal.digest}`,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
+  })
+  sendJson(res, 201, proposal)
   return true
 }
 

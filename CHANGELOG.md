@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.11
+
+- Added a reviewable baseline change summary
+- Required reviewer approval for project baseline updates and an administrator for blanket regeneration
+- Kept CLI baseline files for Git review and refused governed CI runs that accept more findings
+
 ## V0.4.10
 
 - Reopened findings when their exception expired

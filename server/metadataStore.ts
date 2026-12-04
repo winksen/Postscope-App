@@ -272,6 +272,36 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX finding_exceptions_project ON finding_exceptions (project_id, state)')
     },
   },
+  {
+    version: 13,
+    up(tx) {
+      // The approved baseline of a project (occurrence fingerprints only) and the proposals to change it.
+      tx.run(`CREATE TABLE project_baselines (
+        project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        approved_by TEXT NOT NULL,
+        approved_at INTEGER NOT NULL
+      )`)
+      tx.run(`CREATE TABLE baseline_proposals (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        state TEXT NOT NULL,
+        base_version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        blanket INTEGER NOT NULL,
+        proposed_by TEXT NOT NULL,
+        proposed_at INTEGER NOT NULL,
+        decided_by TEXT,
+        decided_at INTEGER,
+        note TEXT
+      )`)
+      tx.run('CREATE TABLE baseline_removed (project_id TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY (project_id, fingerprint))')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

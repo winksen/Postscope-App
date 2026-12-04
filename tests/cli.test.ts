@@ -451,3 +451,29 @@ test('--now fixes the clock for expiring suppressions, whatever the time zone', 
   }
   assert.equal(cli(file, '--now', 'tomorrow-ish').code, 2)
 })
+
+test('a baseline update prints what it accepts, and a governed CI run refuses to accept more', () => {
+  const { file, dir } = project(undefined)
+  const baselineFile = path.join(dir, 'postscope-baseline.json')
+  fs.writeFileSync(baselineFile, JSON.stringify({ version: 1, tool: 'PostScope', createdAt: '', entries: [] }))
+  const local = cli(file, '--write-baseline', baselineFile)
+  assert.equal(local.code, 0, local.stderr)
+  assert.match(local.stderr, /Baseline review: Newly accepted: \d+/)
+  assert.match(local.stderr, /Baseline review: This accepts many findings at once/)
+
+  fs.writeFileSync(baselineFile, JSON.stringify({ version: 1, tool: 'PostScope', createdAt: '', entries: [] }))
+  const deployment = path.join(dir, 'deployment.json')
+  fs.writeFileSync(deployment, JSON.stringify({ minimums: { requiredRules: ['GET_WITH_BODY'] } }))
+  const governed = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'cli/postscope.ts', file, '--deployment-policy', deployment, '--write-baseline', baselineFile],
+    {
+      encoding: 'utf8',
+      cwd: process.cwd(),
+      env: { ...process.env, CI: 'true' },
+    }
+  )
+  assert.equal(governed.status, 2)
+  assert.match(governed.stderr, /governed, so a baseline that accepts more findings needs review/)
+  assert.equal(JSON.parse(fs.readFileSync(baselineFile, 'utf8')).entries.length, 0, 'the approved file is untouched')
+})

@@ -40,6 +40,7 @@ import { buildProvenance, gateRefusal, provenanceSummary } from '../src/lib/prov
 import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
+import { baselineReviewLines, compareBaselines } from '../src/lib/baselineReview'
 import { applyBaseline, baselineDelta, buildBaseline, checkBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
 import { attachEnvironments, detectEnvironmentKind, parseEnvironment, type EnvironmentKind } from '../src/lib/environment'
 import { RULE_LIST } from '../src/lib/rules'
@@ -964,6 +965,12 @@ export function main(argv: string[]): number {
 
   const baselineTarget = options.writeBaseline ?? options.rebaseBaseline
   if (baselineTarget) {
+    let existing: Baseline | undefined
+    try {
+      existing = fs.existsSync(baselineTarget) ? parseBaseline(JSON.parse(fs.readFileSync(baselineTarget, 'utf8'))) : undefined
+    } catch {
+      existing = undefined
+    }
     const baseline = buildBaseline(
       files.flatMap((file) => file.beforeBaseline),
       new Date(),
@@ -979,6 +986,16 @@ export function main(argv: string[]): number {
     if (options.rebaseBaseline && previousBaseline) {
       const delta = baselineDelta(previousBaseline.entries, baseline.entries)
       process.stderr.write(`Rebase: ${delta.added.length ? `adds ${delta.added.join(', ')}` : 'adds nothing'}; ${delta.removed.length ? `removes ${delta.removed.join(', ')}` : 'removes nothing'}\n`)
+    }
+    if (existing) {
+      const change = compareBaselines(existing.entries, baseline.entries)
+      for (const line of baselineReviewLines(change)) process.stderr.write(`Baseline review: ${line}\n`)
+      // A governed run in CI does not update the accepted findings by itself: that is a reviewed decision.
+      const governed = files.some((file) => file.ctx.provenance?.policy.mode === 'governed')
+      if (governed && isCi() && (change.added.length > 0 || change.blanket)) {
+        process.stderr.write('Error: this deployment is governed, so a baseline that accepts more findings needs review. Propose it in PostScope or commit it through review.\n')
+        return 2
+      }
     }
     try {
       fs.writeFileSync(baselineTarget, `${JSON.stringify(baseline, null, 2)}\n`)

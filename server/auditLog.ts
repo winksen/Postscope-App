@@ -10,7 +10,17 @@ import { currentLibraryProject } from './libraryStore'
  * content or credentials. A failure to write an entry is logged and does not block the request.
  */
 export type AuditAction =
-  'save' | 'open' | 'delete' | 'member.set' | 'member.remove' | 'policy.set' | 'bulk.triage' | 'exception.request' | 'exception.decide'
+  | 'save'
+  | 'open'
+  | 'delete'
+  | 'member.set'
+  | 'member.remove'
+  | 'policy.set'
+  | 'bulk.triage'
+  | 'exception.request'
+  | 'exception.decide'
+  | 'baseline.propose'
+  | 'baseline.decide'
 
 export interface AuditEntry {
   action: AuditAction
