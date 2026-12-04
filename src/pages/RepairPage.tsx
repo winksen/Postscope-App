@@ -12,11 +12,12 @@ import type { Finding } from '../lib/auditor'
 import type { ParsedCollection } from '../lib/parser'
 import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../lib/scorer'
 import { simulateRepair } from '../lib/repairSimulation'
+import { useRepairPlan } from '../hooks/use-repair-plan'
 import {
   applyRepairPlan,
-  createRepairPlan,
   type AppliedRepair,
   type RepairFix,
+  type RepairPlan,
   type RepairRiskLevel,
   type SkippedRepair,
 } from '../lib/repairEngine'
@@ -172,7 +173,18 @@ function FixRow({
   )
 }
 
-export function RepairPage({
+/** Parsing and plan generation run in a worker, so the page stays responsive while a large collection is previewed. */
+export function RepairPage(props: RepairPageProps) {
+  const state = useRepairPlan(props.rawJson, props.findings, props.parsed)
+  if (state.status === 'ready') return <RepairWorkspace {...props} plan={state.plan} />
+  return (
+    <div className="px-4 py-10 text-sm text-muted-foreground" role="status" aria-live="polite">
+      {state.status === 'failed' ? `The repair preview could not be prepared: ${state.message}` : 'Preparing the repair preview...'}
+    </div>
+  )
+}
+
+function RepairWorkspace({
   parsed,
   findings,
   score,
@@ -180,10 +192,9 @@ export function RepairPage({
   originalRawJson,
   onApplyRepairedCollection,
   onResetRepairs,
-}: RepairPageProps) {
+  plan,
+}: RepairPageProps & { plan: RepairPlan }) {
   const { notify } = useToast()
-  const rawObject = useMemo(() => JSON.parse(rawJson) as unknown, [rawJson])
-  const plan = useMemo(() => createRepairPlan(rawObject, parsed, findings), [rawObject, parsed, findings])
   const [selected, setSelected] = useState<Set<string>>(() => new Set(plan.defaultSelectedFixIds))
   const [excluded, setExcluded] = useState<Map<string, Set<string>>>(() => new Map())
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
@@ -250,7 +261,7 @@ export function RepairPage({
   const handleApply = async () => {
     setApplying(true)
     try {
-      const result = applyRepairPlan(rawObject, [...selected], plan, excluded)
+      const result = applyRepairPlan(JSON.parse(rawJson) as unknown, [...selected], plan, excluded)
       const nextRawJson = JSON.stringify(result.fixedJson, null, 2)
       const next = await onApplyRepairedCollection(nextRawJson)
       setLastRun({
