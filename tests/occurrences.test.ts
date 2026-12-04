@@ -540,3 +540,42 @@ test('the timeline reconstructs how a finding reached its state and separates sc
     404
   )
 })
+
+test('an exception request alone suppresses nothing and is refused when unscoped or unreasoned', async () => {
+  const { first } = await twoRevisions()
+  const items = (await post(first.id, [occ(1), occ(2)])).json.occurrences as Json[]
+  const [a, b] = items.map((o) => o.workflowId as string)
+  const request = (body: Record<string, unknown>, as = 'dev@example.com', project = projectA) =>
+    call(`/api/projects/${project}/exceptions`, as, { method: 'POST', body })
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  const good = { workflowIds: [a], justification: 'The gateway strips this header before it leaves the network.', expires: future }
+
+  assert.equal((await request({ ...good, justification: 'because' })).status, 400)
+  assert.equal((await request({ ...good, workflowIds: [] })).status, 400)
+  assert.equal((await request({ ...good, expires: '2001-01-01' })).status, 400)
+  assert.equal((await request({ ...good, workflowIds: ['fo1_' + 'b'.repeat(24)] })).status, 400, 'an unknown finding')
+  assert.equal((await request(good, 'view@example.com')).status, 403)
+  assert.equal((await request(good, 'stranger@example.com')).status, 404)
+  assert.equal((await request(good, 'admin@example.com', projectB)).status, 400, 'another project cannot name this finding')
+
+  const created = await request(good)
+  assert.equal(created.status, 201, JSON.stringify(created.json))
+  assert.equal(created.json.state, 'requested')
+  assert.equal((await request(good)).status, 400, 'already has an open request')
+
+  const list = (await call(`/api/collections/${first.id}/occurrences?project=${projectA}`, 'dev@example.com')).json
+  assert.equal(list.counts.present, 2)
+  assert.equal(list.occurrences.find((o: Json) => o.workflowId === a).status, 'open', 'the finding is unchanged')
+  assert.equal((await call(`/api/projects/${projectA}/inbox`, 'dev@example.com')).json.total, 2, 'it stays in the inbox and in gates')
+
+  assert.equal((await call(`/api/projects/${projectA}/exceptions?state=requested`, 'view@example.com')).json.exceptions.length, 1)
+  assert.equal((await call(`/api/projects/${projectA}/exceptions?state=bogus`, 'view@example.com')).status, 400)
+  assert.equal(
+    (await call(`/api/projects/${projectA}/exceptions?id=${created.json.id}`, 'admin@example.com', { method: 'DELETE' })).status,
+    403,
+    'only the requester withdraws'
+  )
+  const withdrawn = await call(`/api/projects/${projectA}/exceptions?id=${created.json.id}`, 'dev@example.com', { method: 'DELETE' })
+  assert.equal(withdrawn.json.state, 'withdrawn')
+  assert.equal((await request({ ...good, workflowIds: [b] })).status, 201)
+})

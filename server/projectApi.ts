@@ -9,6 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { ExceptionInvalidError, listExceptions, requestException, withdrawException } from './exceptionStore'
 import { bulkTriage } from './bulkTriage'
 import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
 import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
@@ -46,7 +47,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy|assigned|inbox|views|bulk|exceptions|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -96,6 +97,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'members') return await handleMembers(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'policy') return await handlePolicy(req, res, actor, projectId)
     if (projectId && match?.[2]?.startsWith('ownership')) return await handleOwnership(req, res, actor, projectId, match[2])
+    if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
     if (projectId && match?.[2] === 'inbox') return await handleInbox(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'views') return await handleViews(req, res, url, actor, projectId)
@@ -214,6 +216,47 @@ async function handleOwnership(
     return true
   }
   sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  return true
+}
+
+/**
+ * `GET/POST/DELETE /api/projects/:id/exceptions`: requests to accept the risk of named findings until a date. Anyone who can
+ * save to the project may request; a request never suppresses a finding. `DELETE ?id=` withdraws the caller's own request.
+ */
+async function handleExceptions(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!read && req.method !== 'POST' && req.method !== 'DELETE') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST, DELETE' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'collection.list' : 'collection.upload')
+  if (read) {
+    sendJson(res, 200, { exceptions: listExceptions(projectId, url.searchParams.get('state') ?? undefined) })
+    return true
+  }
+  if (req.method === 'DELETE') {
+    sendJson(res, 200, withdrawException(projectId, url.searchParams.get('id') ?? '', actor.id))
+    return true
+  }
+  const body = await readJsonBody<Record<string, unknown>>(req, 50_000)
+  try {
+    const created = requestException(projectId, body ?? {}, actor.id)
+    void recordAudit({
+      action: 'exception.request',
+      id: projectId,
+      target: created.id,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+    sendJson(res, 201, created)
+  } catch (error) {
+    if (error instanceof ExceptionInvalidError) {
+      sendJson(res, 400, { error: error.message, problems: error.problems })
+      return true
+    }
+    throw error
+  }
   return true
 }
 

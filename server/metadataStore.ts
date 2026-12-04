@@ -247,6 +247,31 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX finding_notes_workflow ON finding_notes (workflow_id)')
     },
   },
+  {
+    version: 12,
+    up(tx) {
+      // Risk exception requests: a justification, an expiry and the findings they name. A request alone changes nothing.
+      tx.run(`CREATE TABLE finding_exceptions (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        state TEXT NOT NULL,
+        justification TEXT NOT NULL,
+        expires TEXT NOT NULL,
+        attachments TEXT NOT NULL,
+        requested_by TEXT NOT NULL,
+        requested_at INTEGER NOT NULL,
+        decided_by TEXT,
+        decided_at INTEGER,
+        decision_note TEXT
+      )`)
+      tx.run(`CREATE TABLE finding_exception_scope (
+        exception_id TEXT NOT NULL REFERENCES finding_exceptions(id) ON DELETE CASCADE,
+        workflow_id TEXT NOT NULL REFERENCES finding_occurrences(workflow_id) ON DELETE CASCADE,
+        PRIMARY KEY (exception_id, workflow_id)
+      )`)
+      tx.run('CREATE INDEX finding_exceptions_project ON finding_exceptions (project_id, state)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
