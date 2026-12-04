@@ -14,15 +14,9 @@ import { calculateScore, getActiveScoreWeights, type ScoreBreakdown } from '../l
 import { simulateRepair } from '../lib/repairSimulation'
 import { buildRepairDiff, repairDiffReport } from '../lib/repairDiff'
 import { downloadTextFile } from '../lib/download'
+import { applyCheckedRepairs, detectRepairConflicts, effectiveSelection, unresolvedConflicts } from '../lib/repairConflicts'
 import { useRepairPlan } from '../hooks/use-repair-plan'
-import {
-  applyRepairPlan,
-  type AppliedRepair,
-  type RepairFix,
-  type RepairPlan,
-  type RepairRiskLevel,
-  type SkippedRepair,
-} from '../lib/repairEngine'
+import { type AppliedRepair, type RepairFix, type RepairPlan, type RepairRiskLevel, type SkippedRepair } from '../lib/repairEngine'
 import { downloadCollectionJson } from '../lib/collectionLibrary'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { Badge } from '@/components/ui/badge'
@@ -212,6 +206,7 @@ function RepairWorkspace({
   useEffect(() => {
     setSelected(new Set(plan.defaultSelectedFixIds))
     setExcluded(new Map())
+    setResolutions(new Map())
   }, [plan.defaultSelectedFixIds])
 
   const selectedFixes = plan.fixes.filter((fix) => selected.has(fix.id) && fix.status === 'auto')
@@ -233,6 +228,12 @@ function RepairWorkspace({
     fixes: filteredFixes.filter((fix) => fix.category === category),
   })).filter((group) => group.fixes.length > 0)
 
+  const [resolutions, setResolutions] = useState<Map<string, string>>(() => new Map())
+  const conflicts = useMemo(
+    () => (selected.size > 1 ? detectRepairConflicts(JSON.parse(rawJson) as unknown, plan, [...selected], excluded) : []),
+    [rawJson, plan, selected, excluded]
+  )
+  const openConflicts = unresolvedConflicts(conflicts, resolutions)
   const [showDiff, setShowDiff] = useState(false)
   const diff = useMemo(
     () =>
@@ -240,12 +241,12 @@ function RepairWorkspace({
         ? buildRepairDiff(
             JSON.parse(rawJson) as unknown,
             plan,
-            [...selected],
+            effectiveSelection([...selected], conflicts, resolutions),
             excluded,
             (parsed.environments ?? []).map((environment) => environment.name)
           )
         : null,
-    [showDiff, rawJson, plan, selected, excluded, parsed.environments]
+    [showDiff, rawJson, plan, selected, excluded, parsed.environments, conflicts, resolutions]
   )
 
   const toggleRequest = (fixId: string, requestId: string, include: boolean) => {
@@ -278,7 +279,7 @@ function RepairWorkspace({
   const handleApply = async () => {
     setApplying(true)
     try {
-      const result = applyRepairPlan(JSON.parse(rawJson) as unknown, [...selected], plan, excluded)
+      const result = applyCheckedRepairs(JSON.parse(rawJson) as unknown, plan, [...selected], { excluded, resolutions })
       const nextRawJson = JSON.stringify(result.fixedJson, null, 2)
       const next = await onApplyRepairedCollection(nextRawJson)
       setLastRun({
@@ -364,7 +365,7 @@ function RepairWorkspace({
         <CardContent className="flex flex-wrap gap-2 p-4 lg:justify-end lg:p-5">
           <Button
             className="gap-2 bg-foreground text-background hover:bg-foreground/90 hover:text-background"
-            disabled={selectedFixes.length === 0 || applying}
+            disabled={selectedFixes.length === 0 || applying || openConflicts.length > 0}
             onClick={() => void handleApply()}
           >
             <Wand2 className="h-4 w-4" weight="fill" />
@@ -527,6 +528,33 @@ function RepairWorkspace({
                   <p>Estimate assumes the fix for {simulation.uncertain.join(', ')} clears every request it was raised for.</p>
                 )}
                 <p>The estimate cannot know which fixes will be skipped; the re-analysis after applying is the result that counts.</p>
+              </div>
+            )}
+
+            {conflicts.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-border px-3 py-2 text-xs" role="alert" data-testid="repair-conflicts">
+                <p className="font-medium">
+                  {openConflicts.length > 0
+                    ? `${openConflicts.length} conflict${openConflicts.length === 1 ? '' : 's'} need a choice before applying`
+                    : 'All conflicts resolved'}
+                </p>
+                {conflicts.map((conflict) => (
+                  <div key={conflict.id} className="space-y-1">
+                    <p className="text-muted-foreground">{conflict.reason}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {conflict.fixIds.map((fixId) => (
+                        <Button
+                          key={fixId}
+                          size="sm"
+                          variant={resolutions.get(conflict.id) === fixId ? 'default' : 'outline'}
+                          onClick={() => setResolutions((current) => new Map(current).set(conflict.id, fixId))}
+                        >
+                          Keep {plan.fixes.find((fix) => fix.id === fixId)?.title ?? fixId}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

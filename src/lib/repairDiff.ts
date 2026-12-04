@@ -90,12 +90,14 @@ export function maskDiffValue(value: unknown, kind: RepairFixKind): string {
 
 const truncate = (text: string) => (text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}...` : text)
 
-function walk(
-  before: unknown,
-  after: unknown,
-  pointer: string,
-  out: Array<{ pointer: string; operation: DiffOperation; before?: unknown; after?: unknown }>
-) {
+export interface RawChange {
+  pointer: string
+  operation: DiffOperation
+  before?: unknown
+  after?: unknown
+}
+
+export function walk(before: unknown, after: unknown, pointer: string, out: RawChange[]) {
   if (out.length > MAX_ENTRIES) return
   if (JSON.stringify(before) === JSON.stringify(after)) return
   const bothContainers =
@@ -140,7 +142,7 @@ export function buildRepairDiff(
   for (const fix of plan.fixes as RepairFix[]) {
     if (!selected.has(fix.id) || fix.status !== 'auto') continue
     const { fixedJson } = applyRepairPlan(current, [fix.id], plan, excluded)
-    const raw: Array<{ pointer: string; operation: DiffOperation; before?: unknown; after?: unknown }> = []
+    const raw: RawChange[] = []
     walk(current, fixedJson, '', raw)
     if (raw.length > MAX_ENTRIES) truncated = true
     for (const item of raw.slice(0, MAX_ENTRIES)) {

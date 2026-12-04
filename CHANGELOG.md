@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.19
+
+- Explained conflicting fixes and required ordering
+- Required an explicit choice before conflicting repairs can apply
+
 ## V0.4.18
 
 - Added a field-level before-and-after repair diff
