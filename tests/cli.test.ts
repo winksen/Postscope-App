@@ -491,3 +491,52 @@ test('a clean collection with every optional pack off is not presented as fully 
   const html = cli(clean, '--packs', 'none', '--format', 'html')
   assert.match(html.stdout, /not a fully checked clean result/)
 })
+
+test('--report writes every format from one scan with the same input and policy digest', () => {
+  const sarif = path.join(tmp, 'multi.sarif')
+  const markdown = path.join(tmp, 'multi.md')
+  const junit = path.join(tmp, 'multi.xml')
+  const json = path.join(tmp, 'multi.json')
+  const result = cli(
+    risky,
+    '--report',
+    `sarif=${sarif}`,
+    '--report',
+    `markdown=${markdown}`,
+    '--report',
+    `junit=${junit}`,
+    '--report',
+    `json=${json}`
+  )
+  assert.equal(result.code, 1, 'the policy exit code is kept')
+  assert.equal(result.stdout, '', 'with --report alone nothing else is printed')
+  assert.equal((result.stderr.match(/^Scan:/gm) ?? []).length, 1, 'the scan ran once')
+  assert.match(result.stderr, /Reports: sarif -> .*\(one scan\)/)
+  assert.equal(JSON.parse(fs.readFileSync(sarif, 'utf8')).version, '2.1.0')
+  assert.match(fs.readFileSync(markdown, 'utf8'), /PostScope/)
+  assert.match(fs.readFileSync(junit, 'utf8'), /<testsuite/)
+  const report = JSON.parse(fs.readFileSync(json, 'utf8'))
+  assert.match(report.provenance.input.sha256, /^[0-9a-f]{64}$/)
+  assert.match(report.provenance.policy.digest, /^[0-9a-f]+$/)
+  const again = path.join(tmp, 'again.json')
+  cli(risky, '--report', `json=${again}`, '--quiet')
+  const second = JSON.parse(fs.readFileSync(again, 'utf8'))
+  assert.equal(second.provenance.input.sha256, report.provenance.input.sha256)
+  assert.equal(second.provenance.policy.digest, report.provenance.policy.digest)
+})
+
+test('--report keeps usage and policy exit codes and can sit beside --format', () => {
+  assert.equal(cli(clean, '--report', `json=${path.join(tmp, 'clean.json')}`).code, 0)
+  const both = cli(clean, '--format', 'text', '--report', `json=${path.join(tmp, 'both.json')}`)
+  assert.equal(both.code, 0)
+  assert.match(both.stdout, /PostScope/, 'an explicit --format still prints')
+  assert.equal(cli(clean, '--report', 'nonsense').code, 2)
+  assert.equal(cli(clean, '--report', 'pdf=x.pdf').code, 2)
+  assert.equal(cli(clean, '--report', `json=${path.join(tmp, 'same.json')}`, '--report', `sarif=${path.join(tmp, 'same.json')}`).code, 2)
+  assert.equal(
+    cli(clean, '--report', `json=${path.join(tmp, 'missing-dir', 'x.json')}`).code,
+    2,
+    'an unwritable file is an error, not a silent skip'
+  )
+  assert.equal(cli(clean, '--report', `json=${path.join(tmp, 'z.json')}`, '--write-baseline', path.join(tmp, 'b.json')).code, 2)
+})

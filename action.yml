@@ -26,6 +26,14 @@ inputs:
     description: Where to write the SARIF report. Upload it with github/codeql-action/upload-sarif.
     required: false
     default: postscope.sarif
+  junit-output:
+    description: Also write a JUnit report here (for the tests tab of other CI systems). Empty skips it.
+    required: false
+    default: ''
+  json-output:
+    description: Also write the JSON report here. Empty skips it.
+    required: false
+    default: ''
   config:
     description: Project config file. Defaults to the nearest .postscope.json above each collection.
     required: false
@@ -74,6 +82,8 @@ runs:
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_SARIF: ${{ inputs.sarif-output }}
+        INPUT_JUNIT: ${{ inputs.junit-output }}
+        INPUT_JSON: ${{ inputs.json-output }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_AUTO_ENV: ${{ inputs.auto-env }}
       run: |
@@ -84,12 +94,16 @@ runs:
         [ -n "$INPUT_CONFIG" ] && args+=(--config "$INPUT_CONFIG")
         [ "$INPUT_AUTO_ENV" = "true" ] && args+=(--auto-env)
 
-        # The SARIF file carries the full result; the Markdown report goes to the job summary. The exit code
-        # of the SARIF run (0 pass, 1 policy failed, 2 usage error) is kept for the last line.
+        # One scan writes every report, so the SARIF file, the job summary and the JUnit file describe the same input and
+        # policy. The exit code (0 pass, 1 policy failed, 2 usage error) is kept for the last line.
+        summary="${RUNNER_TEMP:-/tmp}/postscope-summary.md"
+        reports=(--report "sarif=$INPUT_SARIF" --report "markdown=$summary")
+        [ -n "$INPUT_JUNIT" ] && reports+=(--report "junit=$INPUT_JUNIT")
+        [ -n "$INPUT_JSON" ] && reports+=(--report "json=$INPUT_JSON")
         code=0
-        node "$ACTION_PATH/dist-node/cli.js" "${args[@]}" --format sarif --output "$INPUT_SARIF" || code=$?
-        if [ "$code" -le 1 ]; then
-          node "$ACTION_PATH/dist-node/cli.js" "${args[@]}" --format markdown --quiet >> "$GITHUB_STEP_SUMMARY" || true
+        node "$ACTION_PATH/dist-node/cli.js" "${args[@]}" "${reports[@]}" --quiet || code=$?
+        if [ "$code" -le 1 ] && [ -f "$summary" ]; then
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
         fi
         echo "sarif-file=$INPUT_SARIF" >> "$GITHUB_OUTPUT"
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"

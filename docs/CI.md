@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.3
+        uses: winksen/Postscope-App@v0.5.4
         with:
           path: collections
           fail-on: critical
@@ -274,3 +274,15 @@ A baseline written by `--write-baseline` (version 2) records the collection name
 ## Repair plans for repositories
 
 `postscope repair <collection.json>` is a dry run: it prints the exact masked field changes and writes nothing. `--plan plan.json` also writes a nonsecret plan (fix ids, masked changes, the sha256 of the input and the policy digest). Review the plan in a pull request, then apply it with `postscope repair <collection.json> --apply plan.json --output fixed.json`. Applying is refused (exit 1) when the collection or the policy changed since the plan was made, when a fix no longer exists, when conflicting fixes were not resolved, or when the repaired output fails verification. Existing plan and output files are not overwritten without `--force`, and the source file is replaced only with `--in-place --force`.
+
+## Several reports from one scan
+
+`--report <format>=<file>` writes an extra report from the same analysis and can be repeated:
+
+```text
+postscope scan collections --report sarif=postscope.sarif --report markdown=summary.md --report junit=junit.xml --report json=postscope.json
+```
+
+The scan runs once, so every file describes the same input digest and policy digest, and the exit code is unchanged (0 pass, 1 policy failed, 2 usage error). Without `--format`, nothing else is printed to stdout; with `--format` or `--output` that report is printed or written as before. Two reports to the same file, an unknown format or a file that cannot be written exit 2. `--report` cannot be combined with `--write-baseline` or `--rebase-baseline`.
+
+The GitHub Action uses this to write the SARIF file and the job summary (and optionally `junit-output` and `json-output`) from a single scan instead of scanning twice.

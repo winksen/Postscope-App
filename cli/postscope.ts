@@ -68,7 +68,11 @@ type FailOn = Severity | 'none'
 interface CliOptions {
   inputs: string[]
   format: Format
+  /** `--format` was given. Without it, `--report` alone keeps stdout free of a report. */
+  formatGiven: boolean
   output?: string
+  /** Extra reports written from the same analysis (`--report <format>=<file>`, repeatable). */
+  reports: Array<{ format: Format; file: string }>
   failOn: FailOn
   minScore?: number
   audit: AuditOptions
@@ -125,6 +129,10 @@ Options:
                                            Report format (default: text). html is one self-contained file without scripts;
                                            junit is for the tests tab of GitLab, Azure DevOps and Jenkins
   -o, --output <file>                      Write the report to a file instead of stdout
+      --report <format>=<file>             Also write this format to a file from the same analysis (repeatable), for example
+                                           --report sarif=postscope.sarif --report markdown=summary.md --report junit=junit.xml.
+                                           The scan runs once, so every file describes the same input and policy digest. Without
+                                           --format, nothing else is printed to stdout
       --fail-on <critical|warning|info|none>
                                            Exit 1 when a finding at or above this severity exists (default: critical)
       --min-score <0-100>                  Exit 1 when any collection scores below this value
@@ -168,6 +176,8 @@ Options:
   -h, --help                               Show this help
 `
 
+const REPORT_FORMATS = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'identity-csv']
+
 class UsageError extends Error {}
 
 function readVersion(): string {
@@ -180,6 +190,8 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   const options: CliOptions = {
     inputs: [],
     format: 'text',
+    formatGiven: false,
+    reports: [],
     failOn: 'critical',
     audit: {},
     environments: [],
@@ -217,6 +229,17 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         if (!['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'identity-csv'].includes(format))
           throw new UsageError(`Unknown format "${format}"`)
         options.format = format as Format
+        options.formatGiven = true
+        break
+      }
+      case '--report': {
+        const spec = value()
+        const at = spec.indexOf('=')
+        const format = at === -1 ? '' : spec.slice(0, at)
+        const file = at === -1 ? '' : spec.slice(at + 1)
+        if (!REPORT_FORMATS.includes(format) || !file)
+          throw new UsageError(`--report needs <format>=<file> with a format of ${REPORT_FORMATS.join(', ')}`)
+        options.reports.push({ format: format as Format, file })
         break
       }
       case '-o':
@@ -373,6 +396,10 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   if (options.rebaseBaseline && (options.baseline || options.writeBaseline)) throw new UsageError('Use --rebase-baseline on its own.')
   if (options.baseline && options.writeBaseline) throw new UsageError('Use either --baseline or --write-baseline, not both.')
   if (options.config && options.noConfig) throw new UsageError('Use either --config or --no-config, not both.')
+  const targets = [...options.reports.map((report) => path.resolve(report.file)), ...(options.output ? [path.resolve(options.output)] : [])]
+  if (new Set(targets).size !== targets.length) throw new UsageError('Two reports would be written to the same file.')
+  if (options.reports.length && (options.writeBaseline || options.rebaseBaseline))
+    throw new UsageError('--report cannot be combined with --write-baseline or --rebase-baseline.')
   return options
 }
 
@@ -850,6 +877,8 @@ function runDiff(argv: string[], appVersion: string): number {
     const scanOptions: CliOptions = {
       inputs: [],
       format: 'json',
+      formatGiven: true,
+      reports: [],
       failOn: 'none',
       audit: options.audit,
       environments: [],
@@ -1129,9 +1158,19 @@ export function main(argv: string[]): number {
     return 2
   }
 
-  const report = render(files, options.format, appVersion, options.failOn)
-  if (options.output) fs.writeFileSync(options.output, report)
-  else process.stdout.write(report.endsWith('\n') ? report : `${report}\n`)
+  try {
+    for (const extra of options.reports) fs.writeFileSync(extra.file, render(files, extra.format, appVersion, options.failOn))
+  } catch (error) {
+    process.stderr.write(`Error: cannot write a report (${error instanceof Error ? error.message : String(error)})\n`)
+    return 2
+  }
+  if (!options.reports.length || options.formatGiven || options.output) {
+    const report = render(files, options.format, appVersion, options.failOn)
+    if (options.output) fs.writeFileSync(options.output, report)
+    else process.stdout.write(report.endsWith('\n') ? report : `${report}\n`)
+  }
+  if (options.reports.length && !options.quiet)
+    process.stderr.write(`Reports: ${options.reports.map((item) => `${item.format} -> ${item.file}`).join(', ')} (one scan)\n`)
 
   const baselineTarget = options.writeBaseline ?? options.rebaseBaseline
   if (baselineTarget) {
