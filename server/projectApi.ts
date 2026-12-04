@@ -27,7 +27,17 @@ import { bulkTriage } from './bulkTriage'
 import { createView, deleteView, getView, listViews, runInbox, type SavedView } from './inboxStore'
 import { inboxQueryFromParams, staleParts, type InboxQuery } from '../src/lib/inboxQuery'
 import { etag, ifMatch } from './concurrency'
-import { applyProjectOwnership, assignedTo, getOwnershipRules, previewProjectOwnership, setOwnershipRules } from './occurrenceStore'
+import {
+  applyProjectOwnership,
+  assignedTo,
+  getOwnershipRules,
+  listOccurrences,
+  previewProjectOwnership,
+  setOwnershipRules,
+} from './occurrenceStore'
+import { reviewGateFor } from './reviewStore'
+import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
+import { isReportProfile } from '../src/lib/reportPrivacy'
 import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
 import { isOverdue, ownerState } from '../src/lib/findingOwner'
 import { PolicyInvalidError, getProjectPolicy, projectPolicyHistory, setProjectPolicy } from './projectPolicy'
@@ -60,7 +70,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -115,6 +125,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('review-link/'))
       return await handleReviewLink(req, res, actor, projectId, match[2].slice('review-link/'.length))
     if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
@@ -338,6 +349,55 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
   await authorize(actor, projectId, 'collection.list')
   sweepExpired(projectId)
   sendJson(res, 200, decisionEvidence(projectId))
+  return true
+}
+
+/**
+ * `GET /api/projects/:id/team-report?collection=<revision id>&profile=internal|external&format=json|markdown`: unresolved
+ * findings, owners, due dates, accepted risks, approval validity and freshness for one collection. Read only and free of
+ * evidence. Anyone who can list the project's collections may read it.
+ */
+async function handleTeamReport(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  sweepExpired(projectId)
+  const recordId = (url.searchParams.get('collection') ?? '').toLowerCase()
+  if (!REVISION_ID.test(recordId)) {
+    sendJson(res, 400, { error: 'collection must be a revision id.' })
+    return true
+  }
+  const profileParam = url.searchParams.get('profile') ?? 'internal'
+  if (!isReportProfile(profileParam)) {
+    sendJson(res, 400, { error: 'profile must be internal or external.' })
+    return true
+  }
+  const format = url.searchParams.get('format') ?? 'json'
+  if (format !== 'json' && format !== 'markdown') {
+    sendJson(res, 400, { error: 'format must be json or markdown.' })
+    return true
+  }
+  const gate = reviewGateFor(projectId, recordId)
+  const privacy = { profile: profileParam }
+  const report = buildTeamReport({
+    projectId,
+    collectionId: gate.current.collectionId,
+    revision: gate.current.revision,
+    current: gate.current,
+    occurrences: listOccurrences(projectId, gate.current.collectionId),
+    exceptions: listExceptions(projectId),
+    gate,
+    generatedAt: new Date(),
+    privacy,
+  })
+  if (format === 'markdown') {
+    res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(teamReportMarkdown(report, privacy))
+    return true
+  }
+  sendJson(res, 200, report)
   return true
 }
 
