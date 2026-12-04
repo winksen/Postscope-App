@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.4
+        uses: winksen/Postscope-App@v0.5.5
         with:
           path: collections
           fail-on: critical
@@ -286,3 +286,21 @@ postscope scan collections --report sarif=postscope.sarif --report markdown=summ
 The scan runs once, so every file describes the same input digest and policy digest, and the exit code is unchanged (0 pass, 1 policy failed, 2 usage error). Without `--format`, nothing else is printed to stdout; with `--format` or `--output` that report is printed or written as before. Two reports to the same file, an unknown format or a file that cannot be written exit 2. `--report` cannot be combined with `--write-baseline` or `--rebase-baseline`.
 
 The GitHub Action uses this to write the SARIF file and the job summary (and optionally `junit-output` and `json-output`) from a single scan instead of scanning twice.
+
+## Changed files and monorepos
+
+`--changed-since <rev>` scans only the collections affected by what changed between a Git revision and the working tree (committed, staged, unstaged and new files):
+
+```text
+postscope scan . --changed-since origin/main --include "services/**" --exclude "**/legacy/**" --scope-report scope.json
+```
+
+- A collection that changed is scanned. One that did not is skipped, with the reason `unchanged since <rev>`.
+- A changed `.postscope.json` scans again the collections it governs; a changed environment scans again the collections that use it (`--environment`, or `--auto-env` siblings).
+- A changed shared input (`--deployment-policy`, `--baseline`, `--manifest`, `--config`, an explicit `--environment` or `--globals`) scans every collection, because it can change any result.
+- A deleted collection is listed and not scanned, so a reviewer can check that its findings were resolved or accepted on purpose.
+- `--include` and `--exclude` are globs relative to the repository root. Everything they leave out is listed.
+- When nothing needs scanning the run says so and exits 0. The plan depends only on the change list, so the same change always gives the same decisions in the same order.
+- `--scope-report <file>` writes the scanned, skipped, deleted and excluded files with the reason for each and the SHA-256 of every collection file, as an input manifest of the repository.
+
+Git is called read only, with hooks and the filesystem monitor switched off, and the revision is checked before it is used, so a hook or a crafted revision name cannot run code.

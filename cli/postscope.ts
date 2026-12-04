@@ -23,6 +23,7 @@ import {
 import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
 import { expandInputs, findSiblingEnvironments } from './inputs'
+import { ChangeScopeError, gitChanges, planScope, scopeLines, type Candidate, type ScopePlan } from './changeScope'
 import { attachEvidencePointers } from '../src/lib/evidencePointers'
 import { redactCollection, redactEnvironment } from '../src/lib/redaction'
 import {
@@ -73,6 +74,12 @@ interface CliOptions {
   output?: string
   /** Extra reports written from the same analysis (`--report <format>=<file>`, repeatable). */
   reports: Array<{ format: Format; file: string }>
+  /** Scan only collections that changed since this Git revision (`--changed-since`). */
+  changedSince?: string
+  include: string[]
+  exclude: string[]
+  /** Where to write the scan scope (`--scope-report`): what was scanned or skipped and why, with file hashes. */
+  scopeReport?: string
   failOn: FailOn
   minScore?: number
   audit: AuditOptions
@@ -129,6 +136,14 @@ Options:
                                            Report format (default: text). html is one self-contained file without scripts;
                                            junit is for the tests tab of GitLab, Azure DevOps and Jenkins
   -o, --output <file>                      Write the report to a file instead of stdout
+      --changed-since <rev>                Scan only collections that changed since this Git revision (committed, staged, unstaged or new). A
+                                           changed project config, environment, baseline, manifest or deployment policy scans again every
+                                           collection it affects. Deleted collections are listed, not scanned. Git is run read only,
+                                           without hooks. Nothing to scan exits 0 and says so
+      --include <glob>                     With --changed-since: only consider collections matching this glob (repeatable, relative to the
+                                           repository root)
+      --exclude <glob>                     With --changed-since: leave out collections matching this glob (repeatable)
+      --scope-report <file>                With --changed-since: write what was scanned, skipped or deleted and why, with file hashes
       --report <format>=<file>             Also write this format to a file from the same analysis (repeatable), for example
                                            --report sarif=postscope.sarif --report markdown=summary.md --report junit=junit.xml.
                                            The scan runs once, so every file describes the same input and policy digest. Without
@@ -192,6 +207,8 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
     format: 'text',
     formatGiven: false,
     reports: [],
+    include: [],
+    exclude: [],
     failOn: 'critical',
     audit: {},
     environments: [],
@@ -232,6 +249,24 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         options.formatGiven = true
         break
       }
+      case '--changed-since':
+        options.changedSince = value()
+        break
+      case '--include': {
+        const glob = value()
+        if (glob.length > 200) throw new UsageError('--include is too long')
+        options.include.push(glob)
+        break
+      }
+      case '--exclude': {
+        const glob = value()
+        if (glob.length > 200) throw new UsageError('--exclude is too long')
+        options.exclude.push(glob)
+        break
+      }
+      case '--scope-report':
+        options.scopeReport = value()
+        break
       case '--report': {
         const spec = value()
         const at = spec.indexOf('=')
@@ -396,6 +431,8 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
   if (options.rebaseBaseline && (options.baseline || options.writeBaseline)) throw new UsageError('Use --rebase-baseline on its own.')
   if (options.baseline && options.writeBaseline) throw new UsageError('Use either --baseline or --write-baseline, not both.')
   if (options.config && options.noConfig) throw new UsageError('Use either --config or --no-config, not both.')
+  if ((options.include.length || options.exclude.length || options.scopeReport) && !options.changedSince)
+    throw new UsageError('--include, --exclude and --scope-report belong to --changed-since.')
   const targets = [...options.reports.map((report) => path.resolve(report.file)), ...(options.output ? [path.resolve(options.output)] : [])]
   if (new Set(targets).size !== targets.length) throw new UsageError('Two reports would be written to the same file.')
   if (options.reports.length && (options.writeBaseline || options.rebaseBaseline))
@@ -669,6 +706,74 @@ function analyzeFile(
   }
 }
 
+/**
+ * Narrows the collections to scan to the ones affected by what changed since a Git revision, and writes the scope report.
+ * Shared inputs (explicit environments, baseline, manifest, deployment policy and an explicit config) rescan everything.
+ */
+function applyChangedScope(
+  inputs: string[],
+  options: CliOptions,
+  explicit: Array<{ file: string; globals: boolean }>
+): { inputs: string[]; plan: ScopePlan } {
+  let result
+  try {
+    result = gitChanges(options.changedSince as string, process.cwd())
+  } catch (error) {
+    if (error instanceof ChangeScopeError) throw new UsageError(error.message)
+    throw error
+  }
+  const candidates: Candidate[] = inputs.map((file) => ({
+    file,
+    configFile: options.noConfig ? undefined : (options.config ?? discoverConfig(file)),
+    environments: [...explicit.map((entry) => entry.file), ...(options.autoEnv ? findSiblingEnvironments(file) : [])],
+  }))
+  const shared = [
+    ...explicit.map((entry) => entry.file),
+    ...[
+      options.deploymentPolicy ?? process.env.POSTSCOPE_DEPLOYMENT_POLICY,
+      options.baseline ?? options.rebaseBaseline,
+      options.manifest,
+      options.config,
+    ].filter((file): file is string => typeof file === 'string' && file.length > 0),
+  ]
+  const plan = planScope({
+    base: options.changedSince as string,
+    changes: result.changes,
+    candidates,
+    shared,
+    include: options.include,
+    exclude: options.exclude,
+    root: result.root,
+  })
+  if (options.scopeReport) {
+    const entry = (file: string) => {
+      const refusal = checkInputBytes(fs.statSync(file).size, 'collection', file)
+      return {
+        file: path.relative(result.root, file).replace(/\\/g, '/'),
+        ...(refusal ? {} : { sha256: sha256Hex(fs.readFileSync(file, 'utf8')) }),
+      }
+    }
+    const rel = (file: string) => path.relative(result.root, file).replace(/\\/g, '/')
+    fs.writeFileSync(
+      options.scopeReport,
+      `${JSON.stringify(
+        {
+          base: plan.base,
+          scanned: plan.decisions.filter((d) => d.action === 'scan').map((d) => ({ ...entry(d.file), reason: d.reason })),
+          skipped: plan.decisions.filter((d) => d.action === 'skip').map((d) => ({ ...entry(d.file), reason: d.reason })),
+          deleted: plan.deleted.map(rel),
+          excluded: plan.filtered.map(rel),
+          ...(plan.sharedChange ? { sharedChange: plan.sharedChange } : {}),
+          nothingToScan: plan.nothingToScan,
+        },
+        null,
+        2
+      )}\n`
+    )
+  }
+  return { inputs: plan.decisions.filter((decision) => decision.action === 'scan').map((decision) => decision.file), plan }
+}
+
 function textReport(files: AnalyzedFile[], appVersion: string): string {
   const lines: string[] = []
   for (const { input, ctx } of files) {
@@ -879,6 +984,8 @@ function runDiff(argv: string[], appVersion: string): number {
       format: 'json',
       formatGiven: true,
       reports: [],
+      include: [],
+      exclude: [],
       failOn: 'none',
       audit: options.audit,
       environments: [],
@@ -1118,13 +1225,19 @@ export function main(argv: string[]): number {
   }
 
   const files: AnalyzedFile[] = []
+  let scope: ScopePlan | undefined
   let previousBaseline: Baseline | undefined
   try {
     const explicit = options.environments
     const baselineFile = options.baseline ?? options.rebaseBaseline
     const baseline = baselineFile ? loadBaseline(baselineFile) : undefined
     previousBaseline = baseline
-    const inputs = expandInputs(options.inputs)
+    let inputs = expandInputs(options.inputs)
+    if (options.changedSince) {
+      const scoped = applyChangedScope(inputs, options, explicit)
+      inputs = scoped.inputs
+      scope = scoped.plan
+    }
     if (options.sanitize && inputs.length > 1) throw new UsageError('--sanitize works with a single input.')
     for (const input of inputs) {
       const extra = options.autoEnv
@@ -1158,6 +1271,11 @@ export function main(argv: string[]): number {
     return 2
   }
 
+  if (scope && !options.quiet) for (const line of scopeLines(scope)) process.stderr.write(`${line}\n`)
+  if (scope?.nothingToScan) {
+    if (!options.quiet) process.stderr.write('PostScope: PASS (nothing to scan)\n')
+    return 0
+  }
   try {
     for (const extra of options.reports) fs.writeFileSync(extra.file, render(files, extra.format, appVersion, options.failOn))
   } catch (error) {
