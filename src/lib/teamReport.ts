@@ -5,6 +5,7 @@ import type { OccurrenceRecord } from './occurrenceReconcile'
 import type { ReportPrivacy } from './reportPrivacy'
 import type { GateResult, ReviewSnapshot } from './reviewSnapshot'
 import { RULES, isRuleId } from './rules'
+import { isCredentialRule, type RotationState } from './rotationGuide'
 import { severityRank, type Severity } from './severity'
 
 /** Version of the team review report document. */
@@ -31,6 +32,8 @@ export interface TeamReportInput {
   occurrences: readonly OccurrenceRecord[]
   exceptions: readonly TeamReportException[]
   gate: GateResult
+  /** The newest rotation state per occurrence. */
+  rotations?: ReadonlyMap<string, RotationState>
   /** Only the collection name is ever shown, and never under the external profile. */
   collectionName?: string
   generatedAt: Date
@@ -46,6 +49,8 @@ export interface TeamReportItem {
   owner: string | null
   dueDate: string | null
   overdue: boolean
+  /** For a credential finding: whether a person recorded a rotation. A record is never proof that the credential was revoked. */
+  rotation: RotationState | 'none' | null
   /** The id of the approved exception that covers it, when one is in force. */
   exceptionId: string | null
   /** Request name and location. Left out of the external profile. */
@@ -65,6 +70,8 @@ export interface TeamReport {
     unowned: number
     overdue: number
     acceptedWithException: number
+    /** Credential findings with no rotation record. */
+    credentialsWithoutRotation: number
     exceptionsExpiringSoon: number
   }
   unresolved: TeamReportItem[]
@@ -116,6 +123,7 @@ export function buildTeamReport(input: TeamReportInput): TeamReport {
       owner: ownerOf(record.owner, external),
       dueDate: record.dueDate ?? null,
       overdue: !!record.dueDate && today > record.dueDate,
+      rotation: isCredentialRule(record.ruleId) ? (input.rotations?.get(record.workflowId) ?? 'none') : null,
       exceptionId,
       ...(!external && where ? { where } : {}),
     }
@@ -134,6 +142,7 @@ export function buildTeamReport(input: TeamReportInput): TeamReport {
   const scanRevision =
     present.length || input.occurrences.length ? Math.max(...input.occurrences.map((record) => record.lastRevision)) : null
   const scanIsCurrent = scanRevision !== null && scanRevision >= input.current.revision
+  const unrotated = unresolved.filter((item) => item.rotation === 'none').length
   const notes: string[] = []
   if (scanRevision === null) notes.push('No scan results are stored for this collection, so nothing here can be called resolved.')
   else if (!scanIsCurrent)
@@ -149,6 +158,10 @@ export function buildTeamReport(input: TeamReportInput): TeamReport {
   if (unowned > 0) nextActions.push(`Assign an owner to ${unowned} finding(s) that have none.`)
   if (overdue > 0) nextActions.push(`Review ${overdue} overdue finding(s): fix them or move the due date with a reason.`)
   if (expiringSoon > 0) nextActions.push(`Renew or retire ${expiringSoon} accepted risk(s) that end within 14 days.`)
+  if (unrotated > 0)
+    nextActions.push(
+      `Rotate the exposed credential behind ${unrotated} finding(s). Redacting a file does not revoke a credential; record the rotation when it is done.`
+    )
   if (!input.gate.pass) nextActions.push(`Obtain a review decision: ${input.gate.reason}.`)
   if (nextActions.length === 0) nextActions.push('Nothing is waiting: no unresolved findings need action and the approval is current.')
 
@@ -168,6 +181,7 @@ export function buildTeamReport(input: TeamReportInput): TeamReport {
       unowned,
       overdue,
       acceptedWithException: acceptedRisks.length,
+      credentialsWithoutRotation: unrotated,
       exceptionsExpiringSoon: expiringSoon,
     },
     unresolved,
@@ -214,6 +228,7 @@ export function teamReportMarkdown(report: TeamReport, privacy?: ReportPrivacy):
     '',
     `- Unresolved: ${summary.unresolved} (critical ${summary.bySeverity.critical}, warning ${summary.bySeverity.warning}, info ${summary.bySeverity.info})`,
     `- Without an owner: ${summary.unowned}`,
+    `- Exposed credentials with no rotation record: ${summary.credentialsWithoutRotation}`,
     `- Overdue: ${summary.overdue}`,
     `- Accepted with an approved exception: ${summary.acceptedWithException}`,
     `- Accepted risks ending within 14 days: ${summary.exceptionsExpiringSoon}`,

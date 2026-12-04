@@ -17,6 +17,7 @@ export type AuditAction =
   | 'member.remove'
   | 'policy.set'
   | 'bulk.triage'
+  | 'rotation.record'
   | 'exception.request'
   | 'exception.decide'
   | 'baseline.propose'

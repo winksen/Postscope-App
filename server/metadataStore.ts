@@ -345,6 +345,27 @@ export const MIGRATIONS: Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'review records are immutable'); END`)
     },
   },
+  {
+    version: 16,
+    up(tx) {
+      // Rotation records say a person acknowledged or completed the rotation of an exposed credential. They hold a state, a
+      // short note and a reference, never the credential, and they are append only.
+      tx.run(`CREATE TABLE rotation_records (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        collection_id TEXT NOT NULL,
+        workflow_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        note TEXT,
+        reference TEXT,
+        recorded_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`)
+      tx.run('CREATE INDEX rotation_records_workflow ON rotation_records (project_id, workflow_id, created_at)')
+      tx.run(`CREATE TRIGGER rotation_records_immutable BEFORE UPDATE ON rotation_records
+        BEGIN SELECT RAISE(ABORT, 'rotation records are immutable'); END`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

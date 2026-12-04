@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.4.38
+
+- Added practical follow-up steps for exposed credentials
+- Recorded rotation evidence without storing secrets or closing findings
+
 ## V0.4.37
 
 - Added a concise report of risks, decisions and next actions

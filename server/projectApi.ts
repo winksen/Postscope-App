@@ -36,6 +36,7 @@ import {
   setOwnershipRules,
 } from './occurrenceStore'
 import { reviewGateFor } from './reviewStore'
+import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
 import { isReportProfile } from '../src/lib/reportPrivacy'
 import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
@@ -70,7 +71,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -125,6 +126,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('review-link/'))
       return await handleReviewLink(req, res, actor, projectId, match[2].slice('review-link/'.length))
@@ -353,6 +355,44 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
 }
 
 /**
+ * `GET /api/projects/:id/rotation[?workflow=<id>]` lists rotation records and, for one occurrence, the guidance for its
+ * credential. `POST` records that a person acknowledged or completed a rotation (`{workflowId, state, note?, reference?}`).
+ * A record never changes the finding's status and never holds a credential; PostScope does not contact the provider.
+ */
+async function handleRotation(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!read && req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'collection.list' : 'collection.upload')
+  if (read) {
+    const workflow = url.searchParams.get('workflow') ?? undefined
+    sendJson(res, 200, {
+      records: listRotations(projectId, workflow),
+      ...(workflow ? { guidance: guidanceFor(projectId, workflow) } : {}),
+    })
+    return true
+  }
+  const body = await readJsonBody<{ workflowId?: unknown }>(req, 10_000)
+  if (typeof body?.workflowId !== 'string') {
+    sendJson(res, 400, { error: 'workflowId is required.' })
+    return true
+  }
+  const record = recordRotation(projectId, body.workflowId, body, actor.id)
+  void recordAudit({
+    action: 'rotation.record',
+    id: projectId,
+    target: `${record.workflowId}:${record.state}`,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
+  })
+  sendJson(res, 201, record)
+  return true
+}
+
+/**
  * `GET /api/projects/:id/team-report?collection=<revision id>&profile=internal|external&format=json|markdown`: unresolved
  * findings, owners, due dates, accepted risks, approval validity and freshness for one collection. Read only and free of
  * evidence. Anyone who can list the project's collections may read it.
@@ -388,6 +428,7 @@ async function handleTeamReport(req: IncomingMessage, res: ServerResponse, url: 
     current: gate.current,
     occurrences: listOccurrences(projectId, gate.current.collectionId),
     exceptions: listExceptions(projectId),
+    rotations: latestRotationStates(projectId),
     gate,
     generatedAt: new Date(),
     privacy,

@@ -2,6 +2,7 @@ import { RULES, isRuleId } from '../src/lib/rules'
 import { listProposals } from './baselineStore'
 import { listExceptions } from './exceptionStore'
 import { listOccurrences } from './occurrenceStore'
+import { listRotations } from './rotationStore'
 import { listDrafts } from './policyDrafts'
 import { projectPolicyHistory } from './projectPolicy'
 import { metadataDatabase } from './projectStore'
@@ -98,6 +99,14 @@ export function decisionEvidence(projectId: string, now: number = Date.now()) {
       snapshotDigest: row.snapshot_digest,
       reviewer: row.reviewer,
       at: row.created_at,
+    })),
+    rotations: listRotations(projectId).map(({ id, workflowId, state, reference, recordedBy, at }) => ({
+      id,
+      workflowId,
+      state,
+      reference,
+      recordedBy,
+      at,
     })),
     unacceptedCritical,
   }

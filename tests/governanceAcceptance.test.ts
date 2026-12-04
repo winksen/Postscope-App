@@ -216,6 +216,7 @@ test('decision evidence is project scoped, read only and carries no finding evid
     'policyVersions',
     'projectId',
     'reviews',
+    'rotations',
     'schema',
     'unacceptedCritical',
     'version',
