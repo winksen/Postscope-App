@@ -15,3 +15,15 @@ PostScope reads an OpenAPI 3.0 or 3.1 document from a local file, as JSON or YAM
 `normalizeOpenApi` returns the operations sorted by path and method with the method upper-cased, the operation id and summary, parameters merged with path-level ones (an operation parameter replaces a path-level one with the same name and location, and path parameters are always required), and the security requirement (inherited from the document unless the operation sets its own; an explicit empty list means no authentication). Equivalent JSON and YAML documents give the same result.
 
 `diagnostics` lists what was not resolved or not found, so a normalized result is never presented as complete when it is not. `js-yaml` is a direct dependency now (it was a development dependency of the linter).
+
+## Local reference resolution
+
+`resolveOpenApiRefs(entryFile, root)` (`server/openapiRefs.ts`) resolves `$ref` under an approved input root.
+
+- **Network**: a reference with a scheme (`https:`, `file:`, `ftp:`) or a protocol relative address (`//host`) is a diagnostic, never fetched. A test installs a guard on sockets and `fetch` and checks that no attempt is made.
+- **Root**: every file is read through its real path, which must stay inside the real root. `..`, encoded separators, absolute and drive paths, and symbolic links or junctions that point outside are refused (`outside-root`) and the file is not read.
+- **Limits**: 24 levels of reference nesting, 64 files, 8,000,000 bytes in total and 20,000 references. Referenced files get the same YAML safety rules as the entry document.
+- **Cycles** are cut where they close and reported (`cycle`), across files too.
+- **Nothing is dropped silently**: a reference that cannot be resolved (`network`, `outside-root`, `missing`, `cycle`, `depth`, `limit`, `invalid`, `pointer`) stays in the result as its `{ $ref }` and has a diagnostic with its location. `complete` is true only when there are none.
+
+JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.

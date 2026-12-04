@@ -87,13 +87,15 @@ function checkVersion(document: Record<string, unknown>): { version: string } | 
   return { version }
 }
 
-/** Parses OpenAPI text. `JSON.parse` is used for text that starts like JSON, the YAML core schema otherwise. */
-export function parseOpenApiText(text: string): OpenApiResult {
+export type StructuredResult = { ok: true; format: OpenApiFormat; value: unknown } | { ok: false; problem: string }
+
+/** Parses JSON or YAML text under the size, tag, alias and depth rules, without any OpenAPI specific check. */
+export function parseStructuredText(text: string): StructuredResult {
   if (new TextEncoder().encode(text).length > MAX_OPENAPI_BYTES)
     return { ok: false, problem: `The document is larger than ${MAX_OPENAPI_BYTES} bytes.` }
   const trimmed = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim()
   if (!trimmed) return { ok: false, problem: 'The document is empty.' }
-  const format: OpenApiFormat = trimmed.startsWith('{') ? 'json' : 'yaml'
+  const format: OpenApiFormat = trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'yaml'
   let value: unknown
   try {
     value = format === 'json' ? JSON.parse(trimmed) : load(trimmed, { schema: CORE_SCHEMA })
@@ -103,9 +105,22 @@ export function parseOpenApiText(text: string): OpenApiResult {
       return { ok: false, problem: `The YAML is not valid: ${error.reason}${error.mark ? ` (line ${error.mark.line + 1})` : ''}.` }
     return { ok: false, problem: `The JSON is not valid: ${error instanceof Error ? error.message.slice(0, 120) : 'parse error'}.` }
   }
-  if (!isRecord(value)) return { ok: false, problem: 'The document must be an object at the top level.' }
   const measured = measure(value)
   if (!measured.ok) return measured
+  return { ok: true, format, value }
+}
+
+/** True for a reference that would leave the machine: any scheme, or a protocol relative address. */
+export function isRemoteRef(ref: string): boolean {
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(ref.trim()) && !/^[a-z]:[\\/]/i.test(ref.trim())
+}
+
+/** Parses OpenAPI text. `JSON.parse` is used for text that starts like JSON, the YAML core schema otherwise. */
+export function parseOpenApiText(text: string): OpenApiResult {
+  const structured = parseStructuredText(text)
+  if (!structured.ok) return structured
+  const { format, value } = structured
+  if (!isRecord(value)) return { ok: false, problem: 'The document must be an object at the top level.' }
   const version = checkVersion(value)
   if ('problem' in version) return { ok: false, problem: version.problem }
   const network = refProblems(value)
