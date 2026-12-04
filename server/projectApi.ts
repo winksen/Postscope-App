@@ -36,6 +36,7 @@ import {
   setOwnershipRules,
 } from './occurrenceStore'
 import { reviewGateFor } from './reviewStore'
+import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
 import { isReportProfile } from '../src/lib/reportPrivacy'
@@ -71,7 +72,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -126,6 +127,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('review-link/'))
@@ -351,6 +353,44 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
   await authorize(actor, projectId, 'collection.list')
   sweepExpired(projectId)
   sendJson(res, 200, decisionEvidence(projectId))
+  return true
+}
+
+/**
+ * `/api/projects/:id/service-tokens` (project administrators): `GET` lists tokens (label, scopes, expiry, last use, never a
+ * secret), `POST {name, scopes?, lifetimeDays?}` creates one and returns the secret once, `POST ?rotate=<id>` replaces a
+ * token (optional `graceHours`), `DELETE ?id=` revokes it at once.
+ */
+async function handleServiceTokens(req: IncomingMessage, res: ServerResponse, url: URL, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!read && req.method !== 'POST' && req.method !== 'DELETE') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST, DELETE' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
+  const audit = (action: 'service_token.create' | 'service_token.rotate' | 'service_token.revoke', target: string) =>
+    void recordAudit({ action, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  if (read) {
+    sendJson(res, 200, { tokens: listServiceTokens(projectId) })
+    return true
+  }
+  if (req.method === 'DELETE') {
+    const revoked = revokeServiceToken(projectId, url.searchParams.get('id') ?? '', actor.id)
+    audit('service_token.revoke', revoked.id)
+    sendJson(res, 200, revoked)
+    return true
+  }
+  const body = await readJsonBody<Record<string, unknown>>(req, 10_000)
+  const rotate = url.searchParams.get('rotate')
+  if (rotate) {
+    const rotated = rotateServiceToken(projectId, rotate, actor.id, { graceHours: body?.graceHours, lifetimeDays: body?.lifetimeDays })
+    audit('service_token.rotate', `${rotated.previous.id}>${rotated.record.id}`)
+    sendJson(res, 201, rotated, { 'Cache-Control': 'no-store' })
+    return true
+  }
+  const created = createServiceToken(projectId, body, actor.id)
+  audit('service_token.create', created.record.id)
+  sendJson(res, 201, created, { 'Cache-Control': 'no-store' })
   return true
 }
 

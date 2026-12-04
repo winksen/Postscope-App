@@ -366,6 +366,28 @@ export const MIGRATIONS: Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'rotation records are immutable'); END`)
     },
   },
+  {
+    version: 17,
+    up(tx) {
+      // Service tokens for CI: only the SHA-256 digest of the secret is stored, never the secret.
+      tx.run(`CREATE TABLE service_tokens (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        scopes TEXT NOT NULL,
+        secret_digest TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        revoked_at INTEGER,
+        revoked_by TEXT,
+        last_used_at INTEGER,
+        use_count INTEGER NOT NULL DEFAULT 0,
+        rotated_from TEXT
+      )`)
+      tx.run('CREATE INDEX service_tokens_project ON service_tokens (project_id, created_at)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { handleConfigApi, handleHealthApi, handleIdentityApi, handleLibraryApi } from './apiHandlers'
 import { handleProjectApi } from './projectApi'
+import { INGEST_PREFIX, handleIngestApi } from './ingestApi'
 import { parseRequestUrl, sendJson } from './http'
 import { applySecurityHeaders, checkBasicAuth, checkRateLimit, getClientIp, newRequestId, sendAuthChallenge } from './security'
 import { resolveActor, setRequestActor, setRequestSession } from './identity'
@@ -53,6 +54,11 @@ export function createRequestHandler(options: PipelineOptions) {
       if (await handleHealthApi(req, res, url)) return
 
       if (await handleOidcRoutes(req, res, url)) return
+
+      // CI service tokens: their own authentication, before and instead of the identity of a person.
+      if (isApi && url.pathname.startsWith(INGEST_PREFIX)) {
+        if (await handleIngestApi(req, res, url)) return
+      }
 
       const auth = checkBasicAuth(req)
       if (auth === 'challenge' || auth === 'locked' || auth === 'backoff') {
