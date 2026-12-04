@@ -20,6 +20,7 @@ export type AuditAction =
   | 'rotation.record'
   | 'service_token.create'
   | 'ingest.scan'
+  | 'ingest.trust.set'
   | 'service_token.rotate'
   | 'service_token.revoke'
   | 'exception.request'

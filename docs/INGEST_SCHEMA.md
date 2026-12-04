@@ -20,7 +20,9 @@ What a CI job sends to report a scan (`docs/schemas/postscope-ingest.v1.schema.j
 `POST /api/ingest/scans` with a service token and an `Idempotency-Key` header (8 to 100 letters, digits, dots, dashes, colons or underscores) validates the document as above and stores a summary: the run, the collection name, hash and counts, the engine, the policy digest, the score and the finding coordinates. No collection content and no evidence is stored.
 
 - **One scan per run**: the same key with the same document returns the scan stored first (`200`, `duplicate: true`). The same key with a different document is `409` and stores nothing. A new key is a new scan (`201`).
-- **Trust is not chosen by the sender**: every scan sent with an ordinary token is labelled `unverified`, with the reason. A document that carries a `trust` field is rejected as an unknown field. An unverified scan cannot satisfy a trusted approval requirement (`satisfiesTrustedGate`); verification against a configured repository and commit comes in the next release.
+- **Trust is not chosen by the sender**: every scan sent with an ordinary token is labelled `unverified`, with the reason. A document that carries a `trust` field is rejected as an unknown field. An unverified scan cannot satisfy a trusted approval requirement (`satisfiesTrustedGate`). See `CI_TRUST.md` for how a result becomes verified.
 - **Reading**: `GET /api/projects/:id/ci-scans` lists the newest 50 summaries for project members. A project keeps its latest 500 scans.
 
 The metadata schema is now version 18 (the `ci_scans` table).
+
+The optional `run.workflow` names the workflow that produced the result.

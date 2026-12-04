@@ -26,7 +26,7 @@ export interface ScanIngest {
   version: typeof INGEST_VERSION
   /** The project the sender believes it is reporting to. The server checks it against the token. */
   project?: string
-  run: { origin: 'ci'; repository?: string; ref?: string; commit?: string; runId?: string; startedAt?: string }
+  run: { origin: 'ci'; repository?: string; ref?: string; commit?: string; workflow?: string; runId?: string; startedAt?: string }
   collection: { name: string; sha256: string; bytes: number; requests: number }
   engine: { version: string; rulesetDigest: string }
   policy: { digest: string; mode: 'open' | 'governed' }
@@ -145,13 +145,14 @@ export function validateScanIngest(raw: string, bytes: number = new TextEncoder(
   if (!root) return { ok: false, problems: problems.list }
   const project = pattern(root.project, 'project', PROJECT, problems)
 
-  const runRaw = strictObject(root.run, 'run', ['origin', 'repository', 'ref', 'commit', 'runId', 'startedAt'], problems)
+  const runRaw = strictObject(root.run, 'run', ['origin', 'repository', 'ref', 'commit', 'workflow', 'runId', 'startedAt'], problems)
   if (runRaw && runRaw.origin !== 'ci') problems.add('run.origin must be "ci".')
   const run: ScanIngest['run'] = { origin: 'ci' }
   if (runRaw) {
     const repository = text(runRaw.repository, 'run.repository', 200, problems)
     const ref = text(runRaw.ref, 'run.ref', 200, problems)
     const commit = pattern(runRaw.commit, 'run.commit', COMMIT, problems)
+    const workflow = text(runRaw.workflow, 'run.workflow', 200, problems)
     const runId = text(runRaw.runId, 'run.runId', 100, problems)
     const startedAt = text(runRaw.startedAt, 'run.startedAt', 40, problems)
     if (startedAt && Number.isNaN(Date.parse(startedAt))) problems.add('run.startedAt must be an ISO date and time.')
@@ -159,6 +160,7 @@ export function validateScanIngest(raw: string, bytes: number = new TextEncoder(
       ...(repository ? { repository } : {}),
       ...(ref ? { ref } : {}),
       ...(commit ? { commit } : {}),
+      ...(workflow ? { workflow } : {}),
       ...(runId ? { runId } : {}),
       ...(startedAt ? { startedAt } : {}),
     })

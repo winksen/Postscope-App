@@ -37,6 +37,7 @@ import {
 } from './occurrenceStore'
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
+import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
@@ -73,7 +74,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -128,6 +129,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'ingest-trust') return await handleIngestTrust(req, res, actor, projectId)
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
@@ -355,6 +357,32 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
   await authorize(actor, projectId, 'collection.list')
   sweepExpired(projectId)
   sendJson(res, 200, decisionEvidence(projectId))
+  return true
+}
+
+/**
+ * `GET/PUT /api/projects/:id/ingest-trust` (project administrators): the repository, branches and workflow a CI result must
+ * come from to be `verified`, and the ids of the signing keys the operator configured (never the secrets).
+ */
+async function handleIngestTrust(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!read && req.method !== 'PUT') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
+  if (!read) {
+    const binding = setBinding(projectId, await readJsonBody(req, 10_000), actor.id)
+    void recordAudit({
+      action: 'ingest.trust.set',
+      id: projectId,
+      target: binding.repository,
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
+  }
+  sendJson(res, 200, { binding: getBinding(projectId), signingKeys: signingKeyIds(projectId) })
   return true
 }
 

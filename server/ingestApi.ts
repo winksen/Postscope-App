@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpError, readJsonText, sendJson } from './http'
 import { MAX_INGEST_BYTES, validateScanIngest, type ScanIngest } from '../src/lib/scanIngest'
-import { IDEMPOTENCY_KEY } from '../src/lib/ciTrust'
+import { IDEMPOTENCY_KEY, evaluateTrust } from '../src/lib/ciTrust'
 import { recordAudit } from './auditLog'
 import { storeCiScan } from './ciScans'
+import { checkSignature, getBinding } from './ingestTrust'
+import { getProjectPolicy } from './projectPolicy'
 import { ProjectError } from './projectStore'
 import { authFailures, getClientIp } from './security'
 import { getRateLimits } from './runtimeConfig'
@@ -38,7 +40,11 @@ export function requireIngestToken(req: IncomingMessage, res: ServerResponse): V
 }
 
 /** Reads and validates the body. Answers the error itself (and returns null) for a body that is too large, invalid or aimed at another project. */
-async function readAndValidate(req: IncomingMessage, res: ServerResponse, token: VerifiedToken): Promise<ScanIngest | null> {
+async function readAndValidate(
+  req: IncomingMessage,
+  res: ServerResponse,
+  token: VerifiedToken
+): Promise<{ scan: ScanIngest; text: string } | null> {
   let text: string
   try {
     text = await readJsonText(req, MAX_INGEST_BYTES)
@@ -59,7 +65,7 @@ async function readAndValidate(req: IncomingMessage, res: ServerResponse, token:
     sendJson(res, 422, { ok: false, problems: ['project does not match the project of this token.'] })
     return null
   }
-  return result.scan
+  return { scan: result.scan, text }
 }
 
 /** `GET /api/ingest/self`: lets a pipeline check its token before it uploads. It reveals the project id and the scopes of that token only. */
@@ -95,11 +101,30 @@ export async function handleIngestApi(req: IncomingMessage, res: ServerResponse,
       })
       return true
     }
-    const parsed = await readAndValidate(req, res, token)
-    if (!parsed) return true
+    const read = await readAndValidate(req, res, token)
+    if (!read) return true
+    const parsed = read.scan
+    const signature = checkSignature(token.projectId, req.headers['x-postscope-signature'], read.text)
+    if (signature === 'invalid') {
+      authFailures.record(getClientIp(req), getRateLimits().authFailuresPer15Min)
+      sendJson(res, 401, { error: 'The signature does not match.' })
+      return true
+    }
+    const verdict = evaluateTrust({
+      binding: getBinding(token.projectId),
+      signatureValid: signature === 'valid',
+      run: parsed.run,
+      policyDigest: parsed.policy.digest,
+      activePolicyDigest: getProjectPolicy(token.projectId)?.digest ?? 'none',
+      now: Date.now(),
+    })
+    const reason =
+      verdict.trust === 'verified'
+        ? 'Signed with a key this project trusts, from the configured repository, branch and workflow, on a recent run.'
+        : verdict.reasons.join(' ')
     let stored: ReturnType<typeof storeCiScan>
     try {
-      stored = storeCiScan(token.projectId, token.tokenId, key, parsed)
+      stored = storeCiScan(token.projectId, token.tokenId, key, parsed, { trust: verdict.trust, reason })
     } catch (error) {
       if (error instanceof ProjectError) {
         sendJson(res, error.status, { error: error.message })
@@ -124,8 +149,9 @@ export async function handleIngestApi(req: IncomingMessage, res: ServerResponse,
     }
     const token = requireIngestToken(req, res)
     if (!token) return true
-    const parsed = await readAndValidate(req, res, token)
-    if (!parsed) return true
+    const read = await readAndValidate(req, res, token)
+    if (!read) return true
+    const parsed = read.scan
     // Validation only: nothing is stored here.
     sendJson(res, 200, { ok: true, findings: parsed.findings.length, analysis: parsed.analysis, project: token.projectId })
     return true

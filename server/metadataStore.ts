@@ -409,6 +409,20 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX ci_scans_project ON ci_scans (project_id, received_at)')
     },
   },
+  {
+    version: 19,
+    up(tx) {
+      // The source a project trusts for CI results: the repository, branches and workflow a verified result must come from.
+      tx.run(`CREATE TABLE ingest_trust (
+        project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        repository TEXT NOT NULL,
+        refs TEXT NOT NULL,
+        workflow TEXT,
+        updated_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

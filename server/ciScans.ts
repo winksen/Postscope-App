@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { IngestFinding, ScanIngest } from '../src/lib/scanIngest'
-import { UNVERIFIED_REASON, type CiTrust } from '../src/lib/ciTrust'
+import type { CiTrust } from '../src/lib/ciTrust'
 import { ProjectError, metadataDatabase } from './projectStore'
 
 const MAX_SCANS_PER_PROJECT = 500
@@ -59,13 +59,14 @@ export function bodyDigest(scan: ScanIngest): string {
 /**
  * Stores one validated scan. The same idempotency key with the same document returns the scan that was stored first
  * (`duplicate`), so a retried CI run creates one scan. The same key with a different document is a conflict. The trust
- * label is set here from how the request was authenticated; the document cannot choose it.
+ * label is decided by the caller from how the request was authenticated and signed; the document cannot choose it.
  */
 export function storeCiScan(
   projectId: string,
   tokenId: string,
   idempotencyKey: string,
   scan: ScanIngest,
+  verdict: { trust: CiTrust; reason: string },
   now: number = Date.now()
 ): { scan: CiScanSummary; duplicate: boolean } {
   const digest = bodyDigest(scan)
@@ -84,8 +85,8 @@ export function storeCiScan(
       tokenId,
       idempotencyKey,
       digest,
-      'unverified',
-      UNVERIFIED_REASON,
+      verdict.trust,
+      verdict.reason,
       JSON.stringify(summary),
       JSON.stringify(findings),
       now

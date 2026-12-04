@@ -19,6 +19,7 @@
         "repository": { "type": "string", "maxLength": 200 },
         "ref": { "type": "string", "maxLength": 200 },
         "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "workflow": { "type": "string", "maxLength": 200 },
         "runId": { "type": "string", "maxLength": 100 },
         "startedAt": { "type": "string", "format": "date-time" }
       }

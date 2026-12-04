@@ -288,6 +288,29 @@ export function getBootstrapToken(): string | null {
 }
 
 /**
+ * Signing keys that make a CI result verifiable (INGEST_SIGNING_KEYS, comma separated `<project id>:<key id>:<secret>`;
+ * the secret is at least 32 characters). The operator controls them: they are never stored in the database or shown by
+ * the API. A result signed with one of a project's keys, and bound to the project's configured source, is `verified`.
+ */
+export function getIngestSigningKeys(): Array<{ projectId: string; keyId: string; secret: string }> {
+  const raw = env('INGEST_SIGNING_KEYS')
+  if (!raw) return []
+  const keys: Array<{ projectId: string; keyId: string; secret: string }> = []
+  for (const part of raw.split(',')) {
+    const [projectId, keyId, ...rest] = part.trim().split(':')
+    const secret = rest.join(':')
+    if (/^prj_[0-9a-f]{16}$/.test(projectId ?? '') && /^[A-Za-z0-9_-]{1,32}$/.test(keyId ?? '') && secret.length >= 32)
+      keys.push({ projectId, keyId, secret })
+    else
+      warnOnce(
+        `ingest-key:${part.slice(0, 12)}`,
+        'INGEST_SIGNING_KEYS has an entry that is not <project id>:<key id>:<secret of 32 or more characters>; it was ignored.'
+      )
+  }
+  return keys
+}
+
+/**
  * Socket addresses of the reverse proxies allowed to assert a user (TRUSTED_PROXY_PEERS, comma separated IPs or CIDR
  * ranges such as `10.0.0.0/8`). Trusting the forwarded client address (TRUST_PROXY) is a separate decision: the
  * identity header is believed only when the TCP peer itself is listed here.

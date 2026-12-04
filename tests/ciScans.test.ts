@@ -150,7 +150,7 @@ test('the same key with a different document is a conflict and stores nothing ne
 test('every CI submission is labelled unverified and cannot satisfy a trusted gate', async () => {
   const stored = (await post(token, doc({ policy: { digest: 'abcdef0123456789', mode: 'governed' } }))).json
   assert.equal(stored.trust, 'unverified')
-  assert.match(stored.trustReason, /does not prove which repository/)
+  assert.match(stored.trustReason, /not signed with a key this project trusts/)
   assert.equal(stored.findings.critical, 1)
   // The document cannot choose its own trust: the field is not part of the schema.
   const forged = await post(token, { ...doc(), trust: 'verified' }, 'run-forged-0001')
