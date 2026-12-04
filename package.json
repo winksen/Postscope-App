@@ -1,7 +1,7 @@
 {
   "name": "postscope",
   "private": true,
-  "version": "0.4.25",
+  "version": "0.4.26",
   "type": "module",
   "bin": {
     "postscope": "dist-node/cli.js"

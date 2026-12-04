@@ -41,6 +41,7 @@ import { checkInputBytes, checkInputText } from '../src/lib/inputLimits'
 import { formatDoctorReport, inspectDeployment } from '../server/doctor'
 import { applyReportProfile, isReportProfile, REPORT_PROFILES, type ReportProfile } from '../src/lib/reportPrivacy'
 import { buildCoverage, coverageLines } from '../src/lib/coverage'
+import { analysisLimits } from '../src/lib/analysisLimits'
 import { baselineReviewLines, compareBaselines } from '../src/lib/baselineReview'
 import { applyBaseline, baselineDelta, buildBaseline, checkBaseline, parseBaseline, type Baseline } from '../src/lib/baseline'
 import { attachEnvironments, detectEnvironmentKind, parseEnvironment, type EnvironmentKind } from '../src/lib/environment'
@@ -78,6 +79,8 @@ interface CliOptions {
   deploymentPolicy?: string
   /** Fail unless the result is governed (deployment minimums, no local change) and made by a trusted CI run. */
   requireGoverned: boolean
+  /** Fail when parser warnings, unsupported protocols, dynamic scripts or unresolved hosts limited the analysis (`--require-complete-analysis`). */
+  requireCompleteAnalysis: boolean
   baseline?: string
   writeBaseline?: string
   /** Replace a baseline after a policy change, printing what it adds and removes. */
@@ -132,6 +135,7 @@ Options:
       --config <file>                      Project config (default: the nearest .postscope.json above the input file)
       --no-config                          Ignore any .postscope.json
       --deployment-policy <file>           Deployment policy (defaults and minimums that a project or flag cannot weaken); or POSTSCOPE_DEPLOYMENT_POLICY
+      --require-complete-analysis          Fail (with a distinct reason) when the analysis was partial: parser warnings, unsupported protocols, dynamic scripts or unresolved hosts
       --require-governed                   Fail unless the result follows the deployment minimums with no local change and runs in CI (CI=true)
       --baseline <file>                    Report and fail only on findings that are not in this baseline file
       --write-baseline <file>              Write the current findings as a baseline (bound to the collection and policy) and exit 0
@@ -181,6 +185,7 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
     autoEnv: false,
     noConfig: false,
     requireGoverned: false,
+    requireCompleteAnalysis: false,
     quiet: false,
     redactPii: false,
     internalIdentifiers: [],
@@ -261,6 +266,9 @@ function parseArgs(rawArgv: string[]): CliOptions | 'help' | 'version' | 'rules'
         break
       case '--require-governed':
         options.requireGoverned = true
+        break
+      case '--require-complete-analysis':
+        options.requireCompleteAnalysis = true
         break
       case '--baseline':
         options.baseline = value()
@@ -596,6 +604,7 @@ function analyzeFile(
       suppressed: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
       baselined: applied?.hidden,
       unresolved: provenance.manifest?.unresolved,
+      limits: analysisLimits(parsed),
     })
   const score = calculateScore(parsed, findings, policy.weights)
   const located = attachEvidencePointers(json, parsed, findings)
@@ -843,6 +852,7 @@ function runDiff(argv: string[], appVersion: string): number {
       config: options.config,
       deploymentPolicy: options.deploymentPolicy,
       requireGoverned: false,
+      requireCompleteAnalysis: false,
       quiet: true,
       redactPii: false,
       internalIdentifiers: [],
@@ -1171,8 +1181,18 @@ export function main(argv: string[]): number {
   const ungoverned = options.requireGoverned
     ? files.map(({ ctx }) => gateRefusal(ctx.provenance)).filter((reason): reason is string => reason !== null)
     : []
+  const incomplete = options.requireCompleteAnalysis
+    ? files
+        .filter(({ ctx }) => ctx.provenance?.coverage?.analysis !== 'complete')
+        .map(
+          ({ ctx }) =>
+            ctx.provenance?.coverage?.gaps.find((gap) => /parser warning|only checked|dynamic|host variable/.test(gap)) ??
+            'coverage is unknown'
+        )
+    : []
   const matrixFailures = files.filter(({ ctx }) => ctx.matrix && ctx.matrix.overall !== 'pass')
-  const passed = failures.length === 0 && lowScores.length === 0 && ungoverned.length === 0 && matrixFailures.length === 0
+  const passed =
+    failures.length === 0 && lowScores.length === 0 && ungoverned.length === 0 && incomplete.length === 0 && matrixFailures.length === 0
 
   if (!options.quiet) {
     const suppressedCount = files.reduce(
@@ -1189,6 +1209,7 @@ export function main(argv: string[]): number {
     const reasons = [
       failures.length ? `${failures.length} finding(s) at or above "${options.failOn}"` : '',
       lowScores.length ? `${lowScores.length} collection(s) below score ${options.minScore}` : '',
+      incomplete.length ? `incomplete analysis: ${[...new Set(incomplete)].join('; ')}` : '',
       ungoverned.length ? `not a governed result: ${[...new Set(ungoverned)].join('; ')}` : '',
     ].filter(Boolean)
     process.stderr.write(passed ? 'PostScope: PASS\n' : `PostScope: FAIL (${reasons.join('; ')})\n`)

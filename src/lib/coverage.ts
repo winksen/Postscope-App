@@ -1,5 +1,6 @@
 import { OPTIONAL_PACK_IDS } from './rulePacks'
 import type { AuditOptions } from './auditor'
+import { limitGaps, type AnalysisLimits } from './analysisLimits'
 
 /** What a result did not check. A run with no findings is a clean result only when nothing was left out. */
 export interface Coverage {
@@ -21,6 +22,12 @@ export interface Coverage {
    */
   verdict: 'findings' | 'clean' | 'clean_with_gaps'
   gaps: string[]
+  /**
+   * `complete` when every part of the input was understood by the checks; `partial` when parser warnings, unsupported protocols,
+   * dynamic scripts or unresolved hosts limited the analysis. A partial result never carries a complete-analysis claim.
+   */
+  analysis: 'complete' | 'partial'
+  limits?: AnalysisLimits
 }
 
 export interface CoverageInput {
@@ -33,6 +40,7 @@ export interface CoverageInput {
   /** Known occurrences hidden by an accepted baseline. */
   baselined?: number
   unresolved?: readonly string[]
+  limits?: AnalysisLimits
 }
 
 export function buildCoverage(input: CoverageInput): Coverage {
@@ -51,6 +59,8 @@ export function buildCoverage(input: CoverageInput): Coverage {
   if (input.suppressed) gaps.push(`${input.suppressed} occurrence(s) suppressed with a reviewed reason`)
   if (input.baselined) gaps.push(`${input.baselined} known occurrence(s) hidden by the baseline`)
   for (const item of unresolved) gaps.push(`unresolved input: ${item}`)
+  const limited = input.limits ? limitGaps(input.limits) : []
+  gaps.push(...limited)
   const verdict = input.active > 0 ? 'findings' : gaps.length ? 'clean_with_gaps' : 'clean'
   return {
     requests: input.requests,
@@ -62,6 +72,8 @@ export function buildCoverage(input: CoverageInput): Coverage {
     active: input.active,
     verdict,
     gaps,
+    analysis: limited.length ? 'partial' : 'complete',
+    ...(input.limits ? { limits: input.limits } : {}),
   }
 }
 

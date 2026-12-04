@@ -281,7 +281,7 @@
         "coverage": {
           "description": "What was not checked or not shown: disabled rules, optional packs that were off, suppressed and baselined occurrences, unresolved inputs.",
           "type": "object",
-          "required": ["requests", "disabledRules", "packs", "suppressed", "baselined", "unresolved", "active", "verdict", "gaps"],
+          "required": ["requests", "disabledRules", "packs", "suppressed", "baselined", "unresolved", "active", "verdict", "gaps", "analysis"],
           "properties": {
             "requests": { "type": "integer", "minimum": 0 },
             "disabledRules": { "type": "array", "items": { "type": "string" } },
@@ -300,7 +300,19 @@
             "unresolved": { "type": "array", "items": { "type": "string" } },
             "active": { "type": "integer", "minimum": 0 },
             "verdict": { "enum": ["findings", "clean", "clean_with_gaps"] },
-            "gaps": { "type": "array", "items": { "type": "string" } }
+            "gaps": { "type": "array", "items": { "type": "string" } },
+            "analysis": { "enum": ["complete", "partial"] },
+            "limits": {
+              "type": "object",
+              "required": ["warnings", "unsupportedProtocols", "unsupportedScripts", "unresolvedHosts"],
+              "properties": {
+                "warnings": { "type": "array", "items": { "type": "string" } },
+                "unsupportedProtocols": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+                "unsupportedScripts": { "type": "integer", "minimum": 0 },
+                "unresolvedHosts": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
           },
           "additionalProperties": false
         },

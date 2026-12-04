@@ -3,6 +3,7 @@ import type { ParsedCollection } from './parser'
 import { POLICY_VERSION, type PolicyMode } from './policy'
 import { RULE_LIST } from './rules'
 import { canonicalJson } from './canonicalJson'
+import { analysisLimits } from './analysisLimits'
 import { buildCoverage, type Coverage } from './coverage'
 import { buildInputManifest, type InputManifest } from './inputManifest'
 import { sha256Hex } from './sha256'
@@ -120,6 +121,7 @@ export function buildProvenance(input: ProvenanceInput): ScanProvenance {
       audit,
       packs: input.packs,
       active: input.activeFindings ?? 0,
+      limits: analysisLimits(parsed),
       suppressed: input.suppressedCount ?? 0,
       unresolved: manifest.unresolved,
     }),

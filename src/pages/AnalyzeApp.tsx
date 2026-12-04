@@ -71,6 +71,7 @@ import { getPolicy } from '../lib/teamApi'
 import { getSelectedProject } from '../lib/teamProject'
 import { resolveEnabledPacks } from '../lib/rulePacks'
 import { buildCoverage } from '../lib/coverage'
+import { analysisLimits } from '../lib/analysisLimits'
 import { detectIdentitySignals } from '../lib/iam/signals'
 import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
 import type { ReportPrivacy } from '../lib/reportPrivacy'
@@ -1042,6 +1043,7 @@ export function AnalyzeApp({
     packs: [...resolveEnabledPacks(auditOptions.rulePacks, detectIdentitySignals(parsed))],
     active: findings.length,
     suppressed: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
+    limits: analysisLimits(parsed),
   })
   const showIdentity = !isEmptyProfile(parsed.identity) || (auditOptions.rulePacks?.enabled?.length ?? 0) > 0
 
