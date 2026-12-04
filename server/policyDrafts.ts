@@ -62,6 +62,7 @@ const auditOf = (config: ProjectConfig | null) => ({
   rulePacks: config?.rulePacks,
   suppressions: config?.suppressions,
   allowlists: config?.allowlists,
+  identityContext: config?.identityContext,
 })
 
 /** Runs both policies over the project's most recent saved collections, with the same engine as every scan. */

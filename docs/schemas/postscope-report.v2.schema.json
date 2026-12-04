@@ -309,7 +309,8 @@
                 "warnings": { "type": "array", "items": { "type": "string" } },
                 "unsupportedProtocols": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
                 "unsupportedScripts": { "type": "integer", "minimum": 0 },
-                "unresolvedHosts": { "type": "integer", "minimum": 0 }
+                "unresolvedHosts": { "type": "integer", "minimum": 0 },
+                "declaredContext": { "type": "array", "items": { "type": "string" } }
               },
               "additionalProperties": false
             }

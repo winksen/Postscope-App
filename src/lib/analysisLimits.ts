@@ -10,6 +10,8 @@ export interface AnalysisLimits {
   unsupportedScripts: number
   /** Requests whose host is a variable no input defines, so scheme and host checks could not run. */
   unresolvedHosts: number
+  /** Controls a policy declares as handled elsewhere. They are not verified from the export. */
+  declaredContext?: string[]
 }
 
 /** Protocols whose requests are checked as plain HTTP at best: their frames, streams and message bodies are not understood. */
@@ -37,7 +39,14 @@ export function analysisLimits(parsed: ParsedCollection): AnalysisLimits {
     const name = request.url.match(HOST_VARIABLE)?.[1]
     if (name && !name.startsWith('$') && !defined.has(name)) unresolvedHosts += 1
   }
-  return { warnings: [...(parsed.parseWarnings ?? [])], unsupportedProtocols, unsupportedScripts, unresolvedHosts }
+  const declaredContext = (parsed.identity?.declared ?? []).map((note) => note.text)
+  return {
+    warnings: [...(parsed.parseWarnings ?? [])],
+    unsupportedProtocols,
+    unsupportedScripts,
+    unresolvedHosts,
+    ...(declaredContext.length ? { declaredContext } : {}),
+  }
 }
 
 /** Gap sentences for the coverage summary. */
@@ -51,5 +60,6 @@ export function limitGaps(limits: AnalysisLimits): string[] {
     gaps.push(`${limits.unsupportedScripts} script(s) use dynamic constructs that static analysis cannot follow`)
   if (limits.unresolvedHosts)
     gaps.push(`${limits.unresolvedHosts} request(s) use a host variable that no input defines, so scheme and host checks could not run`)
+  for (const note of limits.declaredContext ?? []) gaps.push(`declared context: ${note}`)
   return gaps
 }

@@ -39,3 +39,22 @@ A project can say "this host, path or placeholder is expected for this rule" in 
 - `reason` (10 characters or more) and `expires` (a date at most 366 days away) are required. An expired entry stops applying and is reported as `SUPPRESSION_EXPIRED`.
 - `scope` limits an entry to requests whose id matches a glob such as `Users/*`.
 - Matching occurrences are hidden like suppressions: listed as suppressed with source `allowlist`, never scored. Only the project layer carries allowlists, and they are part of the policy digest.
+
+## Identity context overrides
+
+When an export cannot show the whole lifecycle, a policy author can declare the missing context in `.postscope.json` (or the project policy) under `identityContext`:
+
+```json
+{
+  "policyVersion": 1,
+  "identityContext": {
+    "platforms": [{ "host": "idp.corp.example.com", "platform": "okta", "reason": "Our Okta tenant behind a custom domain" }],
+    "workflows": [{ "handledElsewhere": ["disable"], "where": "Leaver collection", "reason": "Leavers run from a separate scheduled collection", "platform": "okta", "expires": "2027-06-30" }]
+  }
+}
+```
+
+- `platforms` assigns a platform to requests whose host (or `{{hostVariable}}`) matches a glob and that the fingerprints could not place. The declaration is added to the detected signals and labelled `declared by policy`; nothing detected is removed.
+- `workflows` states that a control (`disable` or `revoke`) runs in another collection or workflow. `JML_LEAVER_NOT_COVERED`, `LEAVER_DELETE_WITHOUT_DISABLE`, `LEAVER_SESSION_NOT_REVOKED` and `TOKEN_REVOCATION_NOT_COVERED` are not raised for that control, so a legitimate split lifecycle is not reported as a complete missing-control claim.
+- A declared control is never treated as verified: every one appears in the coverage summary as `declared context: ... not verified from this export`, and that makes the analysis partial.
+- Declarations need a reason (10 to 200 characters) and the place that provides the control; at most 20 of each. They change only the four rules above and the platform attribution. Literal secret checks, transport checks and every other rule are untouched.

@@ -2,7 +2,7 @@ import type { ParsedCollection, ParsedRequest } from '../parser'
 import { evidencePreview, isLikelySecretValue } from '../secretPatterns'
 import { hasVariableReference } from '../variables'
 import { classifyEndpoint, endpointContext } from './endpoints'
-import { fingerprintPlatforms } from './fingerprints'
+import { PLATFORM_FINGERPRINTS, fingerprintPlatforms } from './fingerprints'
 import {
   emptyIdentityProfile,
   type ClientAuthMethod,
@@ -18,6 +18,7 @@ import {
   type ScopeUsage,
   type TokenKind,
 } from './types'
+import { declaredPlatformFor, type DeclaredPlatform, type IdentityContext } from './context'
 import { privilegedOperation } from './admin'
 import { classifyLifecycle } from './lifecycle'
 import { addToScimInventory } from './scim'
@@ -235,13 +236,40 @@ function collectTokens(request: ParsedRequest, tokens: IdentityToken[]): void {
   }
 }
 
+/** Adds a declared platform to the profile, labelled as declared so a report never presents it as detected. */
+function declareInProfile(profile: IdentityProfile, declared: DeclaredPlatform, requestId: string): void {
+  const signal = `declared by policy for host ${declared.host}: ${declared.reason}`
+  const existing = profile.platforms.find((platform) => platform.id === declared.platform)
+  if (existing) {
+    if (!existing.signals.includes(signal)) existing.signals.push(signal)
+    cap(existing.requestIds, requestId, MAX_REQUEST_IDS)
+    existing.requestCount += 1
+    return
+  }
+  const family = PLATFORM_FINGERPRINTS.find((fingerprint) => fingerprint.id === declared.platform)
+  profile.platforms.push({
+    id: declared.platform,
+    name: family?.name ?? declared.platform,
+    family: family?.family ?? 'access-management',
+    confidence: 0.5,
+    signals: [signal],
+    requestIds: [requestId],
+    requestCount: 1,
+    hosts: [declared.host],
+  })
+}
+
 /**
  * Builds the identity profile of a parsed collection: platforms, endpoint classes, OAuth clients, scopes, grants and
  * literal tokens. The profile is static analysis only, never contains a secret value (client ids and token previews
  * are masked) and is empty for collections that have nothing to do with identity.
  */
-export function buildIdentityProfile(parsed: ParsedCollection): IdentityProfile {
+export function buildIdentityProfile(parsed: ParsedCollection, context?: IdentityContext, now?: Date): IdentityProfile {
   const profile = emptyIdentityProfile()
+  if (context) {
+    profile.context = context
+    profile.contextNow = now
+  }
   const urls = new Map<string, SplitUrl>(parsed.requests.map((request) => [request.id, splitUrl(request.url, parsed)]))
   const { platforms, byRequest } = fingerprintPlatforms(parsed, urls)
   profile.platforms = platforms
@@ -261,7 +289,10 @@ export function buildIdentityProfile(parsed: ParsedCollection): IdentityProfile 
   for (const request of parsed.requests) {
     const url = urls.get(request.id) ?? splitUrl(request.url, parsed)
     const params = requestParams(request)
-    const platform = byRequest.get(request.id)?.[0]?.id
+    const detected = byRequest.get(request.id)?.[0]?.id
+    const declared = detected ? undefined : declaredPlatformFor(context, url.host, url.hostVariable)
+    const platform = detected ?? declared?.platform
+    if (declared) declareInProfile(profile, declared, request.id)
     const endpointClass = classifyEndpoint(endpointContext(request, url, params, platform))
     if (endpointClass !== 'unknown' && profile.endpoints.length < MAX_ENDPOINTS) {
       const endpoint: IdentityEndpoint = { requestId: request.id, class: endpointClass, method: request.method, path: url.path }

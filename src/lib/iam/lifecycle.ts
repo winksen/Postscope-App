@@ -1,4 +1,5 @@
 import type { ParsedCollection, ParsedRequest } from '../parser'
+import { declaredElsewhere } from './context'
 import { parseTemplatedJson } from '../jsonBody'
 import type { FindingSink } from './sink'
 import type { EndpointClass, IdentityProfile, LifecycleAction, LifecycleEntry, LifecycleRow, LifecycleStage, PlatformId } from './types'
@@ -135,7 +136,9 @@ export function checkLifecycle(parsed: ParsedCollection, profile: IdentityProfil
 
   for (const row of buildLifecycleMatrix(entries)) {
     const platform = row.platform
-    const hasDisable = entries.some((entry) => covers(entry, platform, 'disable'))
+    const hasDisable =
+      entries.some((entry) => covers(entry, platform, 'disable')) ||
+      declaredElsewhere(profile, 'disable', platform, 'JML_LEAVER_NOT_COVERED')
     if (row.joiner > 0 && !hasDisable) {
       const name = platform === UNSPECIFIED ? 'the provisioning target' : platform
       out.add('JML_LEAVER_NOT_COVERED', undefined, {
@@ -157,14 +160,18 @@ export function checkLifecycle(parsed: ParsedCollection, profile: IdentityProfil
         const earlier = requests.get(other.requestId)
         return !!earlier && earlier.index < found.index && samePhase(earlier.request, found.request)
       })
-      if (!disabledBefore)
+      if (!disabledBefore && !declaredElsewhere(profile, 'disable', platform, 'LEAVER_DELETE_WITHOUT_DISABLE'))
         out.add('LEAVER_DELETE_WITHOUT_DISABLE', entry.requestId, {
           location: route,
           preview: 'no disable or suspend earlier in the folder',
         })
     }
 
-    if (entry.action === 'disable' && !entries.some((other) => covers(other, platform, 'revoke')))
+    if (
+      entry.action === 'disable' &&
+      !entries.some((other) => covers(other, platform, 'revoke')) &&
+      !declaredElsewhere(profile, 'revoke', platform, 'LEAVER_SESSION_NOT_REVOKED')
+    )
       out.add('LEAVER_SESSION_NOT_REVOKED', entry.requestId, {
         location: route,
         preview: 'no session or token revocation for this platform',

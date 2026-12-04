@@ -105,6 +105,7 @@ export function setProjectPolicy(
       rulePacks: config.rulePacks,
       suppressions: config.suppressions,
       allowlists: config.allowlists,
+      identityContext: config.identityContext,
     },
     { ...DEFAULT_SCORE_WEIGHTS, ...config.weights }
   )

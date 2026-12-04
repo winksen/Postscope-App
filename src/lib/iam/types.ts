@@ -1,3 +1,5 @@
+import type { DeclaredNote, IdentityContext } from './context'
+
 /** Identity platforms PostScope can recognize from a collection export. */
 export const PLATFORM_IDS = [
   'okta',
@@ -215,6 +217,12 @@ export interface IdentityProfile {
   lifecycle: LifecycleEntry[]
   /** Privileged and admin plane operations (V0.2.9). */
   privileged: PrivilegedOperation[]
+  /** Declared identity context from the policy (V0.4.29). Added to the automatic signals, never replacing them. */
+  context?: IdentityContext
+  /** What declarations changed in this result, for the coverage summary. */
+  declared?: DeclaredNote[]
+  /** Clock the declarations were evaluated at. */
+  contextNow?: Date
 }
 
 export function emptyIdentityProfile(): IdentityProfile {

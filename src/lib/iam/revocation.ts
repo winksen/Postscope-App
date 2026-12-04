@@ -1,3 +1,4 @@
+import { declaredElsewhere } from './context'
 import { PLATFORM_FINGERPRINTS } from './fingerprints'
 import type { FindingSink } from './sink'
 import type { EndpointClass, IdentityProfile } from './types'
@@ -29,6 +30,7 @@ export function checkRevocationCoverage(profile: IdentityProfile, out: FindingSi
     if (key && covered.has(key)) continue
     // Token requests with no detected platform are covered by a revocation of any platform: nothing ties them together.
     if (!key && covered.size > 0) continue
+    if (declaredElsewhere(profile, 'revoke', key || undefined, 'TOKEN_REVOCATION_NOT_COVERED')) continue
     const name = key ? (platformNames.get(key) ?? key) : 'the identity provider'
     out.add('TOKEN_REVOCATION_NOT_COVERED', undefined, {
       location: `token requests for ${name}`,

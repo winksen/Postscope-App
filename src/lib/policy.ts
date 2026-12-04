@@ -3,6 +3,7 @@ import { OPTIONAL_PACK_IDS, packMode, rulePacksFromModes, type PackMode, type Ru
 import { DEFAULT_SCORE_WEIGHTS, severityRank, type ScoreWeights, type Severity } from './severity'
 import type { ConfigSuppression } from './suppressions'
 import type { AllowlistEntry } from './allowlists'
+import type { IdentityContext } from './iam/context'
 import type { ReportPrivacy } from './reportPrivacy'
 import { canonicalJson } from './canonicalJson'
 
@@ -41,6 +42,7 @@ export interface PolicyLayer {
   privacy?: Partial<ReportPrivacy>
   suppressions?: readonly ConfigSuppression[]
   allowlists?: readonly AllowlistEntry[]
+  identityContext?: IdentityContext
 }
 
 export interface PolicyLayers {
@@ -133,6 +135,7 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
   })
   const suppressions = project?.suppressions
   const allowlists = project?.allowlists
+  const identityContext = project?.identityContext
   const weights = { ...DEFAULT_SCORE_WEIGHTS, ...deployment?.weights, ...project?.weights, ...local?.weights, ...minimums?.weights }
   const privacy = { ...deployment?.privacy, ...project?.privacy, ...local?.privacy, ...minimums?.privacy }
   const governed = hasSettings(minimums)
@@ -141,7 +144,12 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
     mode: governed ? (preview ? 'preview' : 'governed') : 'open',
     policy: {
       policyVersion: POLICY_VERSION,
-      audit: { ...audit, ...(suppressions ? { suppressions } : {}), ...(allowlists ? { allowlists } : {}) },
+      audit: {
+        ...audit,
+        ...(suppressions ? { suppressions } : {}),
+        ...(allowlists ? { allowlists } : {}),
+        ...(identityContext ? { identityContext } : {}),
+      },
       weights,
       ...(Object.keys(privacy).length ? { privacy } : {}),
     },

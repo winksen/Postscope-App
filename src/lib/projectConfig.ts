@@ -2,6 +2,7 @@ import { isRuleId } from './rules'
 import { isRulePackId, RULE_PACKS, sanitizeRulePacks, type RulePackSettings } from './rulePacks'
 import { isSeverity, type ScoreWeights, type Severity, SEVERITY_ORDER, sanitizeScoreWeights } from './severity'
 import { isValidDate, type ConfigSuppression } from './suppressions'
+import { parseIdentityContext, type IdentityContext } from './iam/context'
 import { parseAllowlists, type AllowlistEntry } from './allowlists'
 import { migratePolicyDocument } from './policy'
 import { isReportProfile, REPORT_PROFILES, type ReportPrivacy } from './reportPrivacy'
@@ -20,6 +21,8 @@ export interface ProjectConfig {
   suppressions?: ConfigSuppression[]
   /** Reviewed host, path and placeholder allowlists (see `allowlists.ts`). */
   allowlists?: AllowlistEntry[]
+  /** Declared platform and workflow context for the identity packs (see `iam/context.ts`). */
+  identityContext?: IdentityContext
   /** Sharing profile and the identifiers that must not leave the organization (see `reportPrivacy.ts`). */
   privacy?: Partial<ReportPrivacy>
 }
@@ -32,6 +35,7 @@ const KEYS = new Set([
   'rulePacks',
   'suppressions',
   'allowlists',
+  'identityContext',
   'privacy',
 ])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
@@ -172,6 +176,12 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
     const parsedAllowlists = parseAllowlists(raw.allowlists)
     errors.push(...parsedAllowlists.errors)
     config.allowlists = parsedAllowlists.entries
+  }
+
+  if (raw.identityContext !== undefined) {
+    const parsedContext = parseIdentityContext(raw.identityContext)
+    errors.push(...parsedContext.errors)
+    config.identityContext = parsedContext.context
   }
 
   return { config, errors, ...(migration.from < (raw.policyVersion as number) ? { migratedFrom: migration.from } : {}) }

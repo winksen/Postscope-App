@@ -14,6 +14,7 @@ import { findScriptSecrets } from './scriptSecrets'
 import { lookupVariableValue } from './environment'
 import { analyzeVariableUsage } from './variableUsage'
 import type { AllowlistEntry } from './allowlists'
+import type { IdentityContext } from './iam/context'
 import { applySuppressions, type ConfigSuppression, type SuppressedFinding } from './suppressions'
 import { extractVariableNames, isVariableOrEmpty } from './variables'
 import {
@@ -67,6 +68,8 @@ export interface AuditOptions {
   suppressions?: readonly ConfigSuppression[]
   /** Reviewed host, path and placeholder allowlists (from the policy document); see `allowlists.ts`. */
   allowlists?: readonly AllowlistEntry[]
+  /** Declared platform and workflow context (see `iam/context.ts`); added to the automatic identity signals. */
+  identityContext?: IdentityContext
   /** Clock used to decide whether a suppression has expired. Defaults to now. */
   now?: Date
   /** Rule pack selection. Optional packs not listed follow `auto`: on when the collection shows identity signals. */
@@ -1026,7 +1029,8 @@ export function runAuditDetailed(parsed: ParsedCollection, options: AuditOptions
   const packs = [...enabledPacks]
 
   // The profile depends on the selected environment (hosts behind variables), so every audit builds it again.
-  const identity = identityDetected || enabledPacks.size > 1 ? buildIdentityProfile(parsed) : undefined
+  const identity =
+    identityDetected || enabledPacks.size > 1 ? buildIdentityProfile(parsed, options.identityContext, options.now ?? new Date()) : undefined
   if (identity) parsed.identity = identity
   else delete parsed.identity
 

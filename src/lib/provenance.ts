@@ -53,6 +53,7 @@ export function policyDigest(audit: AuditOptions, weights: ScoreWeights): string
       rulePacks: audit.rulePacks ?? null,
       suppressions,
       allowlists: [...(audit.allowlists ?? [])],
+      identityContext: audit.identityContext ?? null,
       weights,
     })
   ).slice(0, 16)
