@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.6
+
+- Added safe pull request summaries without privileged scan execution
+- Kept HTML, JUnit and JSON artifacts available without SARIF upload
+
 ## V0.5.5
 
 - Added bounded changed-file scans and repository input manifests

@@ -1,0 +1,50 @@
+# Trusted step: runs from the default branch with write access to pull requests, and NEVER checks out or runs the pull
+# request's code. It downloads the report the untrusted job uploaded, treats it as data and posts a bounded, escaped summary.
+name: PostScope pull request summary
+
+on:
+  workflow_run:
+    workflows: ['PostScope scan']
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.event == 'pull_request'
+    steps:
+      # The PostScope release itself, pinned. Not the pull request.
+      - uses: actions/checkout@v4
+        with:
+          repository: winksen/Postscope-App
+          ref: v0.5.6
+          path: postscope
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: postscope-report
+          path: report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Build the summary
+        run: |
+          npx --yes esbuild@0.25.12 postscope/cli/postscope.ts --bundle --platform=node --format=esm --target=node22 --log-level=warning --outfile=postscope/cli.mjs
+          node postscope/cli.mjs summarize report/postscope.json --output summary.md
+
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          case "$PR_NUMBER" in ''|*[!0-9]*) echo "No pull request number"; exit 0 ;; esac
+          gh pr comment "$PR_NUMBER" --repo "$REPOSITORY" --body-file summary.md --edit-last || gh pr comment "$PR_NUMBER" --repo "$REPOSITORY" --body-file summary.md

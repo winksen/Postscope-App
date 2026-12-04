@@ -61,6 +61,7 @@ import { parseRulePacks, type RulePackSettings } from '../src/lib/rulePacks'
 import { compareCollections, newFindingsAtOrAbove } from '../src/lib/compare'
 import { buildComparisonJson, buildComparisonMarkdown, buildComparisonText } from '../src/lib/compareReport'
 import { readPackageVersion } from '../server/appVersion'
+import { MAX_ARTIFACT_BYTES, summarizeReport } from '../src/lib/prSummary'
 import { isSeverity, parseScoreWeights, severityRank, type ScoreWeights, type Severity } from '../src/lib/severity'
 
 type Format = 'text' | 'json' | 'sarif' | 'markdown' | 'html' | 'junit' | 'identity-csv'
@@ -845,6 +846,48 @@ function failingFindings(findings: Finding[], failOn: FailOn): Finding[] {
   return findings.filter((finding) => severityRank(finding.severity) <= severityRank(failOn))
 }
 
+const SUMMARIZE_HELP = `PostScope summarize: write a pull request summary from a JSON report that another job uploaded.
+
+Usage: postscope summarize <report.json> [--output <file>] [--max-findings <1-50>]
+
+The report is treated as untrusted data. Only a fixed set of fields is read, every value is escaped, and nothing in the file
+is run or fetched. Use it in a separate, privileged step that never checks out or executes the pull request's code.
+`
+
+/** `postscope summarize`: a bounded, escaped Markdown summary of an uploaded report. Exit 0 on success, 2 on a refusal. */
+function runSummarize(argv: string[]): number {
+  let input: string | undefined
+  let output: string | undefined
+  let maxFindings: number | undefined
+  try {
+    for (let i = 0; i < argv.length; i += 1) {
+      const arg = argv[i]
+      if (arg === '-h' || arg === '--help') {
+        process.stdout.write(SUMMARIZE_HELP)
+        return 0
+      }
+      if (arg === '-o' || arg === '--output') output = argv[++i]
+      else if (arg === '--max-findings') maxFindings = Number(argv[++i])
+      else if (arg.startsWith('-')) throw new UsageError(`Unknown option "${arg}"`)
+      else if (input === undefined) input = arg
+      else throw new UsageError('Give one report file.')
+    }
+    if (!input) throw new UsageError('Give the report file to summarize.')
+    if (output === undefined && argv.includes('--output')) throw new UsageError('Missing value for --output')
+    if (maxFindings !== undefined && (!Number.isInteger(maxFindings) || maxFindings < 1 || maxFindings > 50))
+      throw new UsageError('--max-findings must be 1 to 50.')
+    if (fs.statSync(input).size > MAX_ARTIFACT_BYTES) throw new UsageError('The report artifact is too large.')
+    const result = summarizeReport(fs.readFileSync(input, 'utf8'), { maxFindings })
+    if (!result.ok) throw new UsageError(result.problem)
+    if (output) fs.writeFileSync(output, result.markdown)
+    else process.stdout.write(result.markdown)
+    return 0
+  } catch (error) {
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`)
+    return 2
+  }
+}
+
 const DIFF_HELP = `PostScope diff: compare two versions of a Postman collection.
 
 Usage: postscope diff <old.json> <new.json> [options]
@@ -1200,6 +1243,7 @@ export function main(argv: string[]): number {
   const appVersion = readVersion()
   if (argv[0] === 'diff') return runDiff(argv.slice(1), appVersion)
   if (argv[0] === 'doctor') return runDoctor(argv.slice(1))
+  if (argv[0] === 'summarize') return runSummarize(argv.slice(1))
   if (argv[0] === 'repair') return runRepair(argv.slice(1), appVersion)
   let options: ReturnType<typeof parseArgs>
   try {

@@ -26,6 +26,10 @@ inputs:
     description: Where to write the SARIF report. Upload it with github/codeql-action/upload-sarif.
     required: false
     default: postscope.sarif
+  profile:
+    description: Sharing profile for the reports (internal or external). Use external for reports that are published outside the team.
+    required: false
+    default: internal
   junit-output:
     description: Also write a JUnit report here (for the tests tab of other CI systems). Empty skips it.
     required: false
@@ -82,13 +86,14 @@ runs:
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_SARIF: ${{ inputs.sarif-output }}
+        INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_JUNIT: ${{ inputs.junit-output }}
         INPUT_JSON: ${{ inputs.json-output }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_AUTO_ENV: ${{ inputs.auto-env }}
       run: |
         set -u
-        args=(scan "$INPUT_PATH" --fail-on "$INPUT_FAIL_ON")
+        args=(scan "$INPUT_PATH" --fail-on "$INPUT_FAIL_ON" --profile "$INPUT_PROFILE")
         [ -n "$INPUT_MIN_SCORE" ] && args+=(--min-score "$INPUT_MIN_SCORE")
         [ -n "$INPUT_BASELINE" ] && args+=(--baseline "$INPUT_BASELINE")
         [ -n "$INPUT_CONFIG" ] && args+=(--config "$INPUT_CONFIG")

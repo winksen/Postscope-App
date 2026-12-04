@@ -1,0 +1,41 @@
+# Untrusted step: scans the pull request's collections with NO write access and NO secrets, then uploads the reports.
+# It runs for forks too. It cannot comment on the pull request; the trusted workflow in github-pr-comment.yml does that.
+name: PostScope scan
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Scan Postman collections
+        id: scan
+        uses: winksen/Postscope-App@v0.5.6
+        with:
+          path: collections
+          fail-on: critical
+          profile: external
+          sarif-output: postscope.sarif
+          junit-output: postscope.xml
+          json-output: postscope.json
+
+      # The reports stay available when SARIF cannot be uploaded (a fork has no security-events access).
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postscope-report
+          path: |
+            postscope.sarif
+            postscope.xml
+            postscope.json
+          if-no-files-found: warn
+          retention-days: 7

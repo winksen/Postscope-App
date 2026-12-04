@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.5
+        uses: winksen/Postscope-App@v0.5.6
         with:
           path: collections
           fail-on: critical
@@ -304,3 +304,14 @@ postscope scan . --changed-since origin/main --include "services/**" --exclude "
 - `--scope-report <file>` writes the scanned, skipped, deleted and excluded files with the reason for each and the SHA-256 of every collection file, as an input manifest of the repository.
 
 Git is called read only, with hooks and the filesystem monitor switched off, and the revision is checked before it is used, so a hook or a crafted revision name cannot run code.
+
+## Pull requests from forks
+
+A pull request from a fork must be scanned without giving its code any write access, and its results must be published by a step that never runs its code. Two workflows do this (`examples/ci/github-pr-scan.yml` and `examples/ci/github-pr-comment.yml`):
+
+1. **Untrusted scan** (`pull_request`, `permissions: contents: read`, no secrets). It scans with `profile: external`, so names, hosts and paths are replaced, and uploads the SARIF, JUnit and JSON reports as an artifact. It cannot comment, and a fork has no `security-events` access, so the artifact is how the reports stay available when the SARIF upload is not.
+2. **Trusted summary** (`workflow_run`, runs from the default branch, `pull-requests: write`). It checks out only the pinned PostScope release, downloads the artifact, runs `postscope summarize` and posts the result. It never checks out, builds or executes the pull request, never names its ref, and passes the pull request number through an environment variable that is checked to be digits.
+
+`postscope summarize <report.json> [--output file] [--max-findings N]` reads the uploaded JSON report as untrusted data: a fixed set of fields, checked types and sizes (5 MB at most), rules this version knows, every value escaped so a name cannot add a link, image, heading, mention or markup. The summary says it was built from an uploaded report and was not scanned again. A fork cannot reach a write token through a script or a config: a collection or `.postscope.json` is read as data and the scanner never runs scripts, and the scan job holds no token that can write.
+
+Do not use `pull_request_target` to scan a fork's collections, and do not check out the pull request in a job that holds secrets or write permissions.
