@@ -9,6 +9,7 @@ import { teamIdentityActive } from './oidc'
 import { isSameOriginRequest } from './security'
 import { getBootstrapToken } from './runtimeConfig'
 import { authorize, can } from './permissions'
+import { decisionEvidence } from './decisionEvidence'
 import { createDraft, decideDraft, listDrafts, rollbackPolicy } from './policyDrafts'
 import { approvedBaseline, decideProposal, listProposals, proposeBaseline } from './baselineStore'
 import {
@@ -57,7 +58,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -111,6 +112,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2]?.startsWith('baseline'))
       return await handleBaseline(req, res, actor, projectId, match[2] === 'baseline/decision')
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions/decision') return await handleDecision(req, res, actor, projectId)
     if (projectId && match?.[2] === 'exceptions') return await handleExceptions(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'bulk') return await handleBulk(req, res, actor, projectId)
@@ -286,6 +288,18 @@ async function handleBaseline(
     ip: getClientIp(req),
   })
   sendJson(res, 201, proposal)
+  return true
+}
+
+/** `GET /api/projects/:id/evidence`: machine readable decision evidence (exceptions, baseline and policy decisions, reviews, unaccepted criticals). */
+async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  sweepExpired(projectId)
+  sendJson(res, 200, decisionEvidence(projectId))
   return true
 }
 
