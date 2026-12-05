@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import net from 'node:net'
+import { isPrivateAddress } from '../src/lib/networkAddress'
 
 /**
  * Opt-in retrieval of one Postman collection from the Postman API. This is the only code in the CLI that makes an outbound
@@ -10,6 +10,7 @@ import net from 'node:net'
  * The API key is read from an environment variable the operator names, never from an argument (arguments appear in shell
  * history and process lists), and it is never written to the collection, the metadata or any message.
  */
+export { isPrivateAddress }
 export const POSTMAN_API_BASE = 'https://api.getpostman.com'
 /** The only hosts a request or a redirect may go to. */
 export const APPROVED_HOSTS: Record<string, string> = { us: 'api.getpostman.com', eu: 'api.eu.postman.com' }
@@ -69,37 +70,6 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/
 /** Removes the key from any text that may reach a terminal, a log or a file. */
 export function scrub(text: string, apiKey: string): string {
   return apiKey ? text.split(apiKey).join('[key removed]') : text
-}
-
-/** True for an address that must never be contacted: loopback, private, link local (cloud metadata) and unspecified ranges. */
-export function isPrivateAddress(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, '')
-  const version = net.isIP(bare)
-  if (version === 0) return /^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i.test(bare)
-  if (version === 4) {
-    const [a, b] = bare.split('.').map(Number)
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    )
-  }
-  const lower = bare.toLowerCase()
-  return (
-    lower === '::' ||
-    lower === '::1' ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd') ||
-    lower.startsWith('fe8') ||
-    lower.startsWith('fe9') ||
-    lower.startsWith('fea') ||
-    lower.startsWith('feb') ||
-    lower.startsWith('::ffff:')
-  )
 }
 
 /** Checks a URL against the approved endpoints. Returns the URL when allowed or the reason it is not. */

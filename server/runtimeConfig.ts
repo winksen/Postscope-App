@@ -311,6 +311,49 @@ export function getIngestSigningKeys(): Array<{ projectId: string; keyId: string
 }
 
 /**
+ * Secrets that sign webhook deliveries (WEBHOOK_SECRETS, comma separated `<project id>:<destination id>:<key id>:<secret>`;
+ * the secret is at least 32 characters). They are scoped to one destination of one project, are held only in the
+ * environment, and are never stored in the database or returned by the API. When a destination has several keys the
+ * first one listed signs, and the others stay valid for receivers that have not rotated yet.
+ */
+export function getWebhookSecrets(): Array<{ projectId: string; destinationId: string; keyId: string; secret: string }> {
+  const raw = env('WEBHOOK_SECRETS')
+  if (!raw) return []
+  const keys: Array<{ projectId: string; destinationId: string; keyId: string; secret: string }> = []
+  for (const part of raw.split(',')) {
+    const [projectId, destinationId, keyId, ...rest] = part.trim().split(':')
+    const secret = rest.join(':')
+    if (
+      /^prj_[0-9a-f]{16}$/.test(projectId ?? '') &&
+      /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(destinationId ?? '') &&
+      /^[A-Za-z0-9_-]{1,32}$/.test(keyId ?? '') &&
+      secret.length >= 32
+    )
+      keys.push({ projectId, destinationId, keyId, secret })
+    else
+      warnOnce(
+        `webhook-secret:${part.slice(0, 12)}`,
+        'WEBHOOK_SECRETS has an entry that is not <project id>:<destination id>:<key id>:<secret of 32 or more characters>; it was ignored.'
+      )
+  }
+  return keys
+}
+
+/**
+ * Where webhooks may go. WEBHOOK_ALLOWED_HOSTS lists host names (`hooks.example.com` or `*.example.com`); with no list,
+ * no webhook is sent. WEBHOOK_INTERNAL_HOSTS is the explicit internal-integration policy: only the names listed there may
+ * resolve to a private or loopback address. Without it a name that resolves to one is refused.
+ */
+export function getWebhookPolicy(): { allowedHosts: string[]; internalHosts: string[] } {
+  const list = (name: string) =>
+    (env(name) ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => /^(\*\.)?[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(entry))
+  return { allowedHosts: list('WEBHOOK_ALLOWED_HOSTS'), internalHosts: list('WEBHOOK_INTERNAL_HOSTS') }
+}
+
+/**
  * Socket addresses of the reverse proxies allowed to assert a user (TRUSTED_PROXY_PEERS, comma separated IPs or CIDR
  * ranges such as `10.0.0.0/8`). Trusting the forwarded client address (TRUST_PROXY) is a separate decision: the
  * identity header is believed only when the TCP peer itself is listed here.

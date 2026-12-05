@@ -27,6 +27,8 @@ export interface DeliveryAttempt {
   status?: number
   /** A short description when it did not answer (timeout, connection refused). Never a body. */
   error?: string
+  /** Why PostScope itself did not send (a destination the policy does not allow, a missing secret). Permanent: trying again changes nothing. */
+  refused?: string
 }
 
 export type DeliveryOutcome = { kind: 'delivered' } | { kind: 'transient'; reason: string } | { kind: 'permanent'; reason: string }
@@ -38,6 +40,7 @@ export type DeliveryOutcome = { kind: 'delivered' } | { kind: 'transient'; reaso
  */
 export function classifyAttempt(attempt: DeliveryAttempt): DeliveryOutcome {
   const { status } = attempt
+  if (attempt.refused) return { kind: 'permanent', reason: `not sent: ${attempt.refused}` }
   if (status === undefined) return { kind: 'transient', reason: attempt.error ? `no answer: ${attempt.error}` : 'no answer' }
   if (status >= 200 && status < 300) return { kind: 'delivered' }
   if (status === 408 || status === 425 || status === 429 || status >= 500)
