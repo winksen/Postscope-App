@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/winksen/Postscope-App/docs/schemas/postscope-event.v1.schema.json",
+  "title": "PostScope integration event, version 1",
+  "description": "A notice that a finding or a review changed. It holds identifiers, states and a link only: no request or response bodies, no header values, no evidence and no tokens. Unknown fields are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "eventId", "type", "occurredAt", "projectId", "actor", "subject"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "eventId": { "type": "string", "pattern": "^evt_[0-9a-f]{32}$" },
+    "type": { "enum": ["finding.opened", "finding.status_changed", "finding.resolved", "review.requested", "review.decided"] },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "projectId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$" },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["user", "service", "system"] },
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$" }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["finding", "review"] },
+        "ruleId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+        "severity": { "enum": ["critical", "warning", "info"] },
+        "occurrence": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "collectionId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$" },
+        "reviewId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$" }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["to"],
+      "properties": {
+        "from": { "type": "string", "pattern": "^[a-z][a-z_]{0,31}$" },
+        "to": { "type": "string", "pattern": "^[a-z][a-z_]{0,31}$" }
+      }
+    },
+    "link": { "type": "string", "pattern": "^/[A-Za-z0-9/_.-]{0,199}$" }
+  }
+}
