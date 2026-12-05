@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.23
+
+- Added a scheduled Postman retrieve, scan and publish recipe for GitHub and GitLab
+- Gave fetch failures distinct exit codes and tested the recipe without a network
+
 ## V0.5.22
 
 - Recorded Postman source id, revision, digest and fetch time

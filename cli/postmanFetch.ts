@@ -32,7 +32,24 @@ export interface FetchMetadata {
   bytes: number
 }
 
-export type FetchResult = { ok: true; text: string; metadata: FetchMetadata } | { ok: false; problem: string }
+/**
+ * Why a fetch failed, so a scheduled job can tell a problem it should retry later from one that needs a person:
+ * `rate-limit` and `unavailable` are temporary, `auth`, `not-found`, `refused`, `invalid` and `usage` are not.
+ */
+export type FetchFailureKind = 'usage' | 'refused' | 'auth' | 'not-found' | 'rate-limit' | 'unavailable' | 'invalid'
+
+/** Exit codes of `postscope fetch postman`. 0 is success and 2 is a usage error, as for every command. */
+export const FETCH_EXIT_CODES: Record<FetchFailureKind, number> = {
+  usage: 2,
+  refused: 2,
+  auth: 10,
+  'not-found': 11,
+  'rate-limit': 12,
+  unavailable: 13,
+  invalid: 14,
+}
+
+export type FetchResult = { ok: true; text: string; metadata: FetchMetadata } | { ok: false; problem: string; kind: FetchFailureKind }
 
 export interface FetchOptions {
   id: string
@@ -145,10 +162,11 @@ async function readCapped(response: Response, max: number): Promise<string | nul
 
 export async function fetchPostmanCollection(options: FetchOptions): Promise<FetchResult> {
   const { id, apiKey } = options
-  if (!ID_PATTERN.test(id)) return { ok: false, problem: 'The collection id is not valid. Use the id or uid shown in Postman.' }
-  if (!apiKey) return { ok: false, problem: 'No API key was provided.' }
+  if (!ID_PATTERN.test(id))
+    return { ok: false, kind: 'usage', problem: 'The collection id is not valid. Use the id or uid shown in Postman.' }
+  if (!apiKey) return { ok: false, kind: 'usage', problem: 'No API key was provided.' }
   const host = APPROVED_HOSTS[options.region ?? 'us']
-  if (!host) return { ok: false, problem: 'The region must be us or eu.' }
+  if (!host) return { ok: false, kind: 'usage', problem: 'The region must be us or eu.' }
   const say = (line: string) => options.debug?.(scrub(line, apiKey))
   const doFetch = options.fetchImpl ?? fetch
   const controller = new AbortController()
@@ -158,7 +176,7 @@ export async function fetchPostmanCollection(options: FetchOptions): Promise<Fet
     let response: Response | undefined
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       const allowed = checkEndpoint(current)
-      if (!allowed.ok) return { ok: false, problem: `The request was refused: ${allowed.reason}.` }
+      if (!allowed.ok) return { ok: false, kind: 'refused', problem: `The request was refused: ${allowed.reason}.` }
       const first = hop === 0 ? allowed.url.hostname : new URL(current).hostname
       say(`GET ${allowed.url.hostname}${allowed.url.pathname.startsWith('/collections/') ? '/collections/[id]' : ''}`)
       response = await doFetch(current, {
@@ -171,27 +189,29 @@ export async function fetchPostmanCollection(options: FetchOptions): Promise<Fet
       say(`status ${response.status}`)
       if (response.status < 300 || response.status >= 400) break
       const location = response.headers.get('location')
-      if (!location) return { ok: false, problem: 'The service answered with a redirect that has no destination.' }
-      if (hop === MAX_REDIRECTS) return { ok: false, problem: 'The service redirected too many times.' }
+      if (!location) return { ok: false, kind: 'invalid', problem: 'The service answered with a redirect that has no destination.' }
+      if (hop === MAX_REDIRECTS) return { ok: false, kind: 'invalid', problem: 'The service redirected too many times.' }
       current = new URL(location, current).toString()
     }
-    if (!response) return { ok: false, problem: 'No response was received.' }
-    if (response.status === 401 || response.status === 403) return { ok: false, problem: 'The service refused the API key.' }
-    if (response.status === 404) return { ok: false, problem: 'The collection was not found, or the key cannot read it.' }
-    if (response.status === 429) return { ok: false, problem: 'The service is rate limiting this key. Try again later.' }
-    if (!response.ok) return { ok: false, problem: `The service answered with status ${response.status}.` }
+    if (!response) return { ok: false, kind: 'unavailable', problem: 'No response was received.' }
+    if (response.status === 401 || response.status === 403) return { ok: false, kind: 'auth', problem: 'The service refused the API key.' }
+    if (response.status === 404)
+      return { ok: false, kind: 'not-found', problem: 'The collection was not found, or the key cannot read it.' }
+    if (response.status === 429)
+      return { ok: false, kind: 'rate-limit', problem: 'The service is rate limiting this key. Try again later.' }
+    if (!response.ok) return { ok: false, kind: 'unavailable', problem: `The service answered with status ${response.status}.` }
     const text = await readCapped(response, options.maxBytes ?? FETCH_LIMITS.maxBytes)
-    if (text === null) return { ok: false, problem: 'The response is larger than the allowed size.' }
+    if (text === null) return { ok: false, kind: 'invalid', problem: 'The response is larger than the allowed size.' }
     const bytes = Buffer.byteLength(text)
     let body: unknown
     try {
       body = JSON.parse(text)
     } catch {
-      return { ok: false, problem: 'The response is not JSON.' }
+      return { ok: false, kind: 'invalid', problem: 'The response is not JSON.' }
     }
     const collection = typeof body === 'object' && body !== null ? (body as { collection?: unknown }).collection : undefined
     if (typeof collection !== 'object' || collection === null || !Array.isArray((collection as { item?: unknown }).item))
-      return { ok: false, problem: 'The response does not contain a collection.' }
+      return { ok: false, kind: 'invalid', problem: 'The response does not contain a collection.' }
     const info = (collection as { info?: { updatedAt?: unknown } }).info
     // The API wraps the collection as `{ "collection": ... }`; the file written is the collection itself, as a Postman export.
     const exported = JSON.stringify(collection, null, 2)
@@ -212,6 +232,7 @@ export async function fetchPostmanCollection(options: FetchOptions): Promise<Fet
     const aborted = error instanceof Error && error.name === 'AbortError'
     return {
       ok: false,
+      kind: 'unavailable',
       problem: aborted
         ? 'The service did not answer in time.'
         : scrub(`The request failed: ${error instanceof Error ? error.message : 'unknown error'}`, apiKey),

@@ -1,0 +1,24 @@
+# GitLab CI: fetch one Postman collection on a schedule (a pipeline schedule created in CI/CD > Schedules), scan it and keep
+# the reports. Store POSTMAN_API_KEY as a masked, protected CI/CD variable limited to the protected branch and the
+# environment of this job, and POSTMAN_COLLECTION_ID as a plain variable. Use a read-only service account key.
+postscope-scheduled:
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  timeout: 15 minutes
+  variables:
+    POSTSCOPE_COLLECTION_ID: $POSTMAN_COLLECTION_ID
+  script:
+    - npm ci --ignore-scripts
+    - npm run build:node
+    - sh examples/ci/scheduled-fetch.sh
+  # Only the reports are kept, and the job is failed (not passed or skipped) when the source was not retrieved.
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - postscope-junit.xml
+      - postscope-report.html
+      - postscope.sarif
+    reports:
+      junit: postscope-junit.xml

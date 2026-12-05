@@ -64,7 +64,7 @@ import { readPackageVersion } from '../server/appVersion'
 import { MAX_ARTIFACT_BYTES, summarizeReport } from '../src/lib/prSummary'
 import { createHash } from 'node:crypto'
 import { assessSource, DEFAULT_MAX_AGE_HOURS, parseSourceRecord, reconcileFetch, type SourceRecord } from '../src/lib/sourceProvenance'
-import { DEFAULT_KEY_ENV, fetchPostmanCollection, readKeyFile, scrub } from './postmanFetch'
+import { DEFAULT_KEY_ENV, FETCH_EXIT_CODES, fetchPostmanCollection, readKeyFile, scrub } from './postmanFetch'
 import { isSeverity, parseScoreWeights, severityRank, type ScoreWeights, type Severity } from '../src/lib/severity'
 
 type Format = 'text' | 'json' | 'sarif' | 'markdown' | 'html' | 'junit' | 'identity-csv'
@@ -1007,7 +1007,11 @@ async function runFetch(argv: string[]): Promise<number> {
       region,
       debug: verbose ? (line) => process.stderr.write(`fetch: ${line}\n`) : undefined,
     })
-    if (!result.ok) throw new UsageError(result.problem)
+    if (!result.ok) {
+      process.stderr.write(`Error: ${scrub(result.problem, apiKey)}
+`)
+      return FETCH_EXIT_CODES[result.kind]
+    }
     const reconciled = reconcileFetch(previous, result.metadata)
     if (reconciled.revision === 'same' && existing !== null && fileDigestOf(existing) === previous?.fileDigest) {
       // Nothing new: keep the file and the earlier revision, only note that the source was checked again.

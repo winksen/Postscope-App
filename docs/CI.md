@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.22
+        uses: winksen/Postscope-App@v0.5.23
         with:
           path: collections
           fail-on: critical
@@ -321,3 +321,12 @@ Do not use `pull_request_target` to scan a fork's collections, and do not check 
 `examples/ci/` holds minimal templates that each scan once, fail on a new critical finding, keep the reports after a policy failure and keep the exit code: `github-scan.yml`, `github-pr-scan.yml` with `github-pr-comment.yml` (forks), `gitlab-ci.yml`, `azure-pipelines.yml` and `plain.sh` for any other system. Each pins a release tag. `tests/ciTemplates.test.ts` checks that they keep their reports with `always()` or `when: always`, never hide a failure, and runs the shared command against three cases: a clean collection passes, a new critical finding fails with the reports still written, and an approved exception (a reviewed suppression with a reason and an expiry) passes, while an expired one fails again.
 
 Grant each platform the least permission it needs: `contents: read` on GitHub (plus `security-events: write` only for the SARIF upload), a job token without write scope on GitLab, and a read only service connection on Azure DevOps.
+
+## Scheduled retrieval from Postman
+
+`examples/ci/scheduled-fetch.sh` (with `scheduled-fetch.yml` for GitHub Actions and `scheduled-fetch.gitlab-ci.yml` for GitLab) retrieves one collection, checks that the saved file is a current copy of the source, scans it once and publishes only the reports. The schedule belongs to your CI: PostScope does not run anything on its own.
+
+- **Credential scope.** The job needs `POSTMAN_API_KEY` and nothing else. Keep it as a CI secret held by one environment (GitHub) or a masked, protected variable (GitLab), and use a key from a service account that can only read the workspace of that collection. The key is passed through the environment, never in a command, a file or a log.
+- **No raw artifact.** The retrieved collection stays in `postscope-source/` on the runner. Only `postscope.sarif`, `postscope-junit.xml` and `postscope-report.html` are uploaded.
+- **Failures are red, never green.** A retrieval problem ends the run before the scan, so no report is produced from input that was not retrieved. Exit codes: 10 key refused, 11 collection not found, 12 rate limited, 13 source unavailable, 14 unusable response, 2 usage error; the scan keeps 0 and 1. Exit 12 and 13 are retried (3 attempts, 30 seconds apart, set with `POSTSCOPE_FETCH_ATTEMPTS` and `POSTSCOPE_FETCH_WAIT_SECONDS`) and then fail the job, so a source that stays unreachable is noticed rather than skipped. Retries of unchanged content do not create a new revision.
+- **Freshness.** `postscope fetch status` must report a current copy (`POSTSCOPE_MAX_AGE_HOURS`, default 24) before the scan runs.
