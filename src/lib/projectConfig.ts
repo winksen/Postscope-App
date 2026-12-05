@@ -5,6 +5,7 @@ import { isValidDate, type ConfigSuppression } from './suppressions'
 import { parseIdentityContext, type IdentityContext } from './iam/context'
 import { parseAllowlists, type AllowlistEntry } from './allowlists'
 import { migratePolicyDocument } from './policy'
+import { parseCustomRules, type CustomRuleSet } from './customRules'
 import { isReportProfile, REPORT_PROFILES, type ReportPrivacy } from './reportPrivacy'
 
 /** Name of the project file the CLI looks for, from the scanned file's folder upwards. */
@@ -25,6 +26,8 @@ export interface ProjectConfig {
   identityContext?: IdentityContext
   /** Sharing profile and the identifiers that must not leave the organization (see `reportPrivacy.ts`). */
   privacy?: Partial<ReportPrivacy>
+  /** Declarative team rules (see `customRules.ts`): data only, validated whole or not at all. */
+  customRules?: CustomRuleSet
 }
 
 const KEYS = new Set([
@@ -37,6 +40,7 @@ const KEYS = new Set([
   'allowlists',
   'identityContext',
   'privacy',
+  'customRules',
 ])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
 const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'expires'])
@@ -176,6 +180,12 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
     const parsedAllowlists = parseAllowlists(raw.allowlists)
     errors.push(...parsedAllowlists.errors)
     config.allowlists = parsedAllowlists.entries
+  }
+
+  if (raw.customRules !== undefined) {
+    const parsedRules = parseCustomRules(raw.customRules)
+    if (parsedRules.ok) config.customRules = parsedRules.set
+    else errors.push(...parsedRules.errors.map((error) => `customRules: ${error}`))
   }
 
   if (raw.identityContext !== undefined) {
