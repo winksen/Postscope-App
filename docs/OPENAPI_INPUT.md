@@ -45,3 +45,13 @@ JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.
 - **Observed**: the effective Postman auth helper, or an `Authorization` header, an API key header or a query parameter set by hand. A bearer token satisfies `http bearer`, `oauth2` and `openIdConnect`.
 - **Kinds**: `missing-auth` (declared, none configured; it may rely on a variable or a script), `scheme-mismatch`, `api-key-location` (header against query), `partial-scheme`, `undeclared-auth` (credentials sent to an operation that declares none, info only) and `unknown-scheme` (a name missing from components). Severities are `warning` and `info`; the basis is always `declared-contract-mismatch`.
 - Credential values are never copied into a result.
+
+## Request and example contract checks
+
+`checkSpecificationExamples(document)` and `checkRequestsAgainstSpecification(document, match, requests)` (`src/lib/openapi/contract.ts`) find invalid examples and requests without sending anything. Each issue carries the JSON pointer of the specification location (`/paths/~1pets/post/requestBody/content/application~1json/example`).
+
+- **Specification examples** (request bodies, responses, parameters) are evaluated against their schemas.
+- **Collection requests** matched exactly or probably are checked for the content type the operation accepts, a JSON body against its schema, a required body, and required query parameters and headers. A `{{variable}}` is a run time value and never fails a check; a body that holds variables outside strings is not reported as invalid JSON.
+- **Bounded evaluation** (`schema.ts`): at most 5,000 schema nodes, 32 levels and 20 errors per value. A result that reached a limit is listed in `truncated` and is never a pass. Patterns that can backtrack heavily are not run.
+- **Supported**: `type` (with `nullable` and 3.1 type arrays), `enum`, `const`, `required`, `properties`, `additionalProperties`, `items`, length, item and numeric bounds, `uniqueItems`, `multipleOf`, plain `pattern`, `allOf`, `anyOf`, `oneOf` and the `uuid`, `date-time`, `date` and `email` formats.
+- **Disclosed, not evaluated**: any other keyword (`not`, `discriminator`, `if`, `patternProperties`, unknown formats, unresolved `$ref`) is listed per operation in `unsupported`, so a result without issues is not read as fully validated.
