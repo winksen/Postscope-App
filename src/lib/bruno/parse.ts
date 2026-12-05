@@ -145,7 +145,7 @@ export const BRUNO_CAPABILITIES: { capabilities: Record<Capability, Support>; no
     environments: 'partial',
     savedResponses: 'none',
     sourcePointers: 'full',
-    repair: 'none',
+    repair: 'partial',
   },
   notes: {
     auth: 'bearer, basic and apikey are read; oauth2, digest, awsv4 and other modes are not',
@@ -154,6 +154,7 @@ export const BRUNO_CAPABILITIES: { capabilities: Record<Capability, Support>; no
     variables: 'request variables are read; secret provider values are never resolved',
     environments: 'nonsecret values are read; secret provider values are unknown and never resolved',
     savedResponses: 'example responses are not read',
-    repair: 'Bruno files are never rewritten in this release',
+    repair:
+      'only a value on a header or auth line can become a variable, as a verified text edit; every other fix is manual guidance and files are never rewritten by the Postman repair engine',
   },
 }

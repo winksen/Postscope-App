@@ -106,3 +106,15 @@ export function adapterGaps(info: AdapterInfo): string[] {
       `${info.name}: ${capability} ${support === 'none' ? 'is not analyzed' : 'is only partly analyzed'} (${note})`
   )
 }
+
+/**
+ * Whether the Postman repair engine may write its result back as the user's file. It rewrites the whole document, so it is only
+ * safe for an adapter whose analyzed document is the file itself. Any other adapter must use its own text preserving edits.
+ */
+export function canUsePostmanRepair(info: AdapterInfo): { ok: true } | { ok: false; reason: string } {
+  if (info.id === 'postman') return { ok: true }
+  return {
+    ok: false,
+    reason: `${info.name} files are not rewritten by the Postman repair engine. Use the manual guidance or the ${info.name} text edits.`,
+  }
+}
