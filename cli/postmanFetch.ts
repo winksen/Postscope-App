@@ -26,6 +26,8 @@ export interface FetchMetadata {
   digest: string
   /** `info.updatedAt` or the collection's own revision marker, when the API gives one. */
   revision?: string
+  /** SHA-256 of the file as it is written, so a later edit of the file can be told apart from the source. */
+  fileDigest: string
   fetchedAt: string
   bytes: number
 }
@@ -201,6 +203,7 @@ export async function fetchPostmanCollection(options: FetchOptions): Promise<Fet
         sourceId: id,
         digest: `sha256:${createHash('sha256').update(text).digest('hex')}`,
         ...(typeof info?.updatedAt === 'string' ? { revision: info.updatedAt } : {}),
+        fileDigest: `sha256:${createHash('sha256').update(exported).digest('hex')}`,
         fetchedAt: (options.now?.() ?? new Date()).toISOString(),
         bytes,
       },

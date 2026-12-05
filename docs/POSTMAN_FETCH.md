@@ -28,3 +28,15 @@ A refused key, a missing collection, rate limiting, a server error, a redirect, 
 ## Debug output
 
 `--verbose` prints one line per step to stderr (`GET api.getpostman.com/collections/[id]`, `status 200`). The collection id is masked and the key is removed from every line, as it is from every error.
+
+## Source provenance and freshness
+
+`<output>.fetch.json` is the record of where the file came from: the source and collection id, the digest of the bytes received, the digest of the file as written (`fileDigest`), the collection's revision, when it was fetched, and when it was last checked.
+
+`postscope fetch status <file>` (offline) answers three separate questions and exits 0 only when the file is `current`:
+
+- **locally modified**: the file differs from what was downloaded. It is described as a locally modified copy, never as the source.
+- **stale**: the last check is older than `--max-age-hours` (default 24). The report says to fetch again before relying on the scan.
+- **unverified**: the record has no file digest (an older record), so nothing can be proven.
+
+Fetching again does not invent revisions. If the content digest is the same as before, the file and the earlier fetch time and revision are kept and only `lastCheckedAt` moves ("Unchanged since ..."), so retries and scheduled re-checks do not look like new content. If the content differs, the output says the source changed. A fetch is refused before any request when the output file was edited after it was downloaded or exists without a record, unless `--overwrite` is given, so local edits are never replaced by accident.

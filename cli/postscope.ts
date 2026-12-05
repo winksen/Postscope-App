@@ -62,6 +62,8 @@ import { compareCollections, newFindingsAtOrAbove } from '../src/lib/compare'
 import { buildComparisonJson, buildComparisonMarkdown, buildComparisonText } from '../src/lib/compareReport'
 import { readPackageVersion } from '../server/appVersion'
 import { MAX_ARTIFACT_BYTES, summarizeReport } from '../src/lib/prSummary'
+import { createHash } from 'node:crypto'
+import { assessSource, DEFAULT_MAX_AGE_HOURS, parseSourceRecord, reconcileFetch, type SourceRecord } from '../src/lib/sourceProvenance'
 import { DEFAULT_KEY_ENV, fetchPostmanCollection, readKeyFile, scrub } from './postmanFetch'
 import { isSeverity, parseScoreWeights, severityRank, type ScoreWeights, type Severity } from '../src/lib/severity'
 
@@ -903,11 +905,49 @@ Options:
       --key-env <NAME>       Environment variable that holds the API key (default: ${DEFAULT_KEY_ENV})
       --key-file <file>      Read the key from a protected file instead (not a link, owner only where permissions exist)
       --region <us|eu>       Postman region (default: us). Only the two Postman API hosts are ever contacted
+      --overwrite            Replace an output file that was edited after it was downloaded
       --verbose              Print each step (host and status) to stderr; the key never appears
 
 The API key is read from the environment only, never from an argument, and is never written to the collection, the metadata
 or any message.
 `
+
+function fileDigestOf(text: string): string {
+  return `sha256:${createHash('sha256').update(text).digest('hex')}`
+}
+
+function readSourceRecord(file: string): SourceRecord | null {
+  try {
+    return parseSourceRecord(JSON.parse(fs.readFileSync(file, 'utf8')))
+  } catch {
+    return null
+  }
+}
+
+/** `postscope fetch status <file>`: whether a fetched collection is still the downloaded source. Exit 0 when current, 1 otherwise. Works offline. */
+function runFetchStatus(argv: string[]): number {
+  let file: string | undefined
+  let metadata: string | undefined
+  let maxAge = DEFAULT_MAX_AGE_HOURS
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--metadata') metadata = argv[++i]
+    else if (arg === '--max-age-hours') maxAge = Number(argv[++i])
+    else if (arg.startsWith('-')) throw new UsageError(`Unknown option "${arg}"`)
+    else if (file === undefined) file = arg
+    else throw new UsageError('Give one collection file.')
+  }
+  if (!file) throw new UsageError('Give the collection file to check.')
+  if (!Number.isFinite(maxAge) || maxAge <= 0) throw new UsageError('--max-age-hours must be a positive number.')
+  const record = readSourceRecord(metadata ?? `${file}.fetch.json`)
+  if (!record) {
+    process.stdout.write('No fetch record was found, so this file is not known to come from a fetched source.\n')
+    return 1
+  }
+  const assessment = assessSource(record, fileDigestOf(fs.readFileSync(file, 'utf8')), new Date(), maxAge)
+  process.stdout.write(`${assessment.lines.join('\n')}\nStatus: ${assessment.state}\n`)
+  return assessment.state === 'current' ? 0 : 1
+}
 
 /** `postscope fetch postman`: a deliberate, single request for one collection. Exit 0 on success, 2 on a refusal. */
 async function runFetch(argv: string[]): Promise<number> {
@@ -918,12 +958,14 @@ async function runFetch(argv: string[]): Promise<number> {
   let keyFile: string | undefined
   let region: string | undefined
   let verbose = false
+  let overwrite = false
   let apiKey = ''
   try {
     if (argv.includes('-h') || argv.includes('--help')) {
       process.stdout.write(FETCH_HELP)
       return 0
     }
+    if (argv[0] === 'status') return runFetchStatus(argv.slice(1))
     if (argv[0] !== 'postman') throw new UsageError('Use "postscope fetch postman --collection <id> --output <file>".')
     for (let i = 1; i < argv.length; i += 1) {
       const arg = argv[i]
@@ -934,6 +976,7 @@ async function runFetch(argv: string[]): Promise<number> {
       else if (arg === '--key-file') keyFile = argv[++i]
       else if (arg === '--region') region = argv[++i]
       else if (arg === '--verbose') verbose = true
+      else if (arg === '--overwrite') overwrite = true
       else if (arg === '--key' || arg === '--api-key' || arg === '--token')
         throw new UsageError('The API key is not accepted as an argument. Put it in an environment variable and use --key-env.')
       else throw new UsageError(`Unknown option "${arg}"`)
@@ -949,20 +992,34 @@ async function runFetch(argv: string[]): Promise<number> {
       apiKey = process.env[keyEnv] ?? ''
       if (!apiKey) throw new UsageError(`The environment variable ${keyEnv} is not set.`)
     }
+    const metaFile = metadataPath ?? `${output}.fetch.json`
+    const previous = readSourceRecord(metaFile)
+    const existing = fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : null
+    if (existing !== null && previous?.fileDigest !== undefined && fileDigestOf(existing) !== previous.fileDigest && !overwrite)
+      throw new UsageError(
+        `${output} was changed after it was downloaded. Fetching now would replace those changes; pass --overwrite to do that, or write to another file.`
+      )
+    if (existing !== null && previous === null && !overwrite)
+      throw new UsageError(`${output} already exists and has no fetch record. Pass --overwrite to replace it.`)
     const result = await fetchPostmanCollection({
       id,
       apiKey,
       region,
-      debug: verbose
-        ? (line) =>
-            process.stderr.write(`fetch: ${line}
-`)
-        : undefined,
+      debug: verbose ? (line) => process.stderr.write(`fetch: ${line}\n`) : undefined,
     })
     if (!result.ok) throw new UsageError(result.problem)
+    const reconciled = reconcileFetch(previous, result.metadata)
+    if (reconciled.revision === 'same' && existing !== null && fileDigestOf(existing) === previous?.fileDigest) {
+      // Nothing new: keep the file and the earlier revision, only note that the source was checked again.
+      fs.writeFileSync(metaFile, `${JSON.stringify(reconciled.record, null, 2)}\n`)
+      process.stderr.write(`Unchanged since ${previous?.fetchedAt}: ${id} (${result.metadata.digest}). ${output} was left as it is.\n`)
+      return 0
+    }
     fs.writeFileSync(output, result.text)
-    fs.writeFileSync(metadataPath ?? `${output}.fetch.json`, `${JSON.stringify(result.metadata, null, 2)}\n`)
-    process.stderr.write(`Fetched ${id} (${result.metadata.bytes} bytes, ${result.metadata.digest}) to ${output}\n`)
+    fs.writeFileSync(metaFile, `${JSON.stringify(reconciled.record, null, 2)}\n`)
+    process.stderr.write(
+      `Fetched ${id} (${result.metadata.bytes} bytes, ${result.metadata.digest}) to ${output}${reconciled.revision === 'new' ? ' (the source changed)' : ''}\n`
+    )
     return 0
   } catch (error) {
     process.stderr.write(`Error: ${scrub(error instanceof Error ? error.message : String(error), apiKey)}\n`)
