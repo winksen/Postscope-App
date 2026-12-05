@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.14
+
+- Compared contract revisions alongside collection revisions
+- Kept policy and format differences apart from API changes
+
 ## V0.5.13
 
 - Checked OpenAPI examples and requests with bounded schema evaluation

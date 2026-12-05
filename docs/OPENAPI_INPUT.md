@@ -55,3 +55,13 @@ JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.
 - **Bounded evaluation** (`schema.ts`): at most 5,000 schema nodes, 32 levels and 20 errors per value. A result that reached a limit is listed in `truncated` and is never a pass. Patterns that can backtrack heavily are not run.
 - **Supported**: `type` (with `nullable` and 3.1 type arrays), `enum`, `const`, `required`, `properties`, `additionalProperties`, `items`, length, item and numeric bounds, `uniqueItems`, `multipleOf`, plain `pattern`, `allOf`, `anyOf`, `oneOf` and the `uuid`, `date-time`, `date` and `email` formats.
 - **Disclosed, not evaluated**: any other keyword (`not`, `discriminator`, `if`, `patternProperties`, unknown formats, unresolved `$ref`) is listed per operation in `unsupported`, so a result without issues is not read as fully validated.
+
+## Contract and collection change review
+
+`reviewContractChange(before, after, requests, { bindings, context })` (`src/lib/openapi/changeReview.ts`) compares two revisions of a contract together with the collection, in three separate parts so one kind of difference cannot pass for another.
+
+- **`contract`**: operations added and removed, parameters that became required or were added as required, removed parameters, authentication added, removed or changed, and removed servers. Each change says whether it is potentially breaking (a design judgement for existing clients, not a test) and lists the collection requests that matched the operation in the earlier revision. A removed operation therefore appears with the requests that used it.
+- **`collection`**: coverage before and after (operations, covered, uncovered, unmatched and ambiguous requests), requests that matched before and match nothing after, and operations that gained or lost coverage.
+- **`reading`**: differences in how the two sides were read (format, adapter, policy, ruleset). They are never counted as contract changes, and any of them makes `comparable` false so findings are not compared as if nothing else had moved.
+
+The notice on every result states that this is a comparison of declared designs and says nothing about runtime behavior.
