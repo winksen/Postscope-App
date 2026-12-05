@@ -367,6 +367,48 @@ export function getIssueConfig(): { repos: string[]; tokens: Array<{ projectId: 
 }
 
 /**
+ * Where GitLab issues may be published (GITLAB_ISSUE_TARGETS, a JSON array of `{project, path, token, host?}`): `project` is
+ * the PostScope project id, `path` the GitLab project path (`group/subgroup/name`), `token` a project access token with the
+ * `api` scope limited to that one GitLab project and the Reporter role, and `host` the GitLab host (`gitlab.com` when
+ * omitted; a self-managed host is named here by the operator, so it is the allowlist). Held in the environment, never
+ * stored or returned. Self-managed hosts follow the outbound network policy: they must resolve to public addresses unless
+ * listed in WEBHOOK_INTERNAL_HOSTS.
+ */
+export function getGitLabTargets(): Array<{ projectId: string; host: string; path: string; token: string }> {
+  const raw = env('GITLAB_ISSUE_TARGETS')
+  if (!raw) return []
+  let list: unknown
+  try {
+    list = JSON.parse(raw)
+  } catch {
+    warnOnce('gitlab-targets', 'GITLAB_ISSUE_TARGETS is not valid JSON; it was ignored.')
+    return []
+  }
+  if (!Array.isArray(list)) {
+    warnOnce('gitlab-targets', 'GITLAB_ISSUE_TARGETS must be a JSON array; it was ignored.')
+    return []
+  }
+  const targets: Array<{ projectId: string; host: string; path: string; token: string }> = []
+  for (const item of list as Array<Record<string, unknown>>) {
+    const host = typeof item?.host === 'string' ? item.host.trim().toLowerCase() : 'gitlab.com'
+    const path = item?.path
+    const token = item?.token
+    if (
+      /^prj_[0-9a-f]{16}$/.test(String(item?.project)) &&
+      /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(host) &&
+      typeof path === 'string' &&
+      /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+){1,9}$/.test(path) &&
+      typeof token === 'string' &&
+      token.length >= 20 &&
+      !/\s/.test(token)
+    )
+      targets.push({ projectId: String(item.project), host, path, token })
+    else warnOnce('gitlab-target-entry', 'GITLAB_ISSUE_TARGETS has an entry that is not {project, path, token, host?}; it was ignored.')
+  }
+  return targets
+}
+
+/**
  * Where webhooks may go. WEBHOOK_ALLOWED_HOSTS lists host names (`hooks.example.com` or `*.example.com`); with no list,
  * no webhook is sent. WEBHOOK_INTERNAL_HOSTS is the explicit internal-integration policy: only the names listed there may
  * resolve to a private or loopback address. Without it a name that resolves to one is refused.

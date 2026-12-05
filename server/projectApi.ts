@@ -39,6 +39,7 @@ import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
 import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
+import { previewGitLabIssues, publishGitLabIssues } from './gitlabIssues'
 import { listDestinations, removeDestination, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
@@ -460,7 +461,7 @@ async function handleIntegrations(
 }
 
 /**
- * `/api/projects/:id/issues` (project administrators): `GET` lists the issues PostScope made, `POST /preview {repo,
+ * `/api/projects/:id/issues` (project administrators): `GET` lists the issues PostScope made, `POST /preview {provider?, repo,
  * workflowIds}` shows what publishing would create or update and returns a digest, `POST /publish {repo, workflowIds,
  * previewDigest}` publishes exactly that. A digest that no longer matches is refused (409). Local findings are never changed.
  */
@@ -481,12 +482,15 @@ async function handleIssues(req: IncomingMessage, res: ServerResponse, actor: Ac
     return true
   }
   await authorize(actor, projectId, 'policy.write')
-  const body = await readJsonBody<{ repo?: unknown; workflowIds?: unknown; previewDigest?: unknown }>(req, 20_000)
+  const body = await readJsonBody<{ provider?: unknown; repo?: unknown; workflowIds?: unknown; previewDigest?: unknown }>(req, 20_000)
+  const gitlab = body.provider === 'gitlab'
+  if (body.provider !== undefined && body.provider !== 'github' && !gitlab)
+    throw new ProjectError(400, 'The provider must be github or gitlab.')
   if (step === 'preview') {
-    sendJson(res, 200, { preview: previewIssues(projectId, body.repo, body.workflowIds) })
+    sendJson(res, 200, { preview: (gitlab ? previewGitLabIssues : previewIssues)(projectId, body.repo, body.workflowIds) })
     return true
   }
-  const result = await publishIssues(
+  const result = await (gitlab ? publishGitLabIssues : publishIssues)(
     projectId,
     { repo: body.repo, workflowIds: body.workflowIds, previewDigest: body.previewDigest },
     actor.id
