@@ -3,6 +3,7 @@ import dns from 'node:dns'
 import https from 'node:https'
 import net from 'node:net'
 import type { DeliveryAttempt } from '../src/lib/outboxPolicy'
+import { keyHealth } from '../src/lib/integrationAdmin'
 import { isPrivateAddress } from '../src/lib/networkAddress'
 import { redactSecretsInText } from '../src/lib/secretPatterns'
 import type { Claimed } from './outboxStore'
@@ -75,6 +76,10 @@ export interface WebhookDestination {
   id: string
   projectId: string
   url: string
+  /** The key an administrator selected. Without one the first configured key signs. */
+  activeKeyId?: string | null
+  /** When the signing key stops being accepted for sending. */
+  keyExpiresAt?: number | null
 }
 
 export interface WebhookPolicy {
@@ -200,7 +205,14 @@ export async function sendWebhook(options: SendOptions): Promise<DeliveryAttempt
   const keys = (options.secrets ?? getWebhookSecrets()).filter(
     (item) => item.projectId === options.destination.projectId && item.destinationId === options.destination.id
   )
-  if (keys.length === 0) return { refused: 'no signing secret is configured for this destination' }
+  const health = keyHealth({
+    configuredKeyIds: keys.map((key) => key.keyId),
+    activeKeyId: options.destination.activeKeyId,
+    expiresAt: options.destination.keyExpiresAt,
+    now: options.now?.() ?? Date.now(),
+  })
+  if (!health.canSign) return { refused: health.message }
+  const signing = (options.destination.activeKeyId && keys.find((key) => key.keyId === options.destination.activeKeyId)) || keys[0]
   const resolved = await resolveDestination(checked.url.hostname.replace(/^\[|\]$/g, ''), checked.internal, options.lookup)
   if (!resolved.ok)
     return /could not be resolved|no address/.test(resolved.reason) ? { error: resolved.reason } : { refused: resolved.reason }
@@ -218,7 +230,7 @@ export async function sendWebhook(options: SendOptions): Promise<DeliveryAttempt
       'Idempotency-Key': options.event.idempotencyKey,
       'X-PostScope-Event': options.event.eventType,
       'X-PostScope-Event-Id': options.event.eventId,
-      [SIGNATURE_HEADER]: signWebhook(keys[0], body, timestamp),
+      [SIGNATURE_HEADER]: signWebhook(signing, body, timestamp),
     },
     body,
     timeoutMs: WEBHOOK_TIMEOUT_MS,

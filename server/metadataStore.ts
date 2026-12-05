@@ -451,6 +451,31 @@ export const MIGRATIONS: Migration[] = [
       tx.run('CREATE INDEX outbox_project ON outbox (project_id, state, created_at)')
     },
   },
+  {
+    version: 21,
+    up(tx) {
+      // Where a project sends events. The signing secrets are not here: they live in the operator's environment, and this table
+      // only records which key id signs and when it expires.
+      tx.run(`CREATE TABLE integration_destinations (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        paused INTEGER NOT NULL DEFAULT 0,
+        active_key_id TEXT,
+        key_expires_at INTEGER,
+        key_rotated_at INTEGER,
+        last_test_at INTEGER,
+        last_test_ok INTEGER,
+        last_test_note TEXT,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, id)
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

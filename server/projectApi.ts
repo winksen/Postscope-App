@@ -38,6 +38,7 @@ import {
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
+import { listDestinations, removeDestination, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
@@ -74,7 +75,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -130,6 +131,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
     if (projectId && match?.[2] === 'ingest-trust') return await handleIngestTrust(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('integrations')) return await handleIntegrations(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
@@ -383,6 +385,75 @@ async function handleIngestTrust(req: IncomingMessage, res: ServerResponse, acto
     })
   }
   sendJson(res, 200, { binding: getBinding(projectId), signingKeys: signingKeyIds(projectId) })
+  return true
+}
+
+/**
+ * `/api/projects/:id/integrations[/<destination>[/test|pause|resume|rotate]]` (project administrators only, for reading as
+ * well as changing, since the key state and the failures are operational detail). `GET` lists destinations, `PUT
+ * <destination>` saves one (`{id, name, url}`), `DELETE <destination>` removes it, `POST <destination>/test` sends a
+ * synthetic event, `/pause` and `/resume` hold and release delivery, `/rotate` selects a configured key (`{keyId,
+ * expiresAt?}`). A secret is never accepted or returned, and the address is shown as scheme and host only.
+ */
+async function handleIntegrations(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  path: string
+): Promise<boolean> {
+  const [, destination, action] = path.split('/')
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
+  const audit = (
+    kind: 'integration.set' | 'integration.test' | 'integration.rotate' | 'integration.pause' | 'integration.remove',
+    target: string
+  ) => void recordAudit({ action: kind, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  if (!destination) {
+    if (!read) {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+      return true
+    }
+    sendJson(res, 200, { destinations: listDestinations(projectId) })
+    return true
+  }
+  if (!action) {
+    if (req.method === 'PUT') {
+      const body = await readJsonBody<Record<string, unknown>>(req, 10_000)
+      const saved = saveDestination(projectId, { ...body, id: destination }, actor.id)
+      audit('integration.set', destination)
+      sendJson(res, 200, { destination: saved })
+      return true
+    }
+    if (req.method === 'DELETE') {
+      removeDestination(projectId, destination, actor.id)
+      audit('integration.remove', destination)
+      sendJson(res, 200, { removed: destination })
+      return true
+    }
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'PUT, DELETE' })
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  if (action === 'test') {
+    const result = await testDestination(projectId, destination, actor.id)
+    audit('integration.test', destination)
+    sendJson(res, 200, { test: result })
+    return true
+  }
+  if (action === 'pause' || action === 'resume') {
+    const updated = setPaused(projectId, destination, action === 'pause', actor.id)
+    audit('integration.pause', `${destination}:${action}`)
+    sendJson(res, 200, { destination: updated })
+    return true
+  }
+  const body = await readJsonBody<{ keyId?: unknown; expiresAt?: unknown }>(req, 2_000)
+  const rotated = rotateKey(projectId, destination, body, actor.id)
+  audit('integration.rotate', destination)
+  sendJson(res, 200, { destination: rotated })
   return true
 }
 

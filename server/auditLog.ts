@@ -29,6 +29,11 @@ export type AuditAction =
   | 'baseline.decide'
   | 'policy.decide'
   | 'review.decide'
+  | 'integration.set'
+  | 'integration.test'
+  | 'integration.rotate'
+  | 'integration.pause'
+  | 'integration.remove'
 
 export interface AuditEntry {
   action: AuditAction

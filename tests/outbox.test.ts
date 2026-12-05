@@ -6,7 +6,7 @@ import path from 'node:path'
 import { buildEvent, type IntegrationEvent } from '../src/lib/integrationEvents'
 import { backoffMs, classifyAttempt, nextAfter, OUTBOX_LIMITS, shortReason } from '../src/lib/outboxPolicy'
 import { occurrenceFingerprint } from '../src/lib/occurrences'
-import { openMetadataStore, type MetadataStore } from '../server/metadataStore'
+import { openMetadataStore, SCHEMA_VERSION, type MetadataStore } from '../server/metadataStore'
 import {
   claimDue,
   completeAttempt,
@@ -249,9 +249,9 @@ test('delivered events can be pruned and dead ones cannot', async () => {
   assert.deepEqual(outboxCounts(store, 'prj_1'), { pending: 0, delivering: 0, delivered: 0, dead: 1 })
 })
 
-test('the outbox goes when its project goes, and the schema version is 20', () => {
+test('the outbox goes when its project goes, and the schema is current', () => {
   queue()
   store.transaction((tx) => tx.run("DELETE FROM projects WHERE id = 'prj_1'"))
   assert.equal(store.transaction((tx) => tx.all('SELECT * FROM outbox')).length, 0)
-  assert.equal(store.schemaVersion(), 20)
+  assert.equal(store.schemaVersion(), SCHEMA_VERSION)
 })

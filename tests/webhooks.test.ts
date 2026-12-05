@@ -276,7 +276,7 @@ test('a destination without a secret for this project and destination is not sen
   const transport = async (request: OutgoingRequest) => (requests.push(request), { status: 200 })
   for (const scoped of [[], [{ ...secrets[0], projectId: 'prj_ffffffffffffffff' }], [{ ...secrets[0], destinationId: 'hook-b' }]]) {
     const result = await sendWebhook({ destination, event: claimed(), policy, secrets: scoped, lookup: publicLookup, transport })
-    assert.match(result.refused ?? '', /no signing secret/)
+    assert.match(result.refused ?? '', /no signing secret/i)
   }
   assert.equal(requests.length, 0)
 })

@@ -121,7 +121,8 @@ export function enqueueEvent(
 }
 
 /**
- * Takes up to `limit` events that are due and puts a lease on each. An event whose lease ran out (the worker died) is due
+ * Takes up to `limit` events that are due and puts a lease on each. Events for a paused destination are left alone: they
+ * wait, and their attempts and backoff do not move. An event whose lease ran out (the worker died) is due
  * again. The attempt is counted when it is claimed, not when it ends, so an event that keeps killing its worker still
  * reaches the cap and becomes dead instead of looping.
  */
@@ -129,7 +130,8 @@ export function claimDue(store: MetadataStore, now: number = Date.now(), limit =
   return store.transaction((tx) => {
     const rows = tx.all<Row>(
       `SELECT * FROM outbox
-       WHERE (state = 'pending' AND next_attempt_at <= ?) OR (state = 'delivering' AND lease_until <= ?)
+       WHERE ((state = 'pending' AND next_attempt_at <= ?) OR (state = 'delivering' AND lease_until <= ?))
+         AND NOT EXISTS (SELECT 1 FROM integration_destinations d WHERE d.project_id = outbox.project_id AND d.id = outbox.destination AND d.paused = 1)
        ORDER BY next_attempt_at, created_at LIMIT ?`,
       now,
       now,
@@ -216,27 +218,39 @@ export async function deliverDue(
   return tally
 }
 
-export function listOutbox(store: MetadataStore, projectId: string, options: { state?: OutboxState; limit?: number } = {}): OutboxEntry[] {
+export function listOutbox(
+  store: MetadataStore,
+  projectId: string,
+  options: { state?: OutboxState; limit?: number; destination?: string } = {}
+): OutboxEntry[] {
+  const where = ['project_id = ?']
+  const params: Array<string | number> = [projectId]
+  if (options.state) {
+    where.push('state = ?')
+    params.push(options.state)
+  }
+  if (options.destination) {
+    where.push('destination = ?')
+    params.push(options.destination)
+  }
+  params.push(options.limit ?? 100)
   return store
-    .transaction((tx) =>
-      options.state
-        ? tx.all<Row>(
-            'SELECT * FROM outbox WHERE project_id = ? AND state = ? ORDER BY created_at DESC LIMIT ?',
-            projectId,
-            options.state,
-            options.limit ?? 100
-          )
-        : tx.all<Row>('SELECT * FROM outbox WHERE project_id = ? ORDER BY created_at DESC LIMIT ?', projectId, options.limit ?? 100)
-    )
+    .transaction((tx) => tx.all<Row>(`SELECT * FROM outbox WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`, ...params))
     .map(view)
 }
 
-export function outboxCounts(store: MetadataStore, projectId: string): Record<OutboxState, number> {
+export function outboxCounts(store: MetadataStore, projectId: string, destination?: string): Record<OutboxState, number> {
   const counts: Record<OutboxState, number> = { pending: 0, delivering: 0, delivered: 0, dead: 0 }
-  for (const row of store.transaction((tx) =>
-    tx.all<{ state: OutboxState; n: number }>('SELECT state, COUNT(*) AS n FROM outbox WHERE project_id = ? GROUP BY state', projectId)
-  ))
-    counts[row.state] = row.n
+  const rows = store.transaction((tx) =>
+    destination === undefined
+      ? tx.all<{ state: OutboxState; n: number }>('SELECT state, COUNT(*) AS n FROM outbox WHERE project_id = ? GROUP BY state', projectId)
+      : tx.all<{ state: OutboxState; n: number }>(
+          'SELECT state, COUNT(*) AS n FROM outbox WHERE project_id = ? AND destination = ? GROUP BY state',
+          projectId,
+          destination
+        )
+  )
+  for (const row of rows) counts[row.state] = row.n
   return counts
 }
 

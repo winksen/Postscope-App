@@ -15,10 +15,17 @@ export const EVENT_SCHEMA_VERSION = 1
 export const SUPPORTED_EVENT_VERSIONS: readonly number[] = [1]
 export const MAX_EVENT_BYTES = 4096
 
-export const EVENT_TYPES = ['finding.opened', 'finding.status_changed', 'finding.resolved', 'review.requested', 'review.decided'] as const
+export const EVENT_TYPES = [
+  'finding.opened',
+  'finding.status_changed',
+  'finding.resolved',
+  'review.requested',
+  'review.decided',
+  'integration.test',
+] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 export const ACTOR_KINDS = ['user', 'service', 'system'] as const
-export const SUBJECT_KINDS = ['finding', 'review'] as const
+export const SUBJECT_KINDS = ['finding', 'review', 'integration'] as const
 
 export interface EventActor {
   kind: (typeof ACTOR_KINDS)[number]
@@ -34,6 +41,8 @@ export interface EventSubject {
   occurrence?: string
   collectionId?: string
   reviewId?: string
+  /** The destination a connection test was sent to. */
+  destinationId?: string
 }
 
 export interface IntegrationEvent {
@@ -109,16 +118,18 @@ export function validateEvent(input: unknown): EventValidation {
   if (!isRecord(input.subject)) problems.push('subject is required')
   else {
     const subject = input.subject
-    closed(subject, ['kind', 'ruleId', 'severity', 'occurrence', 'collectionId', 'reviewId'], 'subject', problems)
+    closed(subject, ['kind', 'ruleId', 'severity', 'occurrence', 'collectionId', 'reviewId', 'destinationId'], 'subject', problems)
     if (!(SUBJECT_KINDS as readonly unknown[]).includes(subject.kind)) problems.push('subject.kind is not allowed')
     text(subject.ruleId, RULE, 'subject.ruleId', problems, true)
     if (subject.severity !== undefined && !SEVERITIES.includes(subject.severity as string)) problems.push('subject.severity is not allowed')
     text(subject.occurrence, FINGERPRINT, 'subject.occurrence', problems, true)
     text(subject.collectionId, ID, 'subject.collectionId', problems, true)
     text(subject.reviewId, ID, 'subject.reviewId', problems, true)
+    text(subject.destinationId, ID, 'subject.destinationId', problems, true)
     if (subject.kind === 'finding' && (!subject.ruleId || !subject.occurrence))
       problems.push('a finding event needs subject.ruleId and subject.occurrence')
     if (subject.kind === 'review' && !subject.reviewId) problems.push('a review event needs subject.reviewId')
+    if (subject.kind === 'integration' && !subject.destinationId) problems.push('an integration event needs subject.destinationId')
   }
 
   if (input.change !== undefined) {
