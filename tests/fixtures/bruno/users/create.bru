@@ -1,0 +1,35 @@
+meta {
+  name: Create user
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: basic
+}
+
+auth:basic {
+  username: svc
+  password: BRUNO_PLAINTEXT_PASSWORD
+}
+
+body:json {
+  {
+    "name": "Ada",
+    "password": "{{userPassword}}"
+  }
+}
+
+vars:pre-request {
+  requestId: 42
+}
+
+script:pre-request {
+  bru.setVar("stamp", Date.now())
+}
+
+tests {
+  test("created", function() { expect(res.status).to.equal(201) })
+}

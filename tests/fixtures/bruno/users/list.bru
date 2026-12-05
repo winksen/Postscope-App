@@ -1,0 +1,24 @@
+meta {
+  name: List users
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/users?page=1
+  body: none
+  auth: bearer
+}
+
+headers {
+  Accept: application/json
+  ~X-Disabled: off
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Lists users.
+}
