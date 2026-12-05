@@ -62,7 +62,7 @@ import { compareCollections, newFindingsAtOrAbove } from '../src/lib/compare'
 import { buildComparisonJson, buildComparisonMarkdown, buildComparisonText } from '../src/lib/compareReport'
 import { readPackageVersion } from '../server/appVersion'
 import { MAX_ARTIFACT_BYTES, summarizeReport } from '../src/lib/prSummary'
-import { DEFAULT_KEY_ENV, fetchPostmanCollection, scrub } from './postmanFetch'
+import { DEFAULT_KEY_ENV, fetchPostmanCollection, readKeyFile, scrub } from './postmanFetch'
 import { isSeverity, parseScoreWeights, severityRank, type ScoreWeights, type Severity } from '../src/lib/severity'
 
 type Format = 'text' | 'json' | 'sarif' | 'markdown' | 'html' | 'junit' | 'identity-csv'
@@ -901,6 +901,9 @@ Options:
   -o, --output <file>        Where to write the collection (a Postman export)
       --metadata <file>      Where to write the source id, digest, revision and time (default: <output>.fetch.json)
       --key-env <NAME>       Environment variable that holds the API key (default: ${DEFAULT_KEY_ENV})
+      --key-file <file>      Read the key from a protected file instead (not a link, owner only where permissions exist)
+      --region <us|eu>       Postman region (default: us). Only the two Postman API hosts are ever contacted
+      --verbose              Print each step (host and status) to stderr; the key never appears
 
 The API key is read from the environment only, never from an argument, and is never written to the collection, the metadata
 or any message.
@@ -912,6 +915,9 @@ async function runFetch(argv: string[]): Promise<number> {
   let output: string | undefined
   let metadataPath: string | undefined
   let keyEnv = DEFAULT_KEY_ENV
+  let keyFile: string | undefined
+  let region: string | undefined
+  let verbose = false
   let apiKey = ''
   try {
     if (argv.includes('-h') || argv.includes('--help')) {
@@ -925,6 +931,9 @@ async function runFetch(argv: string[]): Promise<number> {
       else if (arg === '-o' || arg === '--output') output = argv[++i]
       else if (arg === '--metadata') metadataPath = argv[++i]
       else if (arg === '--key-env') keyEnv = argv[++i] ?? ''
+      else if (arg === '--key-file') keyFile = argv[++i]
+      else if (arg === '--region') region = argv[++i]
+      else if (arg === '--verbose') verbose = true
       else if (arg === '--key' || arg === '--api-key' || arg === '--token')
         throw new UsageError('The API key is not accepted as an argument. Put it in an environment variable and use --key-env.')
       else throw new UsageError(`Unknown option "${arg}"`)
@@ -932,9 +941,24 @@ async function runFetch(argv: string[]): Promise<number> {
     if (!id) throw new UsageError('Give --collection <id>.')
     if (!output) throw new UsageError('Give --output <file>.')
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(keyEnv)) throw new UsageError('--key-env must be an environment variable name.')
-    apiKey = process.env[keyEnv] ?? ''
-    if (!apiKey) throw new UsageError(`The environment variable ${keyEnv} is not set.`)
-    const result = await fetchPostmanCollection({ id, apiKey })
+    if (keyFile !== undefined) {
+      const read = readKeyFile(keyFile)
+      if (!read.ok) throw new UsageError(read.problem)
+      apiKey = read.key
+    } else {
+      apiKey = process.env[keyEnv] ?? ''
+      if (!apiKey) throw new UsageError(`The environment variable ${keyEnv} is not set.`)
+    }
+    const result = await fetchPostmanCollection({
+      id,
+      apiKey,
+      region,
+      debug: verbose
+        ? (line) =>
+            process.stderr.write(`fetch: ${line}
+`)
+        : undefined,
+    })
     if (!result.ok) throw new UsageError(result.problem)
     fs.writeFileSync(output, result.text)
     fs.writeFileSync(metadataPath ?? `${output}.fetch.json`, `${JSON.stringify(result.metadata, null, 2)}\n`)

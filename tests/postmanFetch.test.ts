@@ -73,7 +73,7 @@ test('failures are explained without the key: refusal, missing, rate limit, serv
   assert.match(await run(reply({}, 500) as never), /status 500/)
   assert.match(
     await run((async () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })) as never),
-    /redirect, which is not followed/
+    /The request was refused/
   )
   assert.match(await run(reply('not json') as never), /not JSON/)
   assert.match(await run(reply({ other: 1 }) as never), /does not contain a collection/)

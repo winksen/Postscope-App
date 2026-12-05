@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import net from 'node:net'
 
 /**
  * Opt-in retrieval of one Postman collection from the Postman API. This is the only code in the CLI that makes an outbound
@@ -9,6 +11,10 @@ import { createHash } from 'node:crypto'
  * history and process lists), and it is never written to the collection, the metadata or any message.
  */
 export const POSTMAN_API_BASE = 'https://api.getpostman.com'
+/** The only hosts a request or a redirect may go to. */
+export const APPROVED_HOSTS: Record<string, string> = { us: 'api.getpostman.com', eu: 'api.eu.postman.com' }
+export const MAX_REDIRECTS = 3
+export const MAX_KEY_FILE_BYTES = 4096
 export const FETCH_LIMITS = { timeoutMs: 20_000, maxBytes: 10_000_000 } as const
 export const DEFAULT_KEY_ENV = 'POSTMAN_API_KEY'
 
@@ -33,6 +39,10 @@ export interface FetchOptions {
   now?: () => Date
   timeoutMs?: number
   maxBytes?: number
+  /** `us` (default) or `eu`. Anything else is refused: the endpoint is never taken from user input. */
+  region?: string
+  /** Receives one scrubbed line per step (host, status). The key never appears in it. */
+  debug?: (line: string) => void
 }
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/
@@ -42,29 +52,135 @@ export function scrub(text: string, apiKey: string): string {
   return apiKey ? text.split(apiKey).join('[key removed]') : text
 }
 
+/** True for an address that must never be contacted: loopback, private, link local (cloud metadata) and unspecified ranges. */
+export function isPrivateAddress(host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, '')
+  const version = net.isIP(bare)
+  if (version === 0) return /^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i.test(bare)
+  if (version === 4) {
+    const [a, b] = bare.split('.').map(Number)
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    )
+  }
+  const lower = bare.toLowerCase()
+  return (
+    lower === '::' ||
+    lower === '::1' ||
+    lower.startsWith('fc') ||
+    lower.startsWith('fd') ||
+    lower.startsWith('fe8') ||
+    lower.startsWith('fe9') ||
+    lower.startsWith('fea') ||
+    lower.startsWith('feb') ||
+    lower.startsWith('::ffff:')
+  )
+}
+
+/** Checks a URL against the approved endpoints. Returns the URL when allowed or the reason it is not. */
+export function checkEndpoint(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return { ok: false, reason: 'the address is not valid' }
+  }
+  if (url.protocol !== 'https:') return { ok: false, reason: 'only https addresses are allowed' }
+  if (url.username || url.password) return { ok: false, reason: 'addresses with credentials are not allowed' }
+  if (isPrivateAddress(url.hostname)) return { ok: false, reason: 'loopback, private and metadata addresses are never contacted' }
+  if (!Object.values(APPROVED_HOSTS).includes(url.hostname.toLowerCase()))
+    return { ok: false, reason: `the host ${url.hostname.slice(0, 60)} is not an approved Postman endpoint` }
+  if (url.port && url.port !== '443') return { ok: false, reason: 'only the standard port is allowed' }
+  return { ok: true, url }
+}
+
+/** Reads a key from a file the operator protects. A link, a large file and (where permissions exist) a file others can read are refused. */
+export function readKeyFile(file: string): { ok: true; key: string } | { ok: false; problem: string } {
+  let info: fs.Stats
+  try {
+    info = fs.lstatSync(file)
+  } catch {
+    return { ok: false, problem: 'The key file cannot be read.' }
+  }
+  if (info.isSymbolicLink()) return { ok: false, problem: 'The key file must not be a link.' }
+  if (!info.isFile()) return { ok: false, problem: 'The key file is not a file.' }
+  if (info.size > MAX_KEY_FILE_BYTES) return { ok: false, problem: 'The key file is too large.' }
+  if (process.platform !== 'win32' && (info.mode & 0o077) !== 0)
+    return { ok: false, problem: 'The key file can be read by other users. Restrict it with chmod 600.' }
+  const key = fs.readFileSync(file, 'utf8').trim()
+  if (!key || /\s/.test(key)) return { ok: false, problem: 'The key file must contain only the key.' }
+  return { ok: true, key }
+}
+
+async function readCapped(response: Response, max: number): Promise<string | null> {
+  const declared = Number(response.headers.get('content-length') ?? '')
+  if (Number.isFinite(declared) && declared > max) return null
+  if (!response.body) {
+    const text = await response.text()
+    return Buffer.byteLength(text) > max ? null : text
+  }
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 export async function fetchPostmanCollection(options: FetchOptions): Promise<FetchResult> {
   const { id, apiKey } = options
   if (!ID_PATTERN.test(id)) return { ok: false, problem: 'The collection id is not valid. Use the id or uid shown in Postman.' }
   if (!apiKey) return { ok: false, problem: 'No API key was provided.' }
+  const host = APPROVED_HOSTS[options.region ?? 'us']
+  if (!host) return { ok: false, problem: 'The region must be us or eu.' }
+  const say = (line: string) => options.debug?.(scrub(line, apiKey))
   const doFetch = options.fetchImpl ?? fetch
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? FETCH_LIMITS.timeoutMs)
   try {
-    const response = await doFetch(`${POSTMAN_API_BASE}/collections/${encodeURIComponent(id)}`, {
-      method: 'GET',
-      headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
-      redirect: 'manual',
-      signal: controller.signal,
-    })
-    if (response.status >= 300 && response.status < 400)
-      return { ok: false, problem: 'The service answered with a redirect, which is not followed.' }
+    let current = `https://${host}/collections/${encodeURIComponent(id)}`
+    let response: Response | undefined
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      const allowed = checkEndpoint(current)
+      if (!allowed.ok) return { ok: false, problem: `The request was refused: ${allowed.reason}.` }
+      const first = hop === 0 ? allowed.url.hostname : new URL(current).hostname
+      say(`GET ${allowed.url.hostname}${allowed.url.pathname.startsWith('/collections/') ? '/collections/[id]' : ''}`)
+      response = await doFetch(current, {
+        method: 'GET',
+        // The key goes only to the host it was sent to first; a redirect to another approved host would carry none.
+        headers: { ...(first === host ? { 'X-API-Key': apiKey } : {}), Accept: 'application/json' },
+        redirect: 'manual',
+        signal: controller.signal,
+      })
+      say(`status ${response.status}`)
+      if (response.status < 300 || response.status >= 400) break
+      const location = response.headers.get('location')
+      if (!location) return { ok: false, problem: 'The service answered with a redirect that has no destination.' }
+      if (hop === MAX_REDIRECTS) return { ok: false, problem: 'The service redirected too many times.' }
+      current = new URL(location, current).toString()
+    }
+    if (!response) return { ok: false, problem: 'No response was received.' }
     if (response.status === 401 || response.status === 403) return { ok: false, problem: 'The service refused the API key.' }
     if (response.status === 404) return { ok: false, problem: 'The collection was not found, or the key cannot read it.' }
     if (response.status === 429) return { ok: false, problem: 'The service is rate limiting this key. Try again later.' }
     if (!response.ok) return { ok: false, problem: `The service answered with status ${response.status}.` }
-    const text = await response.text()
+    const text = await readCapped(response, options.maxBytes ?? FETCH_LIMITS.maxBytes)
+    if (text === null) return { ok: false, problem: 'The response is larger than the allowed size.' }
     const bytes = Buffer.byteLength(text)
-    if (bytes > (options.maxBytes ?? FETCH_LIMITS.maxBytes)) return { ok: false, problem: 'The response is larger than the allowed size.' }
     let body: unknown
     try {
       body = JSON.parse(text)
