@@ -35,4 +35,4 @@ and send the hex as `v1=ci1:<hex>`.
 - The 24 hour window limits the replay of an old signed body; an exact replay inside it is stopped by the idempotency key.
 - PostScope does not know the repository's current head, so a commit that is old but was scanned recently counts as current. Require the signed workflow to run on the commit being released.
 
-The metadata schema is now version 19 (the `ingest_trust` table).
+The metadata schema is now version 19 (the `ingest_trust` table; later releases add tables after it).

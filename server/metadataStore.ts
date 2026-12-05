@@ -423,6 +423,34 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 20,
+    up(tx) {
+      // Events waiting to be sent to other systems. A row is added in the same transaction as the change it announces, so a
+      // crash leaves both or neither. One event for one destination exists once (the unique key), however often it is queued.
+      tx.run(`CREATE TABLE outbox (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        destination TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('pending', 'delivering', 'delivered', 'dead')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at INTEGER NOT NULL,
+        lease_until INTEGER,
+        last_status INTEGER,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        delivered_at INTEGER,
+        requeues INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (project_id, destination, event_id)
+      )`)
+      tx.run('CREATE INDEX outbox_due ON outbox (state, next_attempt_at)')
+      tx.run('CREATE INDEX outbox_project ON outbox (project_id, state, created_at)')
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
