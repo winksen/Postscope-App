@@ -1,0 +1,42 @@
+{
+  "info": {
+    "name": "Corpus",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "billing",
+      "item": [
+        {
+          "name": "Charge",
+          "request": {
+            "method": "POST",
+            "url": "https://billing.example.com/charge",
+            "header": [{ "key": "X-Api-Key", "value": "corpus-api-key-0123456789abcdef" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "corpus-live-bearer-9f8e7d6c5b4a", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"password\":\"Corpus!Passw0rd\",\"amount\":5}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Refund",
+          "request": {
+            "method": "POST",
+            "url": "https://billing.example.com/refund",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "svc", "type": "string" },
+                { "key": "password", "value": "Corpus!Passw0rd", "type": "string" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
