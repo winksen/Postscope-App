@@ -1,3 +1,18 @@
 headers {
   X-Collection: yes
+  X-Trace: collection
+}
+
+auth {
+  mode: apikey
+}
+
+auth:apikey {
+  key: X-API-Key
+  value: {{apiKey}}
+  placement: header
+}
+
+vars:pre-request {
+  region: eu
 }

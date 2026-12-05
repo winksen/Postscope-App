@@ -1,0 +1,20 @@
+meta {
+  name: Users
+  seq: 1
+}
+
+headers {
+  X-Trace: folder
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{folderToken}}
+}
+
+vars:pre-request {
+  region: us
+}

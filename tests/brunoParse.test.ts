@@ -17,12 +17,12 @@ test('requests keep method, url, headers, auth, body and scripts, and disabled h
   const items = result.postman.item as Array<Record<string, unknown>>
   assert.deepEqual(
     items.map((item) => item.name),
-    ['misc', 'users']
+    ['misc', 'Users']
   )
   const users = items[1].item as Array<{ name: string; request: Record<string, unknown>; event?: unknown[] }>
   assert.deepEqual(
     users.map((item) => item.name),
-    ['List users', 'Create user']
+    ['List users', 'Create user', 'Inherits']
   )
   const list = users[0].request as {
     method: string
@@ -35,6 +35,8 @@ test('requests keep method, url, headers, auth, body and scripts, and disabled h
   assert.deepEqual(
     list.header.map((h) => [h.key, h.disabled ?? false]),
     [
+      ['X-Collection', false],
+      ['X-Trace', false],
       ['Accept', false],
       ['X-Disabled', true],
     ]
@@ -88,12 +90,10 @@ test('unsupported syntax is an explicit partial analysis warning with file and l
   )
   assert.ok(messages.some((m) => /misc\/graph\.bru:\d+ GraphQL requests are not analyzed/.test(m)))
   assert.ok(messages.some((m) => /misc\/graph\.bru:\d+ Body mode graphql is not supported/.test(m)))
-  assert.ok(messages.some((m) => /users\/create\.bru:\d+ Request variables were read but are not applied/.test(m)))
-  assert.ok(messages.some((m) => /collection\.bru:1 This file is not applied/.test(m)))
   const adapted = brunoAdapter.parse({ format: 'bruno', files: readBrunoDirectory(ROOT).files })
   const warnings = adapted.parsed.parseWarnings ?? []
   assert.ok(
-    warnings.some((w) => /Bruno collection: environments is not analyzed/.test(w)),
+    warnings.some((w) => /Bruno collection: scripts is only partly analyzed/.test(w)),
     'adapter gaps are visible in the parse warnings'
   )
 })

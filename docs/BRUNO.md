@@ -19,3 +19,11 @@ Every block, file or mode that is not read produces a warning with its file and 
 ## Source locations
 
 `parseBrunoCollection` returns a source map from each analyzed request (its item pointer) to the file and the line of its method block. The folder reader (`server/brunoReader.ts`) only reads `.bru` files and `bruno.json` inside the folder: files that resolve outside it through links are named and not read, `node_modules` and `.git` are skipped, and it stops at 2,000 files or 20 MB.
+
+## Folders, collection settings and environments
+
+- **`collection.bru`** supplies collection level headers, authentication (`auth { mode }` with `auth:bearer`, `auth:basic` or `auth:apikey`) and variables. **`folder.bru`** does the same for a folder and can set its display name and order (`meta { name, seq }`).
+- **Precedence** follows the documented Bruno order, highest first: runtime, request, folder (nearest first), environment, collection. Headers are merged from collection to folder to request and the nearest value of a name wins. `auth: inherit` leaves the request without its own authentication, so the shared analysis resolves it from the nearest folder and then the collection (`authSource` says which). Request variables are now applied.
+- **Environments** (`environments/*.bru`) are read as manifests of nonsecret values. Names under `vars:secret` are listed with no value: they are unknown, not empty, and are never resolved or reported as leaked values. The first environment is selected unless the adapter input names one (`environment: 'prod'`); an unknown name is a warning and selects none.
+- **Isolation**: each collection is read on its own, so two collections never share variables or environments.
+- A folder authentication mode that is not supported is reported with its line and analyzed as no authentication.
