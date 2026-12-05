@@ -496,6 +496,40 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 23,
+    up(tx) {
+      // What each member chose to be told about, what they were already told (so an unchanged scan says nothing twice), what is
+      // held for a digest, and which event types a project forwards to its webhook destinations. None of this is evidence:
+      // the audit log is separate and does not read these tables.
+      tx.run(`CREATE TABLE notification_preferences (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        actor_id TEXT NOT NULL,
+        prefs TEXT NOT NULL,
+        last_digest_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, actor_id)
+      )`)
+      tx.run(`CREATE TABLE notification_ledger (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        actor_id TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL,
+        category TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        notice_at INTEGER NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('shown', 'held', 'digested')),
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, actor_id, dedupe_key)
+      )`)
+      tx.run('CREATE INDEX notification_ledger_held ON notification_ledger (project_id, actor_id, state)')
+      tx.run(`CREATE TABLE notification_project_settings (
+        project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        webhook_types TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

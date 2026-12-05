@@ -51,7 +51,7 @@ export default tseslint.config(
 
   // Node code: server, CLI, build scripts, tests and tool configs. These print to the console on purpose.
   {
-    files: ['server/**/*.ts', 'cli/**/*.ts', 'scripts/**/*.{js,mjs,ts}', 'tests/**/*.ts', 'e2e/**/*.ts', '*.{js,mjs,ts}'],
+    files: ['server/**/*.ts', 'cli/**/*.ts', 'scripts/**/*.{js,mjs,ts}', 'examples/**/*.mjs', 'tests/**/*.ts', 'e2e/**/*.ts', '*.{js,mjs,ts}'],
     languageOptions: { globals: { ...globals.node } },
     rules: { 'no-console': 'off' },
   }

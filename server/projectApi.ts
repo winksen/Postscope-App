@@ -38,6 +38,7 @@ import {
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
+import { digestFor, evaluate, getPreferences, getWebhookTypes, setPreferences, setWebhookTypes } from './notifications'
 import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
 import { previewGitLabIssues, publishGitLabIssues } from './gitlabIssues'
 import { listDestinations, removeDestination, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
@@ -77,7 +78,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -133,6 +134,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
     if (projectId && match?.[2] === 'ingest-trust') return await handleIngestTrust(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('notification-')) return await handleNotificationSettings(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('issues')) return await handleIssues(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('integrations')) return await handleIntegrations(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
@@ -457,6 +459,58 @@ async function handleIntegrations(
   const rotated = rotateKey(projectId, destination, body, actor.id)
   audit('integration.rotate', destination)
   sendJson(res, 200, { destination: rotated })
+  return true
+}
+
+/**
+ * Notification settings, for the signed-in member only (their own preferences and their own notices):
+ * `GET/PUT /notification-preferences`, `POST /notification-feed` (what is new for me, now) and `POST /notification-digest`
+ * (what was held for me, once). `GET/PUT /notification-webhooks` is the project level choice of event types forwarded to
+ * webhook destinations, for administrators. The unfiltered list stays at `GET /notifications`, and none of this changes
+ * the audit log.
+ */
+async function handleNotificationSettings(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  path: string
+): Promise<boolean> {
+  const kind = path.slice('notification-'.length)
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (kind === 'webhooks') {
+    await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
+    if (!read) {
+      if (req.method !== 'PUT') {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
+        return true
+      }
+      const body = await readJsonBody<{ types?: unknown }>(req, 5_000)
+      setWebhookTypes(projectId, body.types, actor.id)
+    }
+    sendJson(res, 200, { types: getWebhookTypes(projectId) })
+    return true
+  }
+  await authorize(actor, projectId, 'project.read')
+  if (kind === 'preferences') {
+    if (!read && req.method !== 'PUT') {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
+      return true
+    }
+    if (!read) setPreferences(projectId, actor.id, await readJsonBody(req, 5_000))
+    sendJson(res, 200, getPreferences(projectId, actor.id))
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  if (kind === 'feed') {
+    sendJson(res, 200, await evaluate(projectId, actor))
+    return true
+  }
+  const body = await readJsonBody<{ onlyIfDue?: unknown }>(req, 1_000).catch(() => ({}) as { onlyIfDue?: unknown })
+  sendJson(res, 200, { digest: await digestFor(projectId, actor, { onlyIfDue: body.onlyIfDue === true }) })
   return true
 }
 
