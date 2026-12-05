@@ -49,8 +49,8 @@ export const teamsBody = (text) => ({
   ],
 })
 
-/** Remembers event ids for twice the tolerance so a replay inside the window is ignored. A retry of the same event is answered 200 and not relayed twice. */
-export function createSeen(windowSeconds = TOLERANCE_SECONDS * 2) {
+/** Remembers event ids for 48 hours, longer than PostScope retries an event, so a late retry of the same event is answered 200 and not relayed twice. */
+export function createSeen(windowSeconds = 48 * 3600) {
   const seen = new Map()
   return (id, nowSeconds) => {
     for (const [key, at] of seen) if (nowSeconds - at > windowSeconds) seen.delete(key)

@@ -9,7 +9,7 @@ import {
 } from '../src/lib/integrationAdmin'
 import type { DeliveryAttempt } from '../src/lib/outboxPolicy'
 import { serializeEvent } from '../src/lib/integrationEvents'
-import { listOutbox, outboxCounts } from './outboxStore'
+import { listOutbox, outboxCounts, requeueDead } from './outboxStore'
 import { getWebhookPolicy, getWebhookSecrets } from './runtimeConfig'
 import { ProjectError, metadataDatabase } from './projectStore'
 import { checkDestination, sendWebhook, type Lookup, type Transport } from './webhooks'
@@ -236,6 +236,28 @@ export function removeDestination(projectId: string, id: string, by: string, now
     )
     tx.run('DELETE FROM integration_destinations WHERE project_id = ? AND id = ?', projectId, id)
   })
+}
+
+/**
+ * Puts the dead letters of a destination back in the queue after the cause was fixed (a rotated key, a restored receiver).
+ * Replay is safe because an event keeps its event id: it is sent with the same idempotency key, so a receiver that already
+ * handled it discards the repeat. With `eventId` only that event is replayed. Nothing new is created and nothing is
+ * rewritten: the payload that was stored is the payload that is sent again.
+ */
+export function replayDead(
+  projectId: string,
+  destinationId: string,
+  options: { eventId?: unknown } = {},
+  now: number = Date.now()
+): { requeued: number } {
+  rowOf(projectId, destinationId)
+  if (options.eventId !== undefined && (typeof options.eventId !== 'string' || !/^evt_[0-9a-f]{32}$/.test(options.eventId)))
+    throw new ProjectError(400, 'eventId must be an event id.')
+  const store = metadataDatabase()
+  let requeued = 0
+  for (const entry of listOutbox(store, projectId, { state: 'dead', destination: destinationId, limit: 500 }))
+    if ((options.eventId === undefined || entry.eventId === options.eventId) && requeueDead(store, projectId, entry.id, now)) requeued += 1
+  return { requeued }
 }
 
 export interface TestDeps {

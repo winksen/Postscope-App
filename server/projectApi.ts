@@ -41,7 +41,7 @@ import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
 import { digestFor, evaluate, getPreferences, getWebhookTypes, setPreferences, setWebhookTypes } from './notifications'
 import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
 import { previewGitLabIssues, publishGitLabIssues } from './gitlabIssues'
-import { listDestinations, removeDestination, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
+import { listDestinations, removeDestination, replayDead, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
@@ -78,7 +78,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -411,7 +411,7 @@ async function handleIntegrations(
   const read = req.method === 'GET' || req.method === 'HEAD'
   await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
   const audit = (
-    kind: 'integration.set' | 'integration.test' | 'integration.rotate' | 'integration.pause' | 'integration.remove',
+    kind: 'integration.set' | 'integration.test' | 'integration.replay' | 'integration.rotate' | 'integration.pause' | 'integration.remove',
     target: string
   ) => void recordAudit({ action: kind, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
   if (!destination) {
@@ -453,6 +453,13 @@ async function handleIntegrations(
     const updated = setPaused(projectId, destination, action === 'pause', actor.id)
     audit('integration.pause', `${destination}:${action}`)
     sendJson(res, 200, { destination: updated })
+    return true
+  }
+  if (action === 'replay') {
+    const replayBody = await readJsonBody<{ eventId?: unknown }>(req, 1_000).catch(() => ({}) as { eventId?: unknown })
+    const replayed = replayDead(projectId, destination, replayBody)
+    audit('integration.replay', `${destination}:${replayed.requeued}`)
+    sendJson(res, 200, replayed)
     return true
   }
   const body = await readJsonBody<{ keyId?: unknown; expiresAt?: unknown }>(req, 2_000)

@@ -5,6 +5,7 @@ import { ensureAppEnv } from './loadEnv'
 import { createRequestHandler } from './requestPipeline'
 import { cleanupTempFiles, flushLibraryWrites, libraryEncryptionStatus, pruneLibrary } from './libraryStore'
 import { flushAuditLog } from './auditLog'
+import { startDeliveryWorker } from './deliveryWorker'
 import { rateLimiter, sweepAuthFailures } from './security'
 import { isUploadAllowed, getLoggingMode } from './loggingConfig'
 import {
@@ -73,6 +74,9 @@ async function runMaintenance(): Promise<void> {
 const maintenanceTimer = setInterval(() => void runMaintenance(), MAINTENANCE_INTERVAL_MS)
 maintenanceTimer.unref()
 
+/** Sends queued integration events (webhooks) while the operator has allowed any webhook host. */
+const stopDeliveryWorker = startDeliveryWorker(30_000, (error) => log.warn('Integration delivery pass failed', errorFields(error)))
+
 function logStartupSummary(): void {
   const limits = getLibraryLimits()
   const policy = getAuditPolicy()
@@ -119,6 +123,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true
   log.info(`Received ${signal}; shutting down gracefully.`)
   clearInterval(maintenanceTimer)
+  stopDeliveryWorker()
 
   const forceExit = setTimeout(() => {
     log.warn('Shutdown timed out; forcing exit.')

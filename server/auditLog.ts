@@ -32,6 +32,7 @@ export type AuditAction =
   | 'integration.set'
   | 'integration.test'
   | 'integration.rotate'
+  | 'integration.replay'
   | 'integration.pause'
   | 'integration.remove'
   | 'issue.publish'

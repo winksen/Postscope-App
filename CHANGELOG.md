@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.31
+
+- Validated integration failures, replay and secret handling against controlled fixtures
+- Added a delivery worker, safe replay and a recovery runbook
+
 ## V0.5.30
 
 - Added notification preferences with quiet periods, deduplication and digests

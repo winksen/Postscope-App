@@ -19,7 +19,7 @@ A `POST` of the canonical event JSON with these headers:
 2. Parse `t`, `k` and `v1`. Find the secret for `k`. Unknown key, malformed header or missing header: refuse.
 3. Refuse when `t` is more than 300 seconds from your clock, in either direction.
 4. Compute HMAC-SHA256 of `<t>.<body>` and compare with `v1` in constant time.
-5. Keep the event ids you have accepted for ten minutes and refuse a repeat (`ReplayGuard` in `server/webhooks.ts` is a reference). The same event can legitimately arrive twice after a retry; do the work once.
+5. Do the work once per event id. The same event can legitimately arrive again after a retry, with a fresh signature, hours later (retries back off up to 6 hours and go on for 8 attempts), so keep the ids you have handled for at least 48 hours and answer a repeat with 200 without doing the work again. `ReplayGuard` in `server/webhooks.ts` is a short window (10 minutes) that catches a captured request being sent again; it is not enough for idempotency on its own.
 
 `verifyWebhook` and `ReplayGuard` are the reference implementation and the fixtures in `tests/webhooks.test.ts` are the cases a receiver should pass: wrong signature, changed body, changed timestamp, unknown key, stale and future timestamps, repeat of an event id.
 
