@@ -65,3 +65,15 @@ JSON pointers decode `~0`, `~1` and percent escapes and accept array indexes.
 - **`reading`**: differences in how the two sides were read (format, adapter, policy, ruleset). They are never counted as contract changes, and any of them makes `comparable` false so findings are not compared as if nothing else had moved.
 
 The notice on every result states that this is a comparison of declared designs and says nothing about runtime behavior.
+
+## Contract evidence and Spectral
+
+`locateIssues(report, text, format, file)` (`src/lib/openapi/contractEvidence.ts`) gives every contract issue the original file, the JSON pointer, and the line and column in the YAML or JSON text (`sourcePointer.ts`). It reads block YAML line by line, ignores text inside block scalars, and for a location inside a flow collection (`{a: 1}`) reports the line that holds it. A pointer that cannot be found has no position rather than a made up one. `contractSarif` and `contractMarkdown` write the evidence; every rule id starts with `postscope.contract.` and the SARIF tool is named `PostScope contract checks`. The coverage lines list what was evaluated, what was not (unsupported keywords, schemas that reached their limit) and that style rules are out of scope.
+
+PostScope does not reimplement a specification linter. For naming, descriptions, tags, unused components and the rest of API style governance, run [Spectral](https://github.com/stoplightio/spectral) with `examples/spectral/.spectral.yaml` and keep its report next to PostScope's:
+
+```text
+spectral lint openapi.yaml --ruleset examples/spectral/.spectral.yaml --format sarif --output spectral.sarif
+```
+
+The two SARIF files can be uploaded side by side as separate runs (`category: spectral` and `category: postscope-contract`). Neither tool renames or merges the other's results, so tool and rule provenance stay distinct, and a rule id tells which tool raised it.

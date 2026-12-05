@@ -1,0 +1,7 @@
+# Specification style and lint rules are Spectral's job. PostScope does not reimplement them: it checks examples and
+# requests against the contract and reports those under its own tool name. Run both and keep both reports.
+extends: ['spectral:oas']
+rules:
+  operation-operationId: error
+  operation-description: warn
+  info-contact: off
