@@ -476,6 +476,26 @@ export const MIGRATIONS: Migration[] = [
       )`)
     },
   },
+  {
+    version: 22,
+    up(tx) {
+      // The issue a tracker holds for an occurrence. One row per project, tracker, repository and occurrence, so publishing
+      // again finds the issue it made. What the tracker says (closed, missing) is kept here and never changes the occurrence.
+      tx.run(`CREATE TABLE issue_links (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        workflow_id TEXT NOT NULL,
+        issue_number INTEGER NOT NULL,
+        remote_state TEXT NOT NULL,
+        body_digest TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        synced_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, provider, repo, workflow_id)
+      )`)
+    },
+  },
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

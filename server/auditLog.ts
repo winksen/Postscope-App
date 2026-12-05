@@ -34,6 +34,7 @@ export type AuditAction =
   | 'integration.rotate'
   | 'integration.pause'
   | 'integration.remove'
+  | 'issue.publish'
 
 export interface AuditEntry {
   action: AuditAction

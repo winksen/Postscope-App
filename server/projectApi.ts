@@ -38,6 +38,7 @@ import {
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
+import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
 import { listDestinations, removeDestination, rotateKey, saveDestination, setPaused, testDestination } from './integrations'
 import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServiceToken } from './serviceTokens'
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
@@ -75,7 +76,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -131,6 +132,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'notifications') return await handleNotifications(req, res, actor, projectId)
     if (projectId && match?.[2] === 'evidence') return await handleEvidence(req, res, actor, projectId)
     if (projectId && match?.[2] === 'ingest-trust') return await handleIngestTrust(req, res, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('issues')) return await handleIssues(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('integrations')) return await handleIntegrations(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
@@ -454,6 +456,50 @@ async function handleIntegrations(
   const rotated = rotateKey(projectId, destination, body, actor.id)
   audit('integration.rotate', destination)
   sendJson(res, 200, { destination: rotated })
+  return true
+}
+
+/**
+ * `/api/projects/:id/issues` (project administrators): `GET` lists the issues PostScope made, `POST /preview {repo,
+ * workflowIds}` shows what publishing would create or update and returns a digest, `POST /publish {repo, workflowIds,
+ * previewDigest}` publishes exactly that. A digest that no longer matches is refused (409). Local findings are never changed.
+ */
+async function handleIssues(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string, path: string): Promise<boolean> {
+  const step = path.split('/')[1]
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  if (!step) {
+    if (!read) {
+      sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+      return true
+    }
+    await authorize(actor, projectId, 'policy.write')
+    sendJson(res, 200, { links: listIssueLinks(projectId) })
+    return true
+  }
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' })
+    return true
+  }
+  await authorize(actor, projectId, 'policy.write')
+  const body = await readJsonBody<{ repo?: unknown; workflowIds?: unknown; previewDigest?: unknown }>(req, 20_000)
+  if (step === 'preview') {
+    sendJson(res, 200, { preview: previewIssues(projectId, body.repo, body.workflowIds) })
+    return true
+  }
+  const result = await publishIssues(
+    projectId,
+    { repo: body.repo, workflowIds: body.workflowIds, previewDigest: body.previewDigest },
+    actor.id
+  )
+  void recordAudit({
+    action: 'issue.publish',
+    id: projectId,
+    target: `${String(body.repo).slice(0, 100)}:${result.outcomes.length}`,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
+  })
+  sendJson(res, 200, result)
   return true
 }
 

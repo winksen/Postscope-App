@@ -340,6 +340,33 @@ export function getWebhookSecrets(): Array<{ projectId: string; destinationId: s
 }
 
 /**
+ * Repositories issues may be published to (GITHUB_ISSUE_REPOS, comma separated `owner/repo`), and the credential for each
+ * project and repository (GITHUB_ISSUE_TOKENS, comma separated `<project id>:<owner/repo>:<token>`). Use a fine-grained
+ * token for that one repository with only the Issues permission. Held in the environment, never stored or returned.
+ */
+export function getIssueConfig(): { repos: string[]; tokens: Array<{ projectId: string; repo: string; token: string }> } {
+  const repoPattern = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+  const repos = (env('GITHUB_ISSUE_REPOS') ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => repoPattern.test(entry))
+  const tokens: Array<{ projectId: string; repo: string; token: string }> = []
+  for (const part of (env('GITHUB_ISSUE_TOKENS') ?? '').split(',')) {
+    if (!part.trim()) continue
+    const [projectId, repo, ...rest] = part.trim().split(':')
+    const token = rest.join(':')
+    if (/^prj_[0-9a-f]{16}$/.test(projectId ?? '') && repoPattern.test(repo ?? '') && token.length >= 20 && !/\s/.test(token))
+      tokens.push({ projectId, repo, token })
+    else
+      warnOnce(
+        `issue-token:${part.slice(0, 12)}`,
+        'GITHUB_ISSUE_TOKENS has an entry that is not <project id>:<owner/repo>:<token>; it was ignored.'
+      )
+  }
+  return { repos, tokens }
+}
+
+/**
  * Where webhooks may go. WEBHOOK_ALLOWED_HOSTS lists host names (`hooks.example.com` or `*.example.com`); with no list,
  * no webhook is sent. WEBHOOK_INTERNAL_HOSTS is the explicit internal-integration policy: only the names listed there may
  * resolve to a private or loopback address. Without it a name that resolves to one is refused.
