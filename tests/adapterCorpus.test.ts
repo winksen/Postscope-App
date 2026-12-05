@@ -86,7 +86,7 @@ test('a file that is not supported gets a plain message that names what it looks
     assert.equal(detection.supported, false, name)
     assert.match(detection.looksLike + ' ' + detection.message, expected, name)
     assert.ok(!/SyntaxError|Unexpected token|undefined/.test(detection.message), `${name}: no raw parser error`)
-    assert.ok(!/[—–]/.test(detection.message))
+    assert.ok(![...detection.message].some((char) => char.charCodeAt(0) === 0x2014 || char.charCodeAt(0) === 0x2013))
   }
   assert.match(detectFile('i.json', JSON.stringify({ _type: 'export', resources: [] })).message, /PostScope reads Postman collections/)
 })

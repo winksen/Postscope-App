@@ -62,6 +62,7 @@ import { compareCollections, newFindingsAtOrAbove } from '../src/lib/compare'
 import { buildComparisonJson, buildComparisonMarkdown, buildComparisonText } from '../src/lib/compareReport'
 import { readPackageVersion } from '../server/appVersion'
 import { MAX_ARTIFACT_BYTES, summarizeReport } from '../src/lib/prSummary'
+import { DEFAULT_KEY_ENV, fetchPostmanCollection, scrub } from './postmanFetch'
 import { isSeverity, parseScoreWeights, severityRank, type ScoreWeights, type Severity } from '../src/lib/severity'
 
 type Format = 'text' | 'json' | 'sarif' | 'markdown' | 'html' | 'junit' | 'identity-csv'
@@ -888,6 +889,63 @@ function runSummarize(argv: string[]): number {
   }
 }
 
+const FETCH_HELP = `PostScope fetch postman: download one Postman collection so it can be scanned offline afterwards.
+
+Usage: postscope fetch postman --collection <id> --output <file> [--metadata <file>] [--key-env <NAME>]
+
+This is the only command that makes a network request, and it never runs unless you call it. Scan, diff, summarize and repair
+work from local files only.
+
+Options:
+      --collection <id>      The collection id or uid shown in Postman
+  -o, --output <file>        Where to write the collection (a Postman export)
+      --metadata <file>      Where to write the source id, digest, revision and time (default: <output>.fetch.json)
+      --key-env <NAME>       Environment variable that holds the API key (default: ${DEFAULT_KEY_ENV})
+
+The API key is read from the environment only, never from an argument, and is never written to the collection, the metadata
+or any message.
+`
+
+/** `postscope fetch postman`: a deliberate, single request for one collection. Exit 0 on success, 2 on a refusal. */
+async function runFetch(argv: string[]): Promise<number> {
+  let id: string | undefined
+  let output: string | undefined
+  let metadataPath: string | undefined
+  let keyEnv = DEFAULT_KEY_ENV
+  let apiKey = ''
+  try {
+    if (argv.includes('-h') || argv.includes('--help')) {
+      process.stdout.write(FETCH_HELP)
+      return 0
+    }
+    if (argv[0] !== 'postman') throw new UsageError('Use "postscope fetch postman --collection <id> --output <file>".')
+    for (let i = 1; i < argv.length; i += 1) {
+      const arg = argv[i]
+      if (arg === '--collection') id = argv[++i]
+      else if (arg === '-o' || arg === '--output') output = argv[++i]
+      else if (arg === '--metadata') metadataPath = argv[++i]
+      else if (arg === '--key-env') keyEnv = argv[++i] ?? ''
+      else if (arg === '--key' || arg === '--api-key' || arg === '--token')
+        throw new UsageError('The API key is not accepted as an argument. Put it in an environment variable and use --key-env.')
+      else throw new UsageError(`Unknown option "${arg}"`)
+    }
+    if (!id) throw new UsageError('Give --collection <id>.')
+    if (!output) throw new UsageError('Give --output <file>.')
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(keyEnv)) throw new UsageError('--key-env must be an environment variable name.')
+    apiKey = process.env[keyEnv] ?? ''
+    if (!apiKey) throw new UsageError(`The environment variable ${keyEnv} is not set.`)
+    const result = await fetchPostmanCollection({ id, apiKey })
+    if (!result.ok) throw new UsageError(result.problem)
+    fs.writeFileSync(output, result.text)
+    fs.writeFileSync(metadataPath ?? `${output}.fetch.json`, `${JSON.stringify(result.metadata, null, 2)}\n`)
+    process.stderr.write(`Fetched ${id} (${result.metadata.bytes} bytes, ${result.metadata.digest}) to ${output}\n`)
+    return 0
+  } catch (error) {
+    process.stderr.write(`Error: ${scrub(error instanceof Error ? error.message : String(error), apiKey)}\n`)
+    return 2
+  }
+}
+
 const DIFF_HELP = `PostScope diff: compare two versions of a Postman collection.
 
 Usage: postscope diff <old.json> <new.json> [options]
@@ -1436,4 +1494,10 @@ function isEntryPoint(): boolean {
 }
 
 const invokedDirectly = isEntryPoint()
-if (invokedDirectly) process.exitCode = main(process.argv.slice(2))
+/** Entry for commands that need the network. Everything else stays synchronous and offline. */
+export async function mainAsync(argv: string[]): Promise<number> {
+  if (argv[0] === 'fetch') return runFetch(argv.slice(1))
+  return main(argv)
+}
+
+if (invokedDirectly) void mainAsync(process.argv.slice(2)).then((code) => (process.exitCode = code))
