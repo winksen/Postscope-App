@@ -66,3 +66,17 @@ that gets flagged is shown as a false positive.
 
 The preview runs in a separate thread that is ended after 3 seconds, so a slow pattern cannot freeze the page.
 Nothing is saved or published from the workbench: copy the rules into `.postscope.json` yourself.
+
+## Rule packs
+
+A pack is one JSON file with `packVersion`, `name`, `version`, `minVersion`, `rules`, `examples` and `digest`.
+The digest covers everything else in the file. Keep the pack in the repository and pin it in `.postscope.json`:
+
+```json
+{ "pinnedRulePacks": [{ "path": "packs/team.json", "digest": "sha256:<64 hex>" }] }
+```
+
+The CLI stops with exit code 2, before analysis, when a pack is missing, does not match its pin, needs a newer
+PostScope or fails one of its own examples. Paths are relative to the config file; addresses are refused and nothing
+is downloaded. Findings from team rules count toward `--fail-on`, and the JSON report lists them under `teamRules`
+with each pack digest.

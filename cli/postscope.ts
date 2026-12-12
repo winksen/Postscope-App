@@ -22,6 +22,7 @@ import {
 } from '../src/lib/reportExport'
 import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
+import { loadTeamRules, type TeamRuleResult } from './teamRules'
 import { expandInputs, findSiblingEnvironments } from './inputs'
 import { ChangeScopeError, gitChanges, planScope, scopeLines, type Candidate, type ScopePlan } from './changeScope'
 import { attachEvidencePointers } from '../src/lib/evidencePointers'
@@ -463,6 +464,8 @@ interface AnalyzedFile {
   configFile?: string
   /** Active findings before the baseline was applied (what `--write-baseline` records). */
   beforeBaseline: Finding[]
+  /** Results of the project's own rules and pinned packs. */
+  team?: TeamRuleResult
 }
 
 /** Finds the nearest `.postscope.json` at or above the input's folder (the working folder for stdin). */
@@ -635,6 +638,12 @@ function analyzeFile(
   const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
   const config = configFile ? loadProjectConfig(configFile) : undefined
   const policy = effectivePolicy(options, config)
+  let team: TeamRuleResult | undefined
+  try {
+    team = loadTeamRules(config, configFile, appVersion)?.(parsed)
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error))
+  }
   const { findings: allActive, suppressed, packs } = runAuditDetailed(parsed, { ...policy.audit, now: options.now })
   const provenance = buildProvenance({
     appVersion,
@@ -686,6 +695,7 @@ function analyzeFile(
     result: {
       input,
       configFile,
+      team,
       beforeBaseline: allActive,
       ctx: {
         parsed,
@@ -806,6 +816,10 @@ function textReport(files: AnalyzedFile[], appVersion: string): string {
         lines.push(`           ↳ ${where}: ${evidence.location}${evidence.preview ? ` = ${evidence.preview}` : ''}`)
       }
     }
+    for (const finding of files.find((file) => file.ctx === ctx)?.team?.findings ?? [])
+      lines.push(
+        `  ${finding.severity.toUpperCase().padEnd(8)} ${finding.ruleId.padEnd(30)} ${finding.title} (${finding.evidence.length}, team rule)`
+      )
     if (ctx.compliance) {
       lines.push(`  By control (${FRAMEWORK_LABELS[ctx.compliance]}):`)
       for (const group of groupByControl(ctx.findings, ctx.compliance))
@@ -836,7 +850,10 @@ function render(files: AnalyzedFile[], format: Format, appVersion: string, failO
       )
     )
   if (format === 'json') {
-    const reports = files.map(({ ctx }) => JSON.parse(buildJsonReport(ctx)) as unknown)
+    const reports = files.map(({ ctx, team }) => ({
+      ...(JSON.parse(buildJsonReport(ctx)) as object),
+      ...(team ? { teamRules: team } : {}),
+    }))
     return JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)
   }
   const logs = files.map(({ ctx }) => JSON.parse(buildSarifReport(ctx)) as { runs: unknown[] })
@@ -1527,7 +1544,12 @@ export function main(argv: string[]): number {
     return 0
   }
 
-  const failures = files.flatMap(({ ctx }) => failingFindings(ctx.findings, options.failOn))
+  const failures = [
+    ...files.flatMap(({ ctx }) => failingFindings(ctx.findings, options.failOn)),
+    ...files
+      .flatMap(({ team }) => team?.findings ?? [])
+      .filter((finding) => options.failOn !== 'none' && severityRank(finding.severity) <= severityRank(options.failOn)),
+  ]
   const lowScores = options.minScore === undefined ? [] : files.filter(({ ctx }) => ctx.score.total < (options.minScore ?? 0))
   const ungoverned = options.requireGoverned
     ? files.map(({ ctx }) => gateRefusal(ctx.provenance)).filter((reason): reason is string => reason !== null)

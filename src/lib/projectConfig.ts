@@ -5,6 +5,7 @@ import { isValidDate, type ConfigSuppression } from './suppressions'
 import { parseIdentityContext, type IdentityContext } from './iam/context'
 import { parseAllowlists, type AllowlistEntry } from './allowlists'
 import { migratePolicyDocument } from './policy'
+import { parsePinnedPacks, type PinnedPack } from './rulePackArtifact'
 import { parseCustomRules, type CustomRuleSet } from './customRules'
 import { isReportProfile, REPORT_PROFILES, type ReportPrivacy } from './reportPrivacy'
 
@@ -28,6 +29,8 @@ export interface ProjectConfig {
   privacy?: Partial<ReportPrivacy>
   /** Declarative team rules (see `customRules.ts`): data only, validated whole or not at all. */
   customRules?: CustomRuleSet
+  /** Rule pack files in the repository, pinned by digest (see `rulePackArtifact.ts`). */
+  pinnedRulePacks?: PinnedPack[]
 }
 
 const KEYS = new Set([
@@ -41,6 +44,7 @@ const KEYS = new Set([
   'identityContext',
   'privacy',
   'customRules',
+  'pinnedRulePacks',
 ])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
 const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'expires'])
@@ -180,6 +184,12 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
     const parsedAllowlists = parseAllowlists(raw.allowlists)
     errors.push(...parsedAllowlists.errors)
     config.allowlists = parsedAllowlists.entries
+  }
+
+  if (raw.pinnedRulePacks !== undefined) {
+    const pinned = parsePinnedPacks(raw.pinnedRulePacks)
+    config.pinnedRulePacks = pinned.pins
+    errors.push(...pinned.errors)
   }
 
   if (raw.customRules !== undefined) {

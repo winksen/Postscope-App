@@ -351,6 +351,10 @@ A `.postscope.json` found in the scanned file's folder or any parent (or passed 
 | Baseline | `--write-baseline` stores a fingerprint (a SHA-256 of rule, request and location, no values) for every current occurrence; `--baseline` then hides those, so CI fails only on new ones. Commit the baseline file and refresh it when findings are fixed |
 | Fingerprints | Also exported per occurrence in the JSON report and as `postscope/v2` SARIF fingerprints |
 
+### Team rule packs
+
+A repository pins reviewed rule packs by digest. The CLI runs them with the project rules, fails the gate on their findings and records each digest in the JSON report.
+
 ## 7. Privacy and security guarantees (user view)
 
 - In `off` mode (default) collections never leave the browser.

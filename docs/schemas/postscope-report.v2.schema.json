@@ -226,6 +226,12 @@
       },
       "additionalProperties": false
     },
+    "teamRules": {
+      "description": "Added by the CLI when the project has its own rules or pinned rule packs. Locations only, never values.",
+      "type": "object",
+      "required": ["packs", "findings", "truncated"],
+      "properties": { "packs": { "type": "array" }, "findings": { "type": "array" }, "truncated": { "type": "boolean" } }
+    },
     "provenance": {
       "description": "What the result was made with: engine, ruleset, effective policy, packs, input and environments. Names, counts and digests only; never values.",
       "type": "object",
