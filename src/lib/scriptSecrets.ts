@@ -117,12 +117,14 @@ export function findScriptSecrets(source: string | undefined | null, patternLimi
     if (!resolved) return
     const classified = label
       ? isSensitiveKey(name) && isLikelySecretValue(resolved.value)
-        ? { label }
+        ? { label, offset: 0 }
         : null
       : classifyNamedLiteral(name, resolved.value)
     const piece = classified ? widestPiece(resolved) : null
     if (!classified || !piece) return
-    add({ label: `${classified.label} (resolved)`, value: source.slice(piece.start, piece.end), start: piece.start, end: piece.end })
+    // The first fragment can open with an auth scheme (`Bearer `), which is not part of the credential.
+    const start = piece.start + (piece === resolved.pieces[0] ? classified.offset : 0)
+    if (start < piece.end) add({ label: `${classified.label} (resolved)`, value: source.slice(start, piece.end), start, end: piece.end })
   }
   for (const match of source.matchAll(SET_EXPR)) {
     const key = resolveExpression(leadingExpression(match[1]), (match.index ?? 0) + match[0].indexOf(match[1]), bindings)

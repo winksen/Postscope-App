@@ -285,6 +285,10 @@ The download icon in the header offers:
 
 Reports never include full secret values, only masked previews.
 
+### Rule workbench
+
+Policy authors try draft team rules at `/rules` against examples that must or must not be flagged, and against a loaded collection. Nothing is saved or published.
+
 ## 5. Team library
 
 Available in `hybrid` and `on` modes.

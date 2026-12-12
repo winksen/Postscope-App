@@ -9,6 +9,7 @@ import { LandingPage } from '@/pages/LandingPage'
 const AnalyzeApp = lazy(() => import('@/pages/AnalyzeApp').then((module) => ({ default: module.AnalyzeApp })))
 const TeamPage = lazy(() => import('@/pages/TeamPage').then((module) => ({ default: module.TeamPage })))
 const PolicyPage = lazy(() => import('@/pages/PolicyPage').then((module) => ({ default: module.PolicyPage })))
+const RuleWorkbenchPage = lazy(() => import('@/pages/RuleWorkbenchPage').then((module) => ({ default: module.RuleWorkbenchPage })))
 const LibraryPage = lazy(() => import('@/pages/LibraryPage').then((module) => ({ default: module.LibraryPage })))
 const ReviewLinkPage = lazy(() => import('@/pages/ReviewLinkPage').then((module) => ({ default: module.ReviewLinkPage })))
 const SamplesApp = lazy(() => import('@/pages/SamplesApp').then((module) => ({ default: module.SamplesApp })))
@@ -82,6 +83,7 @@ export default function App() {
               <Route path="/team" element={<TeamPage />} />
               <Route path="/review/*" element={<ReviewLinkPage analyzerPath="/analyze" />} />
               <Route path="/library" element={<LibraryPage analyzerPath="/analyze" />} />
+              <Route path="/rules" element={<RuleWorkbenchPage />} />
               <Route
                 path="/policy"
                 element={
@@ -101,6 +103,7 @@ export default function App() {
               <Route path="/team" element={<TeamPage />} />
               <Route path="/review/*" element={<ReviewLinkPage analyzerPath="/" />} />
               <Route path="/library" element={<LibraryPage analyzerPath="/" />} />
+              <Route path="/rules" element={<RuleWorkbenchPage />} />
               <Route
                 path="/policy"
                 element={

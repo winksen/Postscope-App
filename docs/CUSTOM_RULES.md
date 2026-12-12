@@ -54,3 +54,15 @@ Only the first 1,000 characters of a value are looked at, at most 200 findings a
 ## Where this goes next
 
 The rule workbench (V0.5.33) previews a rule on examples before it is saved, and packs (V0.5.34) distribute reviewed sets with digests. Until then a rule set lives in the project file and is reviewed like any other change to it.
+
+## Rule workbench
+
+Open `/rules` in the app to try a draft before it reaches a project. Paste rules and examples, load a collection if
+you want to see real matches, and switch a rule off to compare.
+
+An example names a rule and says what must happen: `"expect": "report"` (the rule must flag it) or `"pass"` (it
+must not). An example takes `method`, `url`, `folder`, `description`, `headers`, `body` and `auth`. A `pass` example
+that gets flagged is shown as a false positive.
+
+The preview runs in a separate thread that is ended after 3 seconds, so a slow pattern cannot freeze the page.
+Nothing is saved or published from the workbench: copy the rules into `.postscope.json` yourself.

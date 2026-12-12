@@ -1,4 +1,4 @@
- `ac7091b` |`f68b39c` |`d68301c` |`4487ee9` |`06fd423` |`30bbe87` |`76659dc` |`ab98a1a` |`5765c5b` |`c5f1ef9` |`2c0845a` |`98ef387` |`b84d817` |`cf2e440` |`97e2de5` |`023c04f` |`a0b96a0` |`608393f` |`ef78e35` |`d7e06ba` |`b5e1ccd` |`e7203b4` |`300757b` |`4ab3a73` |`8ece80a` |`3f81d30` |`f62be7e` |`f5c8f6c` |`d2aa587` |`652cc46` |`c982132` |`d6d979b` |`7f42cd0` |`7d3f24e` |`413676e` |`0553339` |`03f9486` |`5c53d2f` |`8b99dce` |`438aeec` |`8941269` |`c873b50` |`31e0018` |`28a2f1a` |`7e35b18` |`15f025a` |`0a16f79` |`e201ee7` |`b9d1e47` |`0e97cb3` |`a6da105` |`c71eead` |`88d7100` |`fb2c2b7` |`9f043e8` |`1b342f2` |`0bbb7c9` |`8eff1f4` |`a84bf79` |`f9c8997` |`156fd61` |`c5d48cb` |`35f303d` |`4749d13` |`2594e41` |`60ef9db` |`152ba6f` |`916e2a6` |`9b34a61` |`88bcd31` |`e5f4df5` |`3e123ba` |`35a0925` |`940108b` |`b5c1b20` |`fdd11bb` |`ee27c27` |`d727aca` |`8bd86e4` |`b2a078d` |`d19e3cd` |`66b7fca` |`73f0680` |`0f293d1` |`244c31b` |`75adcf0` |`cb7032d` |`db1e0f7` |`ca019fd` |`e267c46` |`bb98dab` |`4067dbe` |`ff04acd` |`d7fe755` |`e37f280` |`edda072` |`24ddcba` |`716109b` |`fbf6bd6` |`5cb7f90` |`f304f5a` |`e4b084c` |`3393421` |`34eb6f2` |`609a20c` |`47ee8f2` |`3537ebc` |`def5f38` |`da3f4dd` |`9ae0b40` |`e942d42` |`841de68` |# PostScope Roadmap
+# PostScope Roadmap
 
 > **Audience:** the agent or engineer implementing the next releases, plus reviewers who want to know what is coming and why.
 > **Historical baseline for Tracks A and B:** `Update V0.1.24` (commit `e97a99c`, 2026-10-08). Every item below was derived from a read of the code and docs at that commit.
@@ -135,119 +135,119 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.2.13 | `v0.2.13` | B5 | Feature | IAM reporting and compliance mapping | `2af9309` |
 | V0.2.14 | `v0.2.14` | B5 | Enhancement | IAM repair fixes | `cc878ec` |
 | V0.2.15 | `v0.2.15` | B5 | Feature, Docs | IAM sample collections and guide | `40b3703` |
-| V0.3.0 | `v0.3.0` | C1 | Security, Chore | Supported Node runtime and CI matrix | |
-| V0.3.1 | `v0.3.1` | C1 | Security, Bug | Fail-closed team deployment configuration | |
-| V0.3.2 | `v0.3.2` | C1 | Security | Trusted proxy identity boundary | |
-| V0.3.3 | `v0.3.3` | C1 | Enhancement, Docs | Data handling summary at import | |
-| V0.3.4 | `v0.3.4` | C1 | Security, Feature | Session retention and forget controls | |
-| V0.3.5 | `v0.3.5` | C1 | Security, Enhancement | Consent tied to deployment policy | |
-| V0.3.6 | `v0.3.6` | C1 | Security, Feature | Report and export privacy profiles | |
-| V0.3.7 | `v0.3.7` | C1 | Feature, Docs | Deployment safety diagnostics | |
-| V0.3.8 | `v0.3.8` | C2 | Security, Enhancement | Shared input limits and parse warnings | |
-| V0.3.9 | `v0.3.9` | C2 | Security, Bug | Bounded worker fallback | |
-| V0.3.10 | `v0.3.10` | C2 | Feature | Analysis cancellation and progress | |
-| V0.3.11 | `v0.3.11` | C2 | Bug, Enhancement | Stale job and environment isolation | |
-| V0.3.12 | `v0.3.12` | C2 | Security, Enhancement | Worker and cache disposal | |
-| V0.3.13 | `v0.3.13` | C2 | Chore | Input-aware performance corpus | |
-| V0.3.14 | `v0.3.14` | C2 | Enhancement, Chore | Percentile and memory budgets | |
-| V0.3.15 | `v0.3.15` | C2 | Bug, Chore | Cross-platform test runner reliability | |
-| V0.3.16 | `v0.3.16` | C3 | Feature | Team identity contract | |
-| V0.3.17 | `v0.3.17` | C3 | Security, Feature | OIDC sign-in and session security | |
-| V0.3.18 | `v0.3.18` | C3 | Feature | Project membership model | |
-| V0.3.19 | `v0.3.19` | C3 | Security, Feature | Server-side role enforcement | |
-| V0.3.20 | `v0.3.20` | C3 | Security | Project isolation across objects | |
-| V0.3.21 | `v0.3.21` | C3 | Feature | Membership and access administration | |
-| V0.3.22 | `v0.3.22` | C3 | Security, Enhancement | Session revocation and group changes | |
-| V0.3.23 | `v0.3.23` | C3 | Docs, Chore | Identity-provider deployment recipes | |
-| V0.3.24 | `v0.3.24` | C4 | Feature, Chore | Versioned storage schema and adapter | |
-| V0.3.25 | `v0.3.25` | C4 | Feature, Enhancement | Legacy library migration | |
-| V0.3.26 | `v0.3.26` | C4 | Feature | Collection versions and provenance | |
-| V0.3.27 | `v0.3.27` | C4 | Enhancement | Paginated library API | |
-| V0.3.28 | `v0.3.28` | C4 | Feature | Project library workspace | |
-| V0.3.29 | `v0.3.29` | C4 | Enhancement | Optimistic concurrency for metadata | |
-| V0.3.30 | `v0.3.30` | C4 | Feature | Verified backup and restore command | |
-| V0.3.31 | `v0.3.31` | C4 | Enhancement | Storage health and capacity status | |
-| V0.3.32 | `v0.3.32` | C5 | Feature | Shared policy schema and precedence | |
-| V0.3.33 | `v0.3.33` | C5 | Enhancement | Policy provenance in every scan | |
-| V0.3.34 | `v0.3.34` | C5 | Security, Feature | Locked team policy and preview mode | |
-| V0.3.35 | `v0.3.35` | C5 | Feature | Policy import, export and validation UI | |
-| V0.3.36 | `v0.3.36` | C5 | Enhancement | Environment selection manifest | |
-| V0.3.37 | `v0.3.37` | C5 | Feature | Multi-environment audit matrix | |
-| V0.3.38 | `v0.3.38` | C5 | Security, Enhancement | Baseline source and policy binding | |
-| V0.3.39 | `v0.3.39` | C5 | Chore, Docs | Team foundation acceptance scenario | |
-| V0.4.0 | `v0.4.0` | D1 | Feature | Persistent finding occurrences | |
-| V0.4.1 | `v0.4.1` | D1 | Feature | Finding lifecycle | |
-| V0.4.2 | `v0.4.2` | D1 | Feature | Owners and due dates | |
-| V0.4.3 | `v0.4.3` | D1 | Feature | Service ownership rules | |
-| V0.4.4 | `v0.4.4` | D1 | Feature | Triage inbox and saved views | |
-| V0.4.5 | `v0.4.5` | D1 | Feature | Safe bulk triage | |
-| V0.4.6 | `v0.4.6` | D1 | Feature | Remediation notes and external references | |
-| V0.4.7 | `v0.4.7` | D1 | Feature | Finding activity timeline | |
-| V0.4.8 | `v0.4.8` | D2 | Feature | Exception request workflow | |
-| V0.4.9 | `v0.4.9` | D2 | Security, Feature | Independent exception approval | |
-| V0.4.10 | `v0.4.10` | D2 | Enhancement | Exception expiry and revalidation | |
-| V0.4.11 | `v0.4.11` | D2 | Security, Feature | Baseline change review | |
-| V0.4.12 | `v0.4.12` | D2 | Security, Feature | Policy change approvals | |
-| V0.4.13 | `v0.4.13` | D2 | Enhancement | Coverage and suppression transparency | |
-| V0.4.14 | `v0.4.14` | D2 | Feature | Review decision snapshots | |
-| V0.4.15 | `v0.4.15` | D2 | Chore | Remediation governance acceptance | |
-| V0.4.16 | `v0.4.16` | D3 | Bug, Enhancement | Occurrence-level repair selection | |
-| V0.4.17 | `v0.4.17` | D3 | Enhancement | Repair preview worker | |
-| V0.4.18 | `v0.4.18` | D3 | Feature | Structured masked repair diff | |
-| V0.4.19 | `v0.4.19` | D3 | Enhancement | Repair conflicts and prerequisites | |
-| V0.4.20 | `v0.4.20` | D3 | Bug, Chore | Repair round-trip guarantees | |
-| V0.4.21 | `v0.4.21` | D3 | Security, Enhancement | Post-repair safety verification | |
-| V0.4.22 | `v0.4.22` | D3 | Feature | Repair patch and CLI dry run | |
-| V0.4.23 | `v0.4.23` | D3 | Enhancement | Undo and immutable repaired revisions | |
-| V0.4.24 | `v0.4.24` | D4 | Enhancement | Rule explanations and confidence | |
-| V0.4.25 | `v0.4.25` | D4 | Chore | Labeled detection quality corpus | |
-| V0.4.26 | `v0.4.26` | D4 | Enhancement | Unknown and partial analysis states | |
-| V0.4.27 | `v0.4.27` | D4 | Enhancement | Script analysis accuracy | |
-| V0.4.28 | `v0.4.28` | D4 | Feature | Rule-specific tuning controls | |
-| V0.4.29 | `v0.4.29` | D4 | Enhancement | IAM context overrides | |
-| V0.4.30 | `v0.4.30` | D4 | Feature | General API collection quality pack | |
-| V0.4.31 | `v0.4.31` | D4 | Docs, Chore | Rule maintenance and regression policy | |
-| V0.4.32 | `v0.4.32` | D5 | Enhancement | Guided first finding workflow | |
-| V0.4.33 | `v0.4.33` | D5 | Enhancement | Accessible triage and repair journeys | |
-| V0.4.34 | `v0.4.34` | D5 | Enhancement | Readable dense evidence | |
-| V0.4.35 | `v0.4.35` | D5 | Feature | Persistent authorized review links | |
-| V0.4.36 | `v0.4.36` | D5 | Enhancement | Comparison ambiguity and policy awareness | |
-| V0.4.37 | `v0.4.37` | D5 | Feature | Team review report | |
-| V0.4.38 | `v0.4.38` | D5 | Feature, Docs | Secret rotation handoff | |
-| V0.4.39 | `v0.4.39` | D5 | Chore, Docs | Team workflow pilot checkpoint | |
-| V0.5.0 | `v0.5.0` | E1 | Security, Feature | Scoped CI service accounts | |
-| V0.5.1 | `v0.5.1` | E1 | Security, Feature | Validated scan ingestion schema | |
-| V0.5.2 | `v0.5.2` | E1 | Feature | Authenticated CI result ingestion | |
-| V0.5.3 | `v0.5.3` | E1 | Security, Enhancement | Trusted gate provenance | |
-| V0.5.4 | `v0.5.4` | E1 | Enhancement | Single-pass CLI report generation | |
-| V0.5.5 | `v0.5.5` | E1 | Feature | Changed-file and monorepo scanning | |
-| V0.5.6 | `v0.5.6` | E1 | Security, Enhancement | Fork-safe pull request reporting | |
-| V0.5.7 | `v0.5.7` | E1 | Chore, Docs | Reusable CI integration fixtures | |
-| V0.5.8 | `v0.5.8` | E2 | Feature, Chore | Format adapter contract | |
-| V0.5.9 | `v0.5.9` | E2 | Feature | Offline OpenAPI JSON and YAML input | |
-| V0.5.10 | `v0.5.10` | E2 | Security, Feature | Local reference resolution | |
-| V0.5.11 | `v0.5.11` | E2 | Feature | Operation and collection matching | |
-| V0.5.12 | `v0.5.12` | E2 | Feature | Declared authentication drift | |
-| V0.5.13 | `v0.5.13` | E2 | Feature | Request and example contract checks | |
-| V0.5.14 | `v0.5.14` | E2 | Feature | Contract and collection change review | |
-| V0.5.15 | `v0.5.15` | E2 | Enhancement, Docs | Contract evidence and Spectral handoff | |
-| V0.5.16 | `v0.5.16` | E3 | Feature | Bruno static import adapter | |
-| V0.5.17 | `v0.5.17` | E3 | Enhancement | Bruno folder and environment semantics | |
-| V0.5.18 | `v0.5.18` | E3 | Enhancement | Bruno evidence and repair boundaries | |
-| V0.5.19 | `v0.5.19` | E3 | Chore, Docs | Adapter compatibility corpus | |
-| V0.5.20 | `v0.5.20` | E3 | Feature | Opt-in Postman source retrieval | |
-| V0.5.21 | `v0.5.21` | E3 | Security | Retrieval network and credential safety | |
-| V0.5.22 | `v0.5.22` | E3 | Enhancement | Source freshness and change metadata | |
-| V0.5.23 | `v0.5.23` | E3 | Docs, Chore | Repeatable source-to-CI recipe | |
-| V0.5.24 | `v0.5.24` | E4 | Feature | Versioned integration event contract | |
-| V0.5.25 | `v0.5.25` | E4 | Feature | Durable delivery outbox | |
-| V0.5.26 | `v0.5.26` | E4 | Security, Feature | Signed webhook delivery | |
-| V0.5.27 | `v0.5.27` | E4 | Feature | Integration administration and diagnostics | |
-| V0.5.28 | `v0.5.28` | E4 | Feature | GitHub issue handoff | |
-| V0.5.29 | `v0.5.29` | E4 | Feature | GitLab issue handoff | |
-| V0.5.30 | `v0.5.30` | E4 | Feature | Notification filtering and digests | |
-| V0.5.31 | `v0.5.31` | E4 | Chore, Docs | Connector acceptance and outage drill | |
-| V0.5.32 | `v0.5.32` | E5 | Feature | Declarative custom rule schema | |
+| V0.3.0 | `v0.3.0` | C1 | Security, Chore | Supported Node runtime and CI matrix | `841de68` |
+| V0.3.1 | `v0.3.1` | C1 | Security, Bug | Fail-closed team deployment configuration | `e942d42` |
+| V0.3.2 | `v0.3.2` | C1 | Security | Trusted proxy identity boundary | `9ae0b40` |
+| V0.3.3 | `v0.3.3` | C1 | Enhancement, Docs | Data handling summary at import | `da3f4dd` |
+| V0.3.4 | `v0.3.4` | C1 | Security, Feature | Session retention and forget controls | `def5f38` |
+| V0.3.5 | `v0.3.5` | C1 | Security, Enhancement | Consent tied to deployment policy | `3537ebc` |
+| V0.3.6 | `v0.3.6` | C1 | Security, Feature | Report and export privacy profiles | `47ee8f2` |
+| V0.3.7 | `v0.3.7` | C1 | Feature, Docs | Deployment safety diagnostics | `609a20c` |
+| V0.3.8 | `v0.3.8` | C2 | Security, Enhancement | Shared input limits and parse warnings | `34eb6f2` |
+| V0.3.9 | `v0.3.9` | C2 | Security, Bug | Bounded worker fallback | `3393421` |
+| V0.3.10 | `v0.3.10` | C2 | Feature | Analysis cancellation and progress | `e4b084c` |
+| V0.3.11 | `v0.3.11` | C2 | Bug, Enhancement | Stale job and environment isolation | `f304f5a` |
+| V0.3.12 | `v0.3.12` | C2 | Security, Enhancement | Worker and cache disposal | `5cb7f90` |
+| V0.3.13 | `v0.3.13` | C2 | Chore | Input-aware performance corpus | `ab67be7` |
+| V0.3.14 | `v0.3.14` | C2 | Enhancement, Chore | Percentile and memory budgets | `5b8298d` |
+| V0.3.15 | `v0.3.15` | C2 | Bug, Chore | Cross-platform test runner reliability | `4b86434` |
+| V0.3.16 | `v0.3.16` | C3 | Feature | Team identity contract | `83e0915` |
+| V0.3.17 | `v0.3.17` | C3 | Security, Feature | OIDC sign-in and session security | `a08c16d` |
+| V0.3.18 | `v0.3.18` | C3 | Feature | Project membership model | `20d89bc` |
+| V0.3.19 | `v0.3.19` | C3 | Security, Feature | Server-side role enforcement | `faa8eec` |
+| V0.3.20 | `v0.3.20` | C3 | Security | Project isolation across objects | `f9cf326` |
+| V0.3.21 | `v0.3.21` | C3 | Feature | Membership and access administration | `fd13d0e` |
+| V0.3.22 | `v0.3.22` | C3 | Security, Enhancement | Session revocation and group changes | `0cf9e10` |
+| V0.3.23 | `v0.3.23` | C3 | Docs, Chore | Identity-provider deployment recipes | `ac4ad53` |
+| V0.3.24 | `v0.3.24` | C4 | Feature, Chore | Versioned storage schema and adapter | `90a8a02` |
+| V0.3.25 | `v0.3.25` | C4 | Feature, Enhancement | Legacy library migration | `76c3579` |
+| V0.3.26 | `v0.3.26` | C4 | Feature | Collection versions and provenance | `9ba6bf7` |
+| V0.3.27 | `v0.3.27` | C4 | Enhancement | Paginated library API | `e926823` |
+| V0.3.28 | `v0.3.28` | C4 | Feature | Project library workspace | `7a35233` |
+| V0.3.29 | `v0.3.29` | C4 | Enhancement | Optimistic concurrency for metadata | `3b1bdc6` |
+| V0.3.30 | `v0.3.30` | C4 | Feature | Verified backup and restore command | `0ef51b9` |
+| V0.3.31 | `v0.3.31` | C4 | Enhancement | Storage health and capacity status | `3a0f42c` |
+| V0.3.32 | `v0.3.32` | C5 | Feature | Shared policy schema and precedence | `f5b77f3` |
+| V0.3.33 | `v0.3.33` | C5 | Enhancement | Policy provenance in every scan | `2151444` |
+| V0.3.34 | `v0.3.34` | C5 | Security, Feature | Locked team policy and preview mode | `1d547ec` |
+| V0.3.35 | `v0.3.35` | C5 | Feature | Policy import, export and validation UI | `a04e735` |
+| V0.3.36 | `v0.3.36` | C5 | Enhancement | Environment selection manifest | `f4503eb` |
+| V0.3.37 | `v0.3.37` | C5 | Feature | Multi-environment audit matrix | `5ca71a4` |
+| V0.3.38 | `v0.3.38` | C5 | Security, Enhancement | Baseline source and policy binding | `1ead2a3` |
+| V0.3.39 | `v0.3.39` | C5 | Chore, Docs | Team foundation acceptance scenario | `8dbe9a2` |
+| V0.4.0 | `v0.4.0` | D1 | Feature | Persistent finding occurrences | `da28cc6` |
+| V0.4.1 | `v0.4.1` | D1 | Feature | Finding lifecycle | `c6d2701` |
+| V0.4.2 | `v0.4.2` | D1 | Feature | Owners and due dates | `5127414` |
+| V0.4.3 | `v0.4.3` | D1 | Feature | Service ownership rules | `e8beb24` |
+| V0.4.4 | `v0.4.4` | D1 | Feature | Triage inbox and saved views | `e4c8fce` |
+| V0.4.5 | `v0.4.5` | D1 | Feature | Safe bulk triage | `e40d09b` |
+| V0.4.6 | `v0.4.6` | D1 | Feature | Remediation notes and external references | `bd73106` |
+| V0.4.7 | `v0.4.7` | D1 | Feature | Finding activity timeline | `decc2d6` |
+| V0.4.8 | `v0.4.8` | D2 | Feature | Exception request workflow | `f2bd71b` |
+| V0.4.9 | `v0.4.9` | D2 | Security, Feature | Independent exception approval | `2a3995f` |
+| V0.4.10 | `v0.4.10` | D2 | Enhancement | Exception expiry and revalidation | `135a528` |
+| V0.4.11 | `v0.4.11` | D2 | Security, Feature | Baseline change review | `a014903` |
+| V0.4.12 | `v0.4.12` | D2 | Security, Feature | Policy change approvals | `71ff630` |
+| V0.4.13 | `v0.4.13` | D2 | Enhancement | Coverage and suppression transparency | `d589434` |
+| V0.4.14 | `v0.4.14` | D2 | Feature | Review decision snapshots | `690cd87` |
+| V0.4.15 | `v0.4.15` | D2 | Chore | Remediation governance acceptance | `6390d5c` |
+| V0.4.16 | `v0.4.16` | D3 | Bug, Enhancement | Occurrence-level repair selection | `ab9928d` |
+| V0.4.17 | `v0.4.17` | D3 | Enhancement | Repair preview worker | `c5d3b2e` |
+| V0.4.18 | `v0.4.18` | D3 | Feature | Structured masked repair diff | `94cbc8b` |
+| V0.4.19 | `v0.4.19` | D3 | Enhancement | Repair conflicts and prerequisites | `9dc510f` |
+| V0.4.20 | `v0.4.20` | D3 | Bug, Chore | Repair round-trip guarantees | `2c1f46b` |
+| V0.4.21 | `v0.4.21` | D3 | Security, Enhancement | Post-repair safety verification | `48e18ed` |
+| V0.4.22 | `v0.4.22` | D3 | Feature | Repair patch and CLI dry run | `b153a61` |
+| V0.4.23 | `v0.4.23` | D3 | Enhancement | Undo and immutable repaired revisions | `7568199` |
+| V0.4.24 | `v0.4.24` | D4 | Enhancement | Rule explanations and confidence | `e26e260` |
+| V0.4.25 | `v0.4.25` | D4 | Chore | Labeled detection quality corpus | `8834eb4` |
+| V0.4.26 | `v0.4.26` | D4 | Enhancement | Unknown and partial analysis states | `5b8b58c` |
+| V0.4.27 | `v0.4.27` | D4 | Enhancement | Script analysis accuracy | `ee40e95` |
+| V0.4.28 | `v0.4.28` | D4 | Feature | Rule-specific tuning controls | `ee728e6` |
+| V0.4.29 | `v0.4.29` | D4 | Enhancement | IAM context overrides | `e6d2b73` |
+| V0.4.30 | `v0.4.30` | D4 | Feature | General API collection quality pack | `76080c9` |
+| V0.4.31 | `v0.4.31` | D4 | Docs, Chore | Rule maintenance and regression policy | `42989ac` |
+| V0.4.32 | `v0.4.32` | D5 | Enhancement | Guided first finding workflow | `05776fa` |
+| V0.4.33 | `v0.4.33` | D5 | Enhancement | Accessible triage and repair journeys | `1b829d3` |
+| V0.4.34 | `v0.4.34` | D5 | Enhancement | Readable dense evidence | `d806aca` |
+| V0.4.35 | `v0.4.35` | D5 | Feature | Persistent authorized review links | `8b57529` |
+| V0.4.36 | `v0.4.36` | D5 | Enhancement | Comparison ambiguity and policy awareness | `ff1002f` |
+| V0.4.37 | `v0.4.37` | D5 | Feature | Team review report | `e82e67b` |
+| V0.4.38 | `v0.4.38` | D5 | Feature, Docs | Secret rotation handoff | `68d27f1` |
+| V0.4.39 | `v0.4.39` | D5 | Chore, Docs | Team workflow pilot checkpoint | `5102f43` |
+| V0.5.0 | `v0.5.0` | E1 | Security, Feature | Scoped CI service accounts | `570bdde` |
+| V0.5.1 | `v0.5.1` | E1 | Security, Feature | Validated scan ingestion schema | `d0e8d22` |
+| V0.5.2 | `v0.5.2` | E1 | Feature | Authenticated CI result ingestion | `eae1627` |
+| V0.5.3 | `v0.5.3` | E1 | Security, Enhancement | Trusted gate provenance | `14722b0` |
+| V0.5.4 | `v0.5.4` | E1 | Enhancement | Single-pass CLI report generation | `25f62e3` |
+| V0.5.5 | `v0.5.5` | E1 | Feature | Changed-file and monorepo scanning | `39d9f23` |
+| V0.5.6 | `v0.5.6` | E1 | Security, Enhancement | Fork-safe pull request reporting | `6caae5b` |
+| V0.5.7 | `v0.5.7` | E1 | Chore, Docs | Reusable CI integration fixtures | `542d51f` |
+| V0.5.8 | `v0.5.8` | E2 | Feature, Chore | Format adapter contract | `5b73b57` |
+| V0.5.9 | `v0.5.9` | E2 | Feature | Offline OpenAPI JSON and YAML input | `a2b25f2` |
+| V0.5.10 | `v0.5.10` | E2 | Security, Feature | Local reference resolution | `1bba23b` |
+| V0.5.11 | `v0.5.11` | E2 | Feature | Operation and collection matching | `96e4540` |
+| V0.5.12 | `v0.5.12` | E2 | Feature | Declared authentication drift | `8f7c28b` |
+| V0.5.13 | `v0.5.13` | E2 | Feature | Request and example contract checks | `5146b72` |
+| V0.5.14 | `v0.5.14` | E2 | Feature | Contract and collection change review | `67cd221` |
+| V0.5.15 | `v0.5.15` | E2 | Enhancement, Docs | Contract evidence and Spectral handoff | `95833f2` |
+| V0.5.16 | `v0.5.16` | E3 | Feature | Bruno static import adapter | `fd5b09a` |
+| V0.5.17 | `v0.5.17` | E3 | Enhancement | Bruno folder and environment semantics | `c8787dd` |
+| V0.5.18 | `v0.5.18` | E3 | Enhancement | Bruno evidence and repair boundaries | `b0a5ff3` |
+| V0.5.19 | `v0.5.19` | E3 | Chore, Docs | Adapter compatibility corpus | `1891ef4` |
+| V0.5.20 | `v0.5.20` | E3 | Feature | Opt-in Postman source retrieval | `091e4ed` |
+| V0.5.21 | `v0.5.21` | E3 | Security | Retrieval network and credential safety | `9b37ba2` |
+| V0.5.22 | `v0.5.22` | E3 | Enhancement | Source freshness and change metadata | `59e43f4` |
+| V0.5.23 | `v0.5.23` | E3 | Docs, Chore | Repeatable source-to-CI recipe | `1de5719` |
+| V0.5.24 | `v0.5.24` | E4 | Feature | Versioned integration event contract | `7a3b53e` |
+| V0.5.25 | `v0.5.25` | E4 | Feature | Durable delivery outbox | `c7caa0f` |
+| V0.5.26 | `v0.5.26` | E4 | Security, Feature | Signed webhook delivery | `8f3e16a` |
+| V0.5.27 | `v0.5.27` | E4 | Feature | Integration administration and diagnostics | `dd5f6ef` |
+| V0.5.28 | `v0.5.28` | E4 | Feature | GitHub issue handoff | `648deb9` |
+| V0.5.29 | `v0.5.29` | E4 | Feature | GitLab issue handoff | `ede8ae6` |
+| V0.5.30 | `v0.5.30` | E4 | Feature | Notification filtering and digests | `78e50e5` |
+| V0.5.31 | `v0.5.31` | E4 | Chore, Docs | Connector acceptance and outage drill | `76ba792` |
+| V0.5.32 | `v0.5.32` | E5 | Feature | Declarative custom rule schema | `00014dd` |
 | V0.5.33 | `v0.5.33` | E5 | Feature | Custom rule preview and fixtures | |
 | V0.5.34 | `v0.5.34` | E5 | Feature | Versioned rule pack distribution | |
 | V0.5.35 | `v0.5.35` | E5 | Enhancement | Organization policy overlays | |

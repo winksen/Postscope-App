@@ -88,9 +88,12 @@ test('sanitizing drops unknown packs, core and contradictions', () => {
   assert.equal(sanitizeAuditOptions({ rulePacks: 'everything' }).rulePacks, undefined)
 })
 
+/** Identity signals switch on every optional pack except those that only run when asked for. */
+const DETECTED_PACKS = RULE_PACK_IDS.filter((id) => id !== 'quality').sort()
+
 test('packs resolve to core plus forced and detected packs, and off wins', () => {
   assert.deepEqual([...resolveEnabledPacks(undefined, false)], ['core'])
-  assert.deepEqual([...resolveEnabledPacks(undefined, true)].sort(), [...RULE_PACK_IDS].sort())
+  assert.deepEqual([...resolveEnabledPacks(undefined, true)].sort(), DETECTED_PACKS)
   assert.deepEqual([...resolveEnabledPacks({ enabled: ['iam-pam'] }, false)].sort(), ['core', 'iam-pam'])
   const forcedOff = resolveEnabledPacks({ disabled: ['iam-am'] }, true)
   assert.ok(!forcedOff.has('iam-am') && forcedOff.has('iam-pam'))
@@ -120,7 +123,7 @@ test('the audit reports which packs ran', () => {
   const plain = runAuditDetailed(parseCollection(cleanCollection()))
   assert.deepEqual(plain.packs, ['core'])
   const identity = runAuditDetailed(parseCollection(identityCollection()))
-  assert.deepEqual([...identity.packs].sort(), [...RULE_PACK_IDS].sort())
+  assert.deepEqual([...identity.packs].sort(), DETECTED_PACKS)
   const forcedOff = runAuditDetailed(parseCollection(identityCollection()), { rulePacks: { disabled: [...OPTIONAL_PACK_IDS] } })
   assert.deepEqual(forcedOff.packs, ['core'])
 })

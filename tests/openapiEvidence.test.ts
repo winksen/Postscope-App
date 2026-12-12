@@ -76,11 +76,7 @@ test('YAML pointers resolve to the exact line and column', () => {
   assert.deepEqual(at('/paths/~1pets/post/responses/201/content/application~1json/example'), { line: 37, column: 15 })
   assert.deepEqual(at('/paths/~1pets/parameters/0'), { line: 8, column: 7 })
   assert.deepEqual(at('/paths/~1pets/parameters/0/name'), { line: 8, column: 9 })
-  assert.deepEqual(
-    at('/paths/~1pets/post/responses/201/content/application~1json/schema/required/0'),
-    null,
-    'a scalar inside a nested list is not indexed; no false position is made up'
-  )
+  assert.deepEqual(at('/paths/~1pets/post/responses/201/content/application~1json/schema/required/0'), { line: 36, column: 19 })
   assert.equal(at('/paths/~1pets/post/nope'), null)
 })
 

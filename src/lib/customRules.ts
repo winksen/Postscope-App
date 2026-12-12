@@ -432,6 +432,12 @@ export function satisfies(check: CustomRuleCheck, value: string | undefined): bo
   }
 }
 
+/** Whether a rule looks at this request at all. */
+export function inScope(rule: CustomRule, request: ParsedRequest): boolean {
+  if (rule.where?.methods && !rule.where.methods.includes(request.method.toUpperCase())) return false
+  return !rule.where?.folder || folderMatches(request, rule.where.folder)
+}
+
 function folderMatches(request: ParsedRequest, folder: string): boolean {
   const path = request.folderPath.join('/').toLowerCase()
   const wanted = folder.replace(/^\/+|\/+$/g, '').toLowerCase()
@@ -467,10 +473,7 @@ export function evaluateCustomRules(
         truncated = true
         break
       }
-      if (request) {
-        if (rule.where?.methods && !rule.where.methods.includes(request.method.toUpperCase())) continue
-        if (rule.where?.folder && !folderMatches(request, rule.where.folder)) continue
-      }
+      if (request && !inScope(rule, request)) continue
       if (satisfies(rule.check, selectValue(rule.check.selector, rule.check.name, request, parsed))) continue
       if (affected.length >= EVALUATION_LIMITS.findingsPerRule) {
         truncated = true

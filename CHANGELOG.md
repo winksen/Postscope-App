@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.33
+
+- Added a local rule workbench with positive and negative examples, match locations and per-rule switches
+- Ended a preview that runs past 3 seconds so a slow pattern cannot freeze the page
+- Fixed a script secret reported twice, once with its Bearer prefix
+
 ## V0.5.32
 
 - Added a closed declarative vocabulary for team collection rules
