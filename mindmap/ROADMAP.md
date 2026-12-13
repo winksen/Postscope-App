@@ -256,7 +256,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.5.38 | `v0.5.38` | E5 | Feature | Integration onboarding wizard | `b856af1` |
 | V0.5.39 | `v0.5.39` | E5 | Chore, Docs | Integration pilot checkpoint | `6c20008` |
 | V0.6.0 | `v0.6.0` | F1 | Chore | Performance profile and hotspot report | `063bc68` |
-| V0.6.1 | `v0.6.1` | F1 | Enhancement | Indexed request and finding lookups | |
+| V0.6.1 | `v0.6.1` | F1 | Enhancement | Indexed request and finding lookups | `f38fd66` |
 | V0.6.2 | `v0.6.2` | F1 | Enhancement | Bounded evidence and identity rendering | |
 | V0.6.3 | `v0.6.3` | F1 | Enhancement | Reduced raw-data duplication | |
 | V0.6.4 | `v0.6.4` | F1 | Enhancement | Bounded batch CLI execution | |

@@ -1,3 +1,4 @@
+import { Paged } from '@/components/Paged'
 import { useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle as BadgeCheck,
@@ -151,18 +152,22 @@ function FixRow({
             <summary className="cursor-pointer text-muted-foreground">
               Choose requests ({fix.affectedRequests.length - excluded.size} of {fix.affectedRequests.length} included)
             </summary>
-            <ul className="mt-2 max-h-48 space-y-1 overflow-auto">
-              {fix.affectedRequests.map((target) => (
-                <li key={target.requestId} className="flex items-center gap-2">
-                  <Checkbox
-                    checked={!excluded.has(target.requestId)}
-                    onCheckedChange={(checked) => onToggleRequest(target.requestId, checked === true)}
-                    aria-label={`Include ${target.requestName} in ${fix.title}`}
-                  />
-                  <span className="truncate">{target.requestName}</span>
-                </li>
-              ))}
-            </ul>
+            <Paged items={fix.affectedRequests} label="requests">
+              {(visible) => (
+                <ul className="mt-2 max-h-48 space-y-1 overflow-auto">
+                  {visible.map((target) => (
+                    <li key={target.requestId} className="flex items-center gap-2">
+                      <Checkbox
+                        checked={!excluded.has(target.requestId)}
+                        onCheckedChange={(checked) => onToggleRequest(target.requestId, checked === true)}
+                        aria-label={`Include ${target.requestName} in ${fix.title}`}
+                      />
+                      <span className="truncate">{target.requestName}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Paged>
           </details>
         )}
 

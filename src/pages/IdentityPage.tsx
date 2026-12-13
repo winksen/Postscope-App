@@ -1,3 +1,4 @@
+import { Paged } from '@/components/Paged'
 import { useMemo } from 'react'
 import { Fingerprint, Key, ShieldWarning, UsersThree } from '@phosphor-icons/react'
 import { SeverityBadge } from '../components/SeverityBadge'
@@ -191,23 +192,27 @@ export function IdentityPage({ parsed, findings, onLocationChange }: IdentityPag
             </CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Flow</TableHead>
-                  <TableHead>Authentication</TableHead>
-                  <TableHead>PKCE</TableHead>
-                  <TableHead>Redirect URIs</TableHead>
-                  <TableHead>Scopes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {profile.oauthClients.map((client) => (
-                  <ClientRow key={client.key} client={client} onOpen={openRequest} />
-                ))}
-              </TableBody>
-            </Table>
+            <Paged items={profile.oauthClients} label="OAuth clients">
+              {(visible) => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Client</TableHead>
+                      <TableHead>Flow</TableHead>
+                      <TableHead>Authentication</TableHead>
+                      <TableHead>PKCE</TableHead>
+                      <TableHead>Redirect URIs</TableHead>
+                      <TableHead>Scopes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visible.map((client) => (
+                      <ClientRow key={client.key} client={client} onOpen={openRequest} />
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Paged>
           </CardContent>
         </Card>
       )}
@@ -219,26 +224,30 @@ export function IdentityPage({ parsed, findings, onLocationChange }: IdentityPag
             <CardDescription>Only masked previews. Rotate and remove them. JWTs can be decoded from the request details.</CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Kind</TableHead>
-                  <TableHead>Where</TableHead>
-                  <TableHead>Preview</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {profile.tokens.map((token, index) => (
-                  <TableRow key={`${token.location}-${index}`}>
-                    <TableCell className="text-xs">{token.kind.replace(/-/g, ' ')}</TableCell>
-                    <TableCell className="text-xs">
-                      {token.requestId ? <RequestLink id={token.requestId} onOpen={openRequest} /> : 'collection'}, {token.location}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{token.preview}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Paged items={profile.tokens} label="tokens">
+              {(visible) => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Kind</TableHead>
+                      <TableHead>Where</TableHead>
+                      <TableHead>Preview</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visible.map((token, index) => (
+                      <TableRow key={`${token.location}-${index}`}>
+                        <TableCell className="text-xs">{token.kind.replace(/-/g, ' ')}</TableCell>
+                        <TableCell className="text-xs">
+                          {token.requestId ? <RequestLink id={token.requestId} onOpen={openRequest} /> : 'collection'}, {token.location}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{token.preview}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Paged>
           </CardContent>
         </Card>
       )}
