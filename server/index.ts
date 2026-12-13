@@ -1,4 +1,4 @@
-import http from 'node:http'
+import { createLimitedServer } from './serverLimits'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureAppEnv } from './loadEnv'
@@ -43,19 +43,7 @@ if (startup.errors.length > 0) {
 }
 
 const handle = createRequestHandler({ mode: 'production', distDir: DIST_DIR })
-const server = http.createServer((req, res) => {
-  void handle(req, res)
-})
-
-// Bound slow or abusive clients (slowloris, giant headers).
-server.headersTimeout = 20_000
-server.requestTimeout = 120_000
-server.keepAliveTimeout = 5_000
-server.maxHeadersCount = 100
-server.on('clientError', (_error, socket) => {
-  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
-  else socket.destroy()
-})
+const server = createLimitedServer(handle)
 
 /** Background maintenance: expire rate-limit windows, apply library retention, remove orphaned temp files. */
 async function runMaintenance(): Promise<void> {
