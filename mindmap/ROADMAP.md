@@ -283,7 +283,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.25 | `v0.6.25` | F4 | Enhancement | Structured errors and correlation | `062a1fb` |
 | V0.6.26 | `v0.6.26` | F4 | Docs, Enhancement | Readiness and alert runbooks | `a8c0ea2` |
 | V0.6.27 | `v0.6.27` | F4 | Feature | Diagnostic support bundle | `d2c145d` |
-| V0.6.28 | `v0.6.28` | F4 | Feature | Scan and policy quality trends | |
+| V0.6.28 | `v0.6.28` | F4 | Feature | Scan and policy quality trends | `aa8d8f2` |
 | V0.6.29 | `v0.6.29` | F4 | Feature | Portfolio ownership and freshness view | |
 | V0.6.30 | `v0.6.30` | F4 | Enhancement | Notification and queue health | |
 | V0.6.31 | `v0.6.31` | F4 | Docs, Chore | Operational service objectives | |

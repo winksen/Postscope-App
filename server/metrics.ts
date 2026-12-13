@@ -27,7 +27,7 @@ export function routeGroup(pathname: string): RouteGroup {
   if (pathname === '/api/health' || pathname === '/api/ready') return 'health'
   if (pathname.startsWith('/auth/')) return 'auth'
   if (pathname.startsWith('/api/ingest/')) return 'ingest'
-  if (pathname === '/api/projects' || pathname.startsWith('/api/projects/')) return 'projects'
+  if (pathname === '/api/projects' || pathname === '/api/portfolio' || pathname.startsWith('/api/projects/')) return 'projects'
   if (pathname === '/api/collections' || pathname.startsWith('/api/collections/')) return 'library'
   if (pathname === '/api/me' || pathname === '/api/bootstrap') return 'identity'
   if (pathname === '/api/config') return 'config'

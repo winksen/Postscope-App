@@ -854,3 +854,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.26 | Runbooks: `docs/RUNBOOKS.md` (alert rules for identity, disk, keys, audit, schema, delivery queue; integrations never fail readiness), `postscope_check_ok`, `postscope_delivery_overdue_seconds`, `runbooks.test.ts`. Alert rules not tried against a real Prometheus |
 | V0.6.27 | Support bundle: `server/supportBundle.ts` via `library support-bundle` (preview, `--exclude`, `--out`, `--log`), fixed file list and fixed log messages, `supportBundle.test.ts` with canaries |
 | V0.6.28 | Trends: `src/lib/trends.ts`, `server/trends.ts`, `trends` route (collection.list); cohorts break on policy, rules or trust change and partial scans resolve nothing; `trends.test.ts`. API only, no screen |
+| V0.6.29 | Portfolio: `server/portfolio.ts`, `/api/portfolio` (memberships only, `staleDays`), scan and workflow ids for traceability, `portfolio.test.ts`. API only, no screen |

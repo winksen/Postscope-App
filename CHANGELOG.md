@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.29
+
+- Added `GET /api/portfolio`: open, overdue and unowned findings and stale or missing scans across the projects a person belongs to, scoped before anything is counted
+
 ## V0.6.28
 
 - Added `GET /api/projects/:id/trends`: new and resolved findings, age, accepted risk and coverage from stored CI scans, compared only between scans made the same way

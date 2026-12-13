@@ -28,6 +28,7 @@ export const ROUTES: readonly Route[] = [
   ...route('/api/config', { GET: 'public' }),
   ...route('/api/metrics', { GET: 'metrics-token' }),
   ...route('/api/me', { GET: 'signed-in' }),
+  ...route('/api/portfolio', { GET: 'signed-in' }),
   ...route('/api/bootstrap', { GET: 'signed-in', POST: 'first-run' }),
   ...route('/api/ingest/self', { GET: 'service-token' }),
   ...route('/api/ingest/scans', { POST: 'service-token' }),

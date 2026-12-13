@@ -38,6 +38,7 @@ import {
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
 import { projectTrends } from './trends'
+import { portfolio, DEFAULT_STALE_DAYS } from './portfolio'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
 import { digestFor, evaluate, getPreferences, getWebhookTypes, setPreferences, setWebhookTypes } from './notifications'
 import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
@@ -83,7 +84,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
   const match = url.pathname.match(
     /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|trends|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?|export|deletion(?:\/purge)?))?)?$/
   )
-  if (!isBootstrap && !match) return false
+  const isPortfolio = url.pathname === '/api/portfolio'
+  if (!isBootstrap && !isPortfolio && !match) return false
   if (!teamIdentityActive()) {
     sendJson(res, 404, { error: 'Not found' })
     return true
@@ -100,6 +102,17 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       return true
     }
     if (changes) await recordAuditAttempt({ method: req.method ?? '', path: url.pathname, user: actor.subject, ip: getClientIp(req) })
+
+    if (isPortfolio) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+        return true
+      }
+      const requested = Number(url.searchParams.get('staleDays') ?? DEFAULT_STALE_DAYS)
+      const staleDays = Number.isInteger(requested) && requested > 0 && requested <= 3650 ? requested : DEFAULT_STALE_DAYS
+      sendJson(res, 200, await portfolio(actor, staleDays))
+      return true
+    }
 
     if (isBootstrap) {
       if (req.method === 'GET' || req.method === 'HEAD') {
