@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.0
+
+- Added a stage profiler with cold and warm runs over the benchmark corpus
+- Recorded that the audit and report export dominate analysis time on the reference machine
+
 ## V0.5.39
 
 - Added the integration pilot protocol and an automated rehearsal of setup, gate and diagnostics

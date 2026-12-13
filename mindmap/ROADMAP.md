@@ -254,7 +254,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.5.36 | `v0.5.36` | E5 | Feature | Editor diagnostics workflow | `6e3cff6` |
 | V0.5.37 | `v0.5.37` | E5 | Docs, Chore | Pack author contribution guide | `48ec688` |
 | V0.5.38 | `v0.5.38` | E5 | Feature | Integration onboarding wizard | `b856af1` |
-| V0.5.39 | `v0.5.39` | E5 | Chore, Docs | Integration pilot checkpoint | |
+| V0.5.39 | `v0.5.39` | E5 | Chore, Docs | Integration pilot checkpoint | `6c20008` |
 | V0.6.0 | `v0.6.0` | F1 | Chore | Performance profile and hotspot report | |
 | V0.6.1 | `v0.6.1` | F1 | Enhancement | Indexed request and finding lookups | |
 | V0.6.2 | `v0.6.2` | F1 | Enhancement | Bounded evidence and identity rendering | |

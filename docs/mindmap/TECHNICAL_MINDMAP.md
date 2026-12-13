@@ -825,3 +825,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.5.37 | Pack author guide: `docs/CONTRIBUTING_RULES.md` (rules, adapter checklist, fixtures, licenses, budgets), `examples/rule-packs/starter.json`, `scripts/seal-pack.ts`; `starterPack.test.ts` |
 | V0.5.38 | Onboarding: `src/lib/onboarding.ts` (GitHub, GitLab, Azure; names only, never secret values), `cli/init.ts` (preview, `--write` never replaces), `/setup` page `SetupPage.tsx`, `html-output` in `action.yml`; `onboarding.test.ts` |
 | V0.5.39 | Integration pilot checkpoint: `docs/INTEGRATION_PILOT.md` (protocol; real pilots not run), `tests/integrationPilot.test.ts` (init, gate on clean and risky input, Bruno and OpenAPI diagnostics) |
+| V0.6.0 | Performance profile: `scripts/profile.ts` (`npm run profile`; json, parse, audit, score, evidence, transfer, repair, export), `docs/PERFORMANCE_PROFILE.md` (audit and export dominate; Node timings, not browser); `profile.test.ts` |
