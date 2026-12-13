@@ -34,6 +34,10 @@ inputs:
     description: Also write a JUnit report here (for the tests tab of other CI systems). Empty skips it.
     required: false
     default: ''
+  html-output:
+    description: Also write a self-contained HTML report here (useful where code scanning is unavailable). Empty skips it.
+    required: false
+    default: ''
   json-output:
     description: Also write the JSON report here. Empty skips it.
     required: false
@@ -89,6 +93,7 @@ runs:
         INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_JUNIT: ${{ inputs.junit-output }}
         INPUT_JSON: ${{ inputs.json-output }}
+        INPUT_HTML: ${{ inputs.html-output }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_AUTO_ENV: ${{ inputs.auto-env }}
       run: |
@@ -105,6 +110,7 @@ runs:
         reports=(--report "sarif=$INPUT_SARIF" --report "markdown=$summary")
         [ -n "$INPUT_JUNIT" ] && reports+=(--report "junit=$INPUT_JUNIT")
         [ -n "$INPUT_JSON" ] && reports+=(--report "json=$INPUT_JSON")
+        [ -n "$INPUT_HTML" ] && reports+=(--report "html=$INPUT_HTML")
         code=0
         node "$ACTION_PATH/dist-node/cli.js" "${args[@]}" "${reports[@]}" --quiet || code=$?
         if [ "$code" -le 1 ] && [ -f "$summary" ]; then

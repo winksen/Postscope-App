@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.37
+        uses: winksen/Postscope-App@v0.5.38
         with:
           path: collections
           fail-on: critical
@@ -347,3 +347,9 @@ comes from:
 ```bash
 postscope policy explain            # add --json for the same data as JSON
 ```
+
+## Guided setup
+
+`postscope init --platform github` previews a CI job and a `.postscope.json`; add `--write` to create them. Existing
+files are kept. Use `--no-code-scanning` for a private repository without GitHub Advanced Security: the job then
+keeps HTML and JUnit reports. The same choices are on the `/setup` page of the app. No secret is asked for.

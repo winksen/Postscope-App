@@ -363,6 +363,10 @@ A project can extend shared policy files. Minimums from the deployment and overl
 
 `postscope diagnostics` prints one line per problem so an editor task can open the file at the right line.
 
+### Guided setup
+
+`postscope init` or the `/setup` page produces a CI job and policy file. A private repository without code scanning keeps HTML and JUnit reports.
+
 ## 7. Privacy and security guarantees (user view)
 
 - In `off` mode (default) collections never leave the browser.

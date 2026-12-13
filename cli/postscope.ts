@@ -24,6 +24,7 @@ import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
 import { resolveWithOverlays, explanationLines } from '../src/lib/policyOverlay'
 import { diagnose, diagnosticLine, type Diagnostic } from './diagnostics'
+import { runInit } from './init'
 import { loadOverlays } from './policyOverlays'
 import { loadTeamRules, type TeamRuleResult } from './teamRules'
 import { expandInputs, findSiblingEnvironments } from './inputs'
@@ -1465,6 +1466,11 @@ export function main(argv: string[]): number {
   if (argv[0] === 'doctor') return runDoctor(argv.slice(1))
   if (argv[0] === 'summarize') return runSummarize(argv.slice(1))
   if (argv[0] === 'policy') return runPolicy(argv.slice(1))
+  if (argv[0] === 'init') {
+    const result = runInit(argv.slice(1), readVersion())
+    process[result.code ? 'stderr' : 'stdout'].write(result.output)
+    return result.code
+  }
   if (argv[0] === 'diagnostics') return runDiagnostics(argv.slice(1))
   if (argv[0] === 'repair') return runRepair(argv.slice(1), appVersion)
   let options: ReturnType<typeof parseArgs>
