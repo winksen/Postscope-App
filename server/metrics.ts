@@ -8,7 +8,7 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { sendJson } from './http'
 import { metadataDatabase } from './projectStore'
-import { freeBytes } from './readiness'
+import { freeBytes, readiness } from './readiness'
 import { env, getDataDir } from './runtimeConfig'
 import { checkRateLimit, safeEqual } from './security'
 
@@ -80,8 +80,8 @@ async function dataBytes(): Promise<{ bytes: number; truncated: boolean }> {
   return { bytes, truncated: false }
 }
 
-/** Events per delivery state across all projects, or null when there is no team database. */
-async function queueDepth(): Promise<Map<string, number> | null> {
+/** Events per delivery state across all projects and how long the oldest due one has waited, or null without a database. */
+async function queueDepth(): Promise<{ states: Map<string, number>; overdueSeconds: number } | null> {
   const exists = await fs.access(path.join(getDataDir(), 'team', 'postscope.db')).then(
     () => true,
     () => false
@@ -90,7 +90,11 @@ async function queueDepth(): Promise<Map<string, number> | null> {
   const rows = metadataDatabase().transaction((tx) =>
     tx.all<{ state: string; n: number }>('SELECT state, COUNT(*) AS n FROM outbox GROUP BY state')
   )
-  return new Map(rows.map((row) => [row.state, row.n]))
+  const due = metadataDatabase().transaction((tx) =>
+    tx.all<{ at: number | null }>("SELECT MIN(next_attempt_at) AS at FROM outbox WHERE state = 'pending'")
+  )[0]?.at
+  const overdueSeconds = due === null || due === undefined ? 0 : Math.max(0, Math.round((Date.now() - due) / 1000))
+  return { states: new Map(rows.map((row) => [row.state, row.n])), overdueSeconds }
 }
 
 export async function renderMetrics(): Promise<string> {
@@ -116,12 +120,23 @@ export async function renderMetrics(): Promise<string> {
     [...jobs].map(([labels, value]) => `postscope_jobs_total{${labels}} ${value}`)
   )
   const queue = await queueDepth().catch(() => null)
-  if (queue)
+  if (queue) {
     metric(
       'postscope_delivery_queue',
       'gauge',
-      QUEUE_STATES.map((state) => `postscope_delivery_queue{state="${state}"} ${queue.get(state) ?? 0}`)
+      QUEUE_STATES.map((state) => `postscope_delivery_queue{state="${state}"} ${queue.states.get(state) ?? 0}`)
     )
+    metric('postscope_delivery_overdue_seconds', 'gauge', [`postscope_delivery_overdue_seconds ${queue.overdueSeconds}`])
+  }
+  // The same checks as /api/ready, so one scrape says which one is failing.
+  const { checks } = await readiness()
+  metric(
+    'postscope_check_ok',
+    'gauge',
+    Object.entries(checks)
+      .filter(([, result]) => result.status !== 'skipped')
+      .map(([name, result]) => `postscope_check_ok{check="${name}"} ${result.status === 'ok' ? 1 : 0}`)
+  )
   const stored = await dataBytes()
   metric('postscope_data_bytes', 'gauge', [`postscope_data_bytes ${stored.bytes}`])
   metric('postscope_data_bytes_truncated', 'gauge', [`postscope_data_bytes_truncated ${stored.truncated ? 1 : 0}`])
