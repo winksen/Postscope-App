@@ -40,12 +40,17 @@ jobs:
       - name: Performance budgets
         if: matrix.node == 22
         run: npm run bench -- --check --report bench-report.json
+      - name: User visible latency and memory budgets
+        if: matrix.node == 22
+        run: npm run budgets -- --check --report budget-report.json
       - name: Upload performance report
         if: matrix.node == 22 && always()
         uses: actions/upload-artifact@v4
         with:
           name: bench-report
-          path: bench-report.json
+          path: |
+            bench-report.json
+            budget-report.json
           if-no-files-found: ignore
       - name: Compile the CLI and server
         run: npm run build:node

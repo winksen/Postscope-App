@@ -1,0 +1,11 @@
+{
+  "reason": "About three times the p50 measured on the reference machine in docs/PERFORMANCE_BUDGETS.md, to absorb shared runner noise.",
+  "limits": {
+    "firstResult": 75,
+    "search": 1,
+    "cancel": 5,
+    "repairPreview": 12,
+    "export": 50,
+    "peakHeapMB": 350
+  }
+}

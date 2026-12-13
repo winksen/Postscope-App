@@ -582,9 +582,7 @@ function buildFixForFinding(rawJson: unknown, parsed: ParsedCollection, finding:
 
   if (kind === 'missingDescription') {
     const generatedDescriptions = Object.fromEntries(
-      parsed.requests
-        .filter((request) => affects(finding, request.id))
-        .map((request) => [request.id, buildGeneratedDescription(request)])
+      parsed.requests.filter((request) => affects(finding, request.id)).map((request) => [request.id, buildGeneratedDescription(request)])
     )
     return {
       ...base,
