@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.31
+
+- Added service objectives and support limits, stating which targets are measured; no pilot data exists and availability is unmeasured
+
 ## V0.6.30
 
 - Added delivery health per webhook destination and one logged incident with its recovery for a sustained failure, with paused destinations muted

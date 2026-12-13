@@ -856,3 +856,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.28 | Trends: `src/lib/trends.ts`, `server/trends.ts`, `trends` route (collection.list); cohorts break on policy, rules or trust change and partial scans resolve nothing; `trends.test.ts`. API only, no screen |
 | V0.6.29 | Portfolio: `server/portfolio.ts`, `/api/portfolio` (memberships only, `staleDays`), scan and workflow ids for traceability, `portfolio.test.ts`. API only, no screen |
 | V0.6.30 | Delivery health: `server/deliveryHealth.ts` (state, oldest waiting, next retry, dead letters; incident after 30 min, in memory), `postscope_delivery_incidents`, `deliveryHealth.test.ts`. API, log and metrics only, no screen |
+| V0.6.31 | Objectives: `docs/SERVICE_OBJECTIVES.md` (proposed targets, capacity defaults, unsupported workloads), `serviceObjectives.test.ts`. No pilot data: availability and concurrent load unmeasured |
