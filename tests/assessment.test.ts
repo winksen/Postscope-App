@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { startAssessmentTarget } from '../scripts/assessmentTarget'
 
 test('the seeded target isolates its two projects and the guide states the real permission matrix', async () => {
@@ -23,5 +23,17 @@ test('the seeded target isolates its two projects and the guide states the real 
     assert.match(guide, /Independent review: not performed/)
   } finally {
     await target.close()
+  }
+})
+
+test('every closed finding names regression evidence that exists', () => {
+  const rows = readFileSync('docs/SECURITY_FINDINGS.md', 'utf8')
+    .split('\n')
+    .filter((line) => /^\| \d+\.\d+/.test(line))
+  assert.ok(rows.length > 0)
+  for (const row of rows) {
+    const tests = [...row.matchAll(/`([\w.]+\.test\.ts)`/g)].map((match) => match[1])
+    assert.ok(tests.length > 0 || row.includes('npm run audit:all'), row)
+    for (const file of tests) assert.ok(existsSync(`tests/${file}`), file)
   }
 })

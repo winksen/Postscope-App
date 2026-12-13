@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.23
+
+- Added a security finding register for the project's own fixes and their regression evidence
+- No independent findings exist because no independent review has been performed; the milestone gate stays unmet
+
 ## V0.6.22
 
 - Added a seeded local assessment target (`npm run assessment:target`) and a reviewer guide with scope, permission matrix and finding format
