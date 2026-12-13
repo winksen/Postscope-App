@@ -48,6 +48,10 @@ Signal: check `audit` (`read_only`), and requests answering 503 because the entr
 
 Signal: check `schema` (`schema_newer` or `schema_unreadable`). `schema_newer`: an older version is running on newer data; run the newer version or restore the backup from before the upgrade. `schema_unreadable`: stop the server and follow `RECOVERY.md`.
 
+## Delivery incidents
+
+The server logs `Integration incident opened` once when a destination has had an event waiting 30 minutes or has a new dead letter, and `Integration incident recovered` once when deliveries succeed again, however many events failed in between. `postscope_delivery_incidents` counts the open ones; each destination in the project's integrations answer carries its `health` (state, age of the oldest waiting event, next retry, dead letters). A paused destination is muted. Incidents are remembered in memory, so a restart during an outage reports it once more.
+
 ## Delivery queue stuck
 
 Signal: `PostScopeDeliveryStuck` or `PostScopeDeliveryDead`. Scans are unaffected. Check the receiver and the project's delivery list, fix the cause, then retry the dead events (`INTEGRATION_RECOVERY.md`).

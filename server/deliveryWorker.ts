@@ -1,4 +1,5 @@
 import { recordJob } from './metrics'
+import { sweepIncidents } from './deliveryHealth'
 import { deliverDue, type Claimed } from './outboxStore'
 import { destinationForDelivery } from './integrations'
 import { metadataDatabase } from './projectStore'
@@ -52,7 +53,10 @@ export function startDeliveryWorker(intervalMs = 30_000, onError: (error: unknow
     if (running || !webhooksConfigured()) return
     running = true
     runDeliveryPass()
-      .then(() => recordJob('delivery', 'ok'))
+      .then(() => {
+        recordJob('delivery', 'ok')
+        sweepIncidents()
+      })
       .catch((error: unknown) => {
         recordJob('delivery', 'failed')
         onError(error)

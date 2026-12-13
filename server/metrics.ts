@@ -6,6 +6,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { openIncidents } from './deliveryHealth'
 import { sendJson } from './http'
 import { metadataDatabase } from './projectStore'
 import { freeBytes, readiness } from './readiness'
@@ -127,6 +128,7 @@ export async function renderMetrics(): Promise<string> {
       QUEUE_STATES.map((state) => `postscope_delivery_queue{state="${state}"} ${queue.states.get(state) ?? 0}`)
     )
     metric('postscope_delivery_overdue_seconds', 'gauge', [`postscope_delivery_overdue_seconds ${queue.overdueSeconds}`])
+    metric('postscope_delivery_incidents', 'gauge', [`postscope_delivery_incidents ${openIncidents()}`])
   }
   // The same checks as /api/ready, so one scrape says which one is failing.
   const { checks } = await readiness()

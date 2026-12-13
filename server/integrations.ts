@@ -10,6 +10,7 @@ import {
 import type { DeliveryAttempt } from '../src/lib/outboxPolicy'
 import { serializeEvent } from '../src/lib/integrationEvents'
 import { listOutbox, outboxCounts, requeueDead } from './outboxStore'
+import { deliveryHealth, type DeliveryHealth } from './deliveryHealth'
 import { getWebhookPolicy, getWebhookSecrets } from './runtimeConfig'
 import { ProjectError, metadataDatabase } from './projectStore'
 import { checkDestination, sendWebhook, type Lookup, type Transport } from './webhooks'
@@ -47,6 +48,7 @@ export interface DestinationView {
   key: KeyHealth & { configuredKeyIds: string[]; activeKeyId?: string; expiresAt?: number; rotatedAt?: number }
   lastTest?: { at: number; ok: boolean; note: string }
   delivery: { pending: number; delivering: number; delivered: number; dead: number }
+  health: DeliveryHealth
   /** The latest dead letters, with the reason only. */
   failures: Array<{ eventType: string; at: number; attempts: number; reason: string }>
   updatedBy: string
@@ -87,6 +89,7 @@ function view(row: Row, now: number): DestinationView {
       ? { lastTest: { at: row.last_test_at, ok: row.last_test_ok === 1, note: row.last_test_note ?? '' } }
       : {}),
     delivery,
+    health: deliveryHealth(row.project_id, row.id, row.paused === 1, now),
     failures: listOutbox(store, row.project_id, { state: 'dead', limit: 5, destination: row.id }).map((entry) => ({
       eventType: entry.eventType,
       at: entry.updatedAt,
