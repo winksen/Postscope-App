@@ -740,6 +740,10 @@ See [CI.md](CI.md) for pipelines (GitHub Actions, GitLab CI, Azure DevOps) and t
 
 Off by default. Set `METRICS_TOKEN` (16 characters or more, a long random value) and scrape `GET /api/metrics` with `Authorization: Bearer <token>`; the answer is Prometheus text. It reports request counts and durations per route group and status class, background job outcomes, the integration delivery queue by state, bytes under the data folder (counting stops at 20 000 files, and `postscope_data_bytes_truncated` says so) and free bytes on the volume. Labels come from fixed lists, so there are no project, person or collection names and the series count does not grow. Counters restart with the process, and each replica reports only itself. Keep the endpoint inside your network.
 
+## One writer per data folder
+
+The server holds a lock on `<DATA_DIR>/writer.lock.db` while it runs, and `library encrypt`, `migrate` and `check --quarantine` take the same lock. A second server on the same folder refuses to start. The operating system releases the lock when the process ends, including after a crash, so there is nothing to delete: if a start is refused, a process really is using the folder, so find and stop it. This needs a local volume with working file locks. Network file systems (NFS, SMB) are not supported, and two hosts must never share the folder.
+
 ## Support bundle
 
 `node dist-node/library.js support-bundle` previews the files on screen: versions, settings (names of networks, domains, headers and folders only as counts), readiness, record counts, gauges and, with `--log <file>`, levels, fixed server messages, status and reference ids from a `LOG_FORMAT=json` log. `--exclude errors.json,metrics.txt` leaves files out and `--out <new folder>` writes them. Collections, names and keys are never read into it. Read the files before you send them.

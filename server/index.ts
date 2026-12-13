@@ -6,6 +6,7 @@ import { createRequestHandler } from './requestPipeline'
 import { cleanupTempFiles, flushLibraryWrites, libraryEncryptionStatus, pruneLibrary } from './libraryStore'
 import { flushAuditLog } from './auditLog'
 import { startDeliveryWorker } from './deliveryWorker'
+import { lockDataDir } from './dataLock'
 import { recordJob } from './metrics'
 import { rateLimiter, sweepAuthFailures, newRequestId } from './security'
 import { isUploadAllowed, getLoggingMode } from './loggingConfig'
@@ -41,6 +42,16 @@ if (startup.errors.length > 0) {
   for (const issue of startup.errors) log.error(`[${issue.code}] ${issue.message}`)
   log.error('Refusing to start because of the settings above.')
   process.exit(1)
+}
+
+// Before anything reads or writes the data folder. The lock lasts as long as this process.
+if (isUploadAllowed()) {
+  try {
+    lockDataDir(getDataDir())
+  } catch (error) {
+    log.error((error as Error).message)
+    process.exit(1)
+  }
 }
 
 const handle = createRequestHandler({ mode: 'production', distDir: DIST_DIR })

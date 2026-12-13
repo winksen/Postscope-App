@@ -20,6 +20,7 @@ import { migrateLegacyLibrary } from './libraryMigration'
 import { metadataDatabase, resetProjectStore } from './projectStore'
 import { checkIntegrity } from './integrity'
 import { resealFields } from './fieldCrypto'
+import { lockDataDir } from './dataLock'
 import { BUNDLE_FILES, buildSupportBundle } from './supportBundle'
 
 const HELP = `PostScope library maintenance
@@ -50,6 +51,26 @@ Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
 
 export async function main(argv: string[]): Promise<number> {
+  ensureAppEnv()
+  const [name, ...flags] = argv
+  const writes = name === 'encrypt' || name === 'migrate' || (name === 'check' && flags.includes('--quarantine'))
+  if (!writes || flags.includes('--dry-run')) return run(argv)
+  // These change the data folder, so the server must be stopped.
+  let release: () => void
+  try {
+    release = lockDataDir(getDataDir())
+  } catch (error) {
+    process.stderr.write(`${(error as Error).message}\n`)
+    return 2
+  }
+  try {
+    return await run(argv)
+  } finally {
+    release()
+  }
+}
+
+async function run(argv: string[]): Promise<number> {
   const [command, ...rest] = argv
   if (!command || command === '-h' || command === '--help') {
     if (command) {

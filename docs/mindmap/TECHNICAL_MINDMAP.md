@@ -857,3 +857,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.29 | Portfolio: `server/portfolio.ts`, `/api/portfolio` (memberships only, `staleDays`), scan and workflow ids for traceability, `portfolio.test.ts`. API only, no screen |
 | V0.6.30 | Delivery health: `server/deliveryHealth.ts` (state, oldest waiting, next retry, dead letters; incident after 30 min, in memory), `postscope_delivery_incidents`, `deliveryHealth.test.ts`. API, log and metrics only, no screen |
 | V0.6.31 | Objectives: `docs/SERVICE_OBJECTIVES.md` (proposed targets, capacity defaults, unsupported workloads), `serviceObjectives.test.ts`. No pilot data: availability and concurrent load unmeasured |
+| V0.6.32 | Writer lock: `server/dataLock.ts` (SQLite exclusive transaction on `writer.lock.db`), taken by the server with team storage and by `library encrypt`, `migrate`, `check --quarantine`; `dataLock.test.ts`. Local volumes only |
