@@ -598,6 +598,15 @@ Proxy `https://postscope.internal.example.com` to `http://127.0.0.1:3010`.
 
 PostScope pages have their own addresses (`/security`, `/requests/<id>`, or the same below `/analyze` when `PUBLIC_LANDING_PAGE=true`), so the proxy must pass every path through to PostScope and must not rewrite or cache the HTML. Browser navigations to unknown paths receive the app shell; requests for missing scripts, styles and data still return 404.
 
+#### Verifiable export
+
+```bash
+node dist-node/library.js audit-export --out /mnt/audit-archive
+node dist-node/library.js audit-verify /mnt/audit-archive --checkpoint /somewhere/else/checkpoint.json
+```
+
+Each export appends one segment of new events, numbered and hash-chained, and updates `checkpoint.json`. Verification reads only the folder. **A chain stored on the same host does not stop a privileged operator from rewriting history and computing new hashes.** Copy `checkpoint.json` (or the whole folder) to storage the PostScope host cannot modify, such as object storage with a retention lock, and verify against that retained checkpoint.
+
 ### Single sign-on with a reverse proxy
 
 Basic auth is one shared credential. To know who saved a collection, put an SSO-aware proxy in front, for example [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) with nginx, and let it pass the user through:

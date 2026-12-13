@@ -12,7 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureAppEnv } from './loadEnv'
-import { getDataDir, getLibraryDir, getLibraryEncryption } from './runtimeConfig'
+import { getDataDir, getAuditLogDir, getLibraryDir, getLibraryEncryption } from './runtimeConfig'
+import { exportAudit, readCheckpoint, verifyAuditExport } from './auditExport'
 import { BackupError, createBackup, restoreBackup, verifyBackup } from './backup'
 import { libraryStatus, migrateLibrary } from './libraryMaintenance'
 import { migrateLegacyLibrary } from './libraryMigration'
@@ -34,6 +35,9 @@ Usage: library <status | encrypt | migrate | backup | verify | restore> [--dry-r
   restore    Restore a backup into a new, empty data folder (restore <folder> --to <folder> [--dry-run]).
              Needs the same encryption keys; an existing data folder is never overwritten.
 
+  audit-export  Append a hash-chained segment of new audit events to a folder (--out <folder>).
+  audit-verify  Check such a folder (audit-verify <folder> [--checkpoint <retained checkpoint.json>]); works without the server.
+
 Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
 
@@ -49,6 +53,29 @@ export async function main(argv: string[]): Promise<number> {
   }
   ensureAppEnv()
   const dir = getLibraryDir()
+
+  if (command === 'audit-export') {
+    const out = rest[rest.indexOf('--out') + 1]
+    if (!rest.includes('--out') || !out) {
+      process.stderr.write(HELP)
+      return 2
+    }
+    const { checkpoint, added } = await exportAudit(getAuditLogDir(), path.resolve(out))
+    process.stdout.write(`Exported ${added} event(s); ${checkpoint.count} in total, head ${checkpoint.head}\n`)
+    return 0
+  }
+
+  if (command === 'audit-verify') {
+    const retainedFile = rest.includes('--checkpoint') ? rest[rest.indexOf('--checkpoint') + 1] : undefined
+    const retained = retainedFile ? await readCheckpoint(path.resolve(retainedFile)) : undefined
+    if (!rest[0] || rest[0].startsWith('--') || retained === null) {
+      process.stderr.write(HELP)
+      return 2
+    }
+    const problems = await verifyAuditExport(path.resolve(rest[0]), retained)
+    process.stdout.write(problems.length ? `${problems.join('\n')}\n` : 'The audit export is intact.\n')
+    return problems.length ? 1 : 0
+  }
 
   if (command === 'status') {
     const status = await libraryStatus(dir)
