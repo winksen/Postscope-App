@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.17
+
+- Added a catalogue of every API route with its permission, tested against outsiders and every role that lacks it
+
 ## V0.6.16
 
 - Added a threat model for the team and integration boundaries, each with an owner, misuse case and test
