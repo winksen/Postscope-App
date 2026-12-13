@@ -51,6 +51,10 @@ export type AuditAction =
   | 'evidence.export'
   | 'retention.prune'
   | 'retention.set'
+  | 'project.export'
+  | 'project.deletion.request'
+  | 'project.deletion.cancel'
+  | 'project.purge'
   | 'retention.apply'
   | 'denied'
 

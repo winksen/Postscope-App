@@ -40,7 +40,7 @@ function parseNumber(name: string, fallback: number, { min = 0, max = Number.MAX
   return value
 }
 
-function env(name: string): string | undefined {
+export function env(name: string): string | undefined {
   ensureAppEnv()
   const value = process.env[name]
   return value === undefined ? undefined : value.trim()

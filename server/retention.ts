@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { deleteCollection, listCollections, withLibraryScope } from './libraryStore'
+import { assertNotHeld } from './projectLifecycle'
 import { ProjectError, metadataDatabase } from './projectStore'
 import { forgetRevision } from './revisions'
 
@@ -135,6 +136,7 @@ export function planRetention(projectId: string, now: number = Date.now(), polic
 
 /** Removes exactly what was previewed. A plan that no longer matches is refused. */
 export async function applyRetention(projectId: string, digest: unknown, now: number = Date.now()): Promise<RetentionPlan> {
+  assertNotHeld(projectId)
   const plan = planRetention(projectId, now)
   if (digest !== plan.digest) throw new ProjectError(409, 'What would be removed has changed. Preview again.')
   metadataDatabase().transaction((tx) => {

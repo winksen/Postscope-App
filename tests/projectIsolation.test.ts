@@ -175,3 +175,29 @@ test('retention previews an exact list, keeps approved and latest versions and s
   assert.equal((await call(`/api/projects/${projectB}/retention/preview`, 'alice@example.com', { method: 'POST' })).status, 404)
   assert.throws(() => parseRetentionPolicy({ versionDays: 0 }), /whole number/)
 })
+
+test('a project is exported, deleted in two steps and leaves the other project alone', async () => {
+  const saved = await call(`/api/collections?project=${projectB}`, 'bob@example.com', { method: 'POST', body: body('B data') })
+  const other = await call(`/api/collections?project=${projectA}`, 'alice@example.com', { method: 'POST', body: body('A data') })
+  const at = (path: string) => `/api/projects/${projectB}/${path}`
+  assert.equal((await call(at('export'), 'alice@example.com')).status, 404)
+  const exported = await call(at('export'), 'bob@example.com')
+  assert.equal(exported.status, 200)
+  assert.equal(exported.json.collections[0].id, saved.json.id)
+
+  assert.equal((await call(at('deletion/purge'), 'bob@example.com', { method: 'POST', body: { confirm: projectB } })).status, 409)
+  process.env.PROJECT_LEGAL_HOLD = projectB
+  assert.equal((await call(at('deletion'), 'bob@example.com', { method: 'POST' })).status, 409)
+  delete process.env.PROJECT_LEGAL_HOLD
+  assert.equal((await call(at('deletion'), 'bob@example.com', { method: 'POST' })).status, 202)
+  // Still inside the grace period.
+  assert.equal((await call(at('deletion/purge'), 'bob@example.com', { method: 'POST', body: { confirm: projectB } })).status, 409)
+
+  const { purgeProject } = await import('../server/projectLifecycle')
+  const receipt = await purgeProject(projectB, Date.now() + 8 * 86_400_000)
+  assert.ok(receipt.removed.revisions >= 1)
+  assert.match(receipt.backups, /Backups made before now/)
+  assert.ok(!fs.existsSync(path.join(tmpRoot, 'data', 'library', 'projects', projectB)))
+  assert.equal((await call(`/api/collections/${saved.json.id}?project=${projectB}`, 'bob@example.com')).status, 404)
+  assert.equal((await call(`/api/collections/${other.json.id}?project=${projectA}`, 'alice@example.com')).status, 200)
+})

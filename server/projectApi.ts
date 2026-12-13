@@ -46,6 +46,7 @@ import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServic
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
 import { isReportProfile } from '../src/lib/reportPrivacy'
+import { cancelDeletion, deletionState, exportProject, onLegalHold, purgeProject, requestDeletion } from './projectLifecycle'
 import { applyRetention, getRetentionPolicy, planRetention, setRetentionPolicy } from './retention'
 import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
 import { isOverdue, ownerState } from '../src/lib/findingOwner'
@@ -79,7 +80,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?|export|deletion(?:\/purge)?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -143,6 +144,8 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('retention')) return await handleRetention(req, res, actor, projectId, match[2])
+    if (projectId && (match?.[2] === 'export' || match?.[2]?.startsWith('deletion')))
+      return await handleLifecycle(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('review-link/'))
@@ -215,6 +218,51 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+/**
+ * Project administrators only: `GET /api/projects/:id/export`, `GET/POST/DELETE .../deletion` (see, ask for, cancel) and
+ * `POST .../deletion/purge {confirm: <project id>}` after the grace period.
+ */
+async function handleLifecycle(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  which: string
+): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  const allowed =
+    which === 'export' ? read : which === 'deletion' ? read || req.method === 'POST' || req.method === 'DELETE' : req.method === 'POST'
+  if (!allowed) {
+    sendJson(res, 405, { error: 'Method not allowed' })
+    return true
+  }
+  await authorize(actor, projectId, 'membership.write')
+  const record = (action: 'project.export' | 'project.deletion.request' | 'project.deletion.cancel' | 'project.purge') =>
+    recordAudit({ action, id: projectId, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  if (which === 'export') {
+    const data = await exportProject(projectId)
+    await record('project.export')
+    sendJson(res, 200, data)
+  } else if (which === 'deletion') {
+    if (req.method === 'POST') {
+      const state = requestDeletion(projectId, actor.id)
+      await record('project.deletion.request')
+      sendJson(res, 202, state)
+    } else if (req.method === 'DELETE') {
+      cancelDeletion(projectId)
+      await record('project.deletion.cancel')
+      sendJson(res, 200, { ok: true })
+    } else sendJson(res, 200, { deletion: deletionState(projectId), onHold: onLegalHold(projectId) })
+  } else {
+    const body = await readJsonBody<{ confirm?: unknown }>(req, 1_000)
+    if (body?.confirm !== projectId) throw new ProjectError(400, 'Send the project id as "confirm".')
+    const receipt = await purgeProject(projectId)
+    await record('project.purge')
+    sendJson(res, 200, receipt)
+  }
+  return true
 }
 
 /**

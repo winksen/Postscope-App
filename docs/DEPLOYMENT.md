@@ -569,6 +569,10 @@ Losing the key means losing the encrypted records. Back the key up separately fr
 
 A project administrator sets how long to keep CI scans, older collection versions and finished webhook deliveries (`PUT /api/projects/<id>/retention` with `scanDays`, `versionDays`, `deliveryDays`, or null to keep). Nothing is removed on a schedule: `POST .../retention/preview` returns the exact ids, what is kept and why, what remains, and a digest; `POST .../retention/apply` with that digest removes exactly that list, and is refused if it has changed. The newest version of every collection and every version with an approval are kept, also against `LIBRARY_MAX_ITEMS` and `LIBRARY_RETENTION_DAYS`. Project retention does not delete audit files; decide their retention separately.
 
+### Exporting and deleting a project
+
+Project administrators only. `GET /api/projects/<id>/export` returns members, policy, exceptions, reviews, findings, CI scans and stored collections as one JSON file (no keys or token secrets). Deletion has two steps: `POST .../deletion` starts a grace period of `PROJECT_DELETION_GRACE_DAYS` (default 7), `DELETE .../deletion` cancels it, and `POST .../deletion/purge` with `{"confirm":"<project id>"}` removes the project, its records, pending deliveries and tokens. The receipt states what was removed and what backups may still hold (`BACKUP_RETENTION_DAYS`, if you set it). This is not physical erasure: disk blocks, snapshots and backups keep data until they are destroyed. To block deletion and retention for a project, list its id in `PROJECT_LEGAL_HOLD`. Audit files are kept.
+
 ### What is encrypted
 
 With `LIBRARY_ENCRYPTION_KEY` set:
