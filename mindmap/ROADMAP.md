@@ -272,7 +272,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.14 | `v0.6.14` | F2 | Enhancement | Crash recovery and corruption tools | `0e333e6` |
 | V0.6.15 | `v0.6.15` | F2 | Chore, Docs | Restore and rotation failure drills | `b423939` |
 | V0.6.16 | `v0.6.16` | F3 | Docs, Security | Updated product threat model | `d6c1451` |
-| V0.6.17 | `v0.6.17` | F3 | Security, Chore | Authorization regression matrix | |
+| V0.6.17 | `v0.6.17` | F3 | Security, Chore | Authorization regression matrix | `9ee4cd7` |
 | V0.6.18 | `v0.6.18` | F3 | Security, Chore | Parser and rule fuzzing | |
 | V0.6.19 | `v0.6.19` | F3 | Security, Chore | Export injection and leakage corpus | |
 | V0.6.20 | `v0.6.20` | F3 | Security, Chore | HTTP and session abuse tests | |

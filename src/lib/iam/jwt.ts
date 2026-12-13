@@ -5,7 +5,8 @@ export const MAX_JWT_LENGTH = 16 * 1024
 const MAX_OCCURRENCES = 200
 const MAX_PER_VALUE = 5
 
-const JWT_PATTERN = /eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
+// A token does not start in the middle of a word; without that rule a long `eyJeyJ...` value takes quadratic time.
+const JWT_PATTERN = /(?<![A-Za-z0-9-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
 
 /** Claims that identify or describe a person. */
 export const PERSONAL_CLAIMS = [

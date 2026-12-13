@@ -1,3 +1,4 @@
+import { safeText } from '../safeText'
 import type { ParsedCollection, ParsedRequest } from '../parser'
 import { parseTemplatedJson } from '../jsonBody'
 import type { FindingSink } from './sink'
@@ -104,7 +105,7 @@ export function weakensMfa(value: unknown, depth = 0): string | null {
         entry === false &&
         name === 'enabled' &&
         /factor|mfa|otp|authenticator/i.test(
-          JSON.stringify(Object.keys(record)) + String(record.factorType ?? record.name ?? record.type ?? '')
+          JSON.stringify(Object.keys(record)) + safeText(record.factorType ?? record.name ?? record.type)
         )
       )
         return 'a factor is disabled'
@@ -114,7 +115,7 @@ export function weakensMfa(value: unknown, depth = 0): string | null {
         /^(?:state|status)$/.test(name) &&
         INACTIVE.test(entry) &&
         /mfa|factor|policy|conditional|guardian|otp|signon|authenticat/i.test(
-          JSON.stringify(Object.keys(record)) + String(record.type ?? record.name ?? '')
+          JSON.stringify(Object.keys(record)) + safeText(record.type ?? record.name)
         )
       )
         return `${key} is ${entry}`

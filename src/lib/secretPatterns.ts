@@ -150,7 +150,8 @@ const PLACEHOLDER_PREFIX = /^(demo|sample|example|fake|dummy|mock|placeholder|yo
 /** A literal value that plausibly holds a credential (not empty, not a variable, not a placeholder). */
 export function isLikelySecretValue(value: unknown): boolean {
   if (value === undefined || value === null) return false
-  const text = String(value).trim()
+  // An object in a secret field is judged by its JSON, so it is redacted rather than skipped; `String` can throw on one.
+  const text = (typeof value === 'object' ? JSON.stringify(value) : String(value)).trim()
   if (text.length < 4) return false
   if (hasVariableReference(text)) return false
   if (PLACEHOLDER_VALUE.test(text) || PLACEHOLDER_PREFIX.test(text)) return false
@@ -161,7 +162,7 @@ const AUTH_SCHEME = /^(Bearer|Basic|Token|Digest|Hawk|ApiKey|Api-Key|JWT|Negotia
 
 /** Masks a credential for display, keeping an auth scheme prefix and, for long values, the first characters. */
 export function maskSecret(value: string): string {
-  const text = String(value ?? '')
+  const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '')
   if (!text) return ''
   const scheme = text.match(AUTH_SCHEME)?.[0] ?? ''
   const secret = text.slice(scheme.length)

@@ -19,7 +19,8 @@ export interface ScriptSecret {
 const SET_CALL =
   /pm\.(?:environment|collectionVariables|globals|variables|iterationData)\.set\(\s*(['"`])([^'"`\n]+)\1\s*,\s*(['"`])([^'"`\n]*)\3/g
 const ASSIGNMENT = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(['"`])([^'"`\n]{6,})\2/g
-const PROPERTY = /['"]?([A-Za-z_$][\w$-]*)['"]?\s*:\s*(['"`])([^'"`\n]{6,})\2/g
+// A name starts at the start of a word; without that rule a long word with no colon takes quadratic time.
+const PROPERTY = /(?<![\w$-])['"]?([A-Za-z_$][\w$-]*)['"]?\s*:\s*(['"`])([^'"`\n]{6,})\2/g
 /** `{ key: 'Authorization', value: 'Bearer ...' }` as used by `pm.request.headers.add`, `pm.sendRequest` and auth helpers. */
 const KEY_THEN_VALUE = /\bkey\s*:\s*(['"`])([^'"`\n]{1,100})\1\s*,[^{}]{0,120}?\bvalue\s*:\s*(['"`])([^'"`\n]*)\3/g
 const VALUE_THEN_KEY = /\bvalue\s*:\s*(['"`])([^'"`\n]*)\1\s*,[^{}]{0,120}?\bkey\s*:\s*(['"`])([^'"`\n]{1,100})\3/g

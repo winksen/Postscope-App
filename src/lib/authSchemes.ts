@@ -1,3 +1,4 @@
+import { safeText } from './safeText'
 import type { PostmanAuth } from '../types/postman'
 
 export interface AuthEntry {
@@ -72,7 +73,7 @@ export function getAuthEntries(auth: PostmanAuth | undefined | null, rawType?: s
   if (Array.isArray(block)) {
     return block
       .filter((entry): entry is { key: unknown; value: unknown } => !!entry && typeof entry === 'object')
-      .map((entry) => ({ key: String(entry.key ?? ''), value: stringifyAuthValue(entry.value) }))
+      .map((entry) => ({ key: safeText(entry.key), value: stringifyAuthValue(entry.value) }))
       .filter((entry) => entry.key)
   }
   if (block && typeof block === 'object') {
@@ -89,5 +90,7 @@ function stringifyAuthValue(value: unknown): string {
 }
 
 export function secretFieldsFor(type: string): string[] {
-  return AUTH_SECRET_FIELDS[normalizeAuthType(type)] ?? []
+  // The type comes from the file: `constructor` or `__proto__` must not reach the object's prototype.
+  const key = normalizeAuthType(type)
+  return Object.prototype.hasOwnProperty.call(AUTH_SECRET_FIELDS, key) ? AUTH_SECRET_FIELDS[key] : []
 }

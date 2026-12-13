@@ -1,3 +1,4 @@
+import { safeText } from './safeText'
 import type { Finding, FindingEvidence } from './auditor'
 import { itemPointer } from './jsonPositions'
 import type { ParsedCollection, ParsedRequest } from './parser'
@@ -29,22 +30,9 @@ function indexOfKey(list: unknown, key: string, disabled: boolean): number {
   if (!Array.isArray(list)) return -1
   const wanted = key.trim().toLowerCase()
   const exact = list.findIndex(
-    (entry) =>
-      isRecord(entry) &&
-      String(entry.key ?? '')
-        .trim()
-        .toLowerCase() === wanted &&
-      (entry.disabled === true) === disabled
+    (entry) => isRecord(entry) && safeText(entry.key).trim().toLowerCase() === wanted && (entry.disabled === true) === disabled
   )
-  return exact !== -1
-    ? exact
-    : list.findIndex(
-        (entry) =>
-          isRecord(entry) &&
-          String(entry.key ?? '')
-            .trim()
-            .toLowerCase() === wanted
-      )
+  return exact !== -1 ? exact : list.findIndex((entry) => isRecord(entry) && safeText(entry.key).trim().toLowerCase() === wanted)
 }
 
 function eventIndex(events: unknown, listen: string, disabled: boolean): number {
