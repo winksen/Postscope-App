@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.39
+
+- Added the integration pilot protocol and an automated rehearsal of setup, gate and diagnostics
+- The pilots with real teams have not been run
+
 ## V0.5.38
 
 - Added postscope init and a /setup page that preview a CI job and policy file from platform, folder and gate
