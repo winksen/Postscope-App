@@ -50,6 +50,8 @@ export type AuditAction =
   | 'report.export'
   | 'evidence.export'
   | 'retention.prune'
+  | 'retention.set'
+  | 'retention.apply'
   | 'denied'
 
 export interface AuditEntry {

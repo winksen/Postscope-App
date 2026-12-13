@@ -137,3 +137,41 @@ test('storage, cache, retention and the audit log are scoped to the project', as
   assert.throws(() => withLibraryScope('../escape', async () => 1), /Invalid project id/)
   assert.equal((await call('/api/collections?project=..%2F..%2Fetc', 'alice@example.com')).status, 404, 'a path is not a project')
 })
+
+test('retention previews an exact list, keeps approved and latest versions and stays in its project', async () => {
+  const save = (name: string, url: string, collectionId?: string) =>
+    call(`/api/collections?project=${projectB}`, 'bob@example.com', { method: 'POST', body: { ...body(name, url), collectionId } })
+  const first = await save('api', 'https://one.example')
+  const second = await save('api', 'https://two.example', first.json.collectionId)
+  const third = await save('api', 'https://three.example', first.json.collectionId)
+  assert.equal(third.status, 201)
+  const other = await call(`/api/collections?project=${projectA}`, 'alice@example.com', { method: 'POST', body: body('A') })
+  assert.equal(
+    (
+      await call(`/api/collections/${second.json.id}/reviews?project=${projectB}`, 'bob@example.com', {
+        method: 'POST',
+        body: { decision: 'approve' },
+      })
+    ).status,
+    201
+  )
+  // A newer version after the approval: three is kept for its approval alone.
+  const fourth = await save('api', 'https://four.example', first.json.collectionId)
+  assert.equal(fourth.status, 201)
+  const { planRetention, applyRetention, parseRetentionPolicy } = await import('../server/retention')
+  const later = Date.now() + 10 * 86_400_000
+  const policy = parseRetentionPolicy({ versionDays: 1 })
+  const { setRetentionPolicy } = await import('../server/retention')
+  setRetentionPolicy(projectB, policy)
+  // The review was recorded while three was the newest, so the approval names revision three.
+  const plan = planRetention(projectB, later)
+  assert.deepEqual(plan.versions.sort(), [first.json.id, second.json.id].sort())
+  assert.ok(plan.protected.some((entry) => entry.id === third.json.id && entry.reason === 'approved evidence'))
+  await assert.rejects(() => applyRetention(projectB, 'stale', later), /Preview again/)
+  await applyRetention(projectB, plan.digest, later)
+  assert.equal((await call(`/api/collections/${first.json.id}?project=${projectB}`, 'bob@example.com')).status, 404)
+  assert.equal((await call(`/api/collections/${third.json.id}?project=${projectB}`, 'bob@example.com')).status, 200)
+  assert.equal((await call(`/api/collections/${other.json.id}?project=${projectA}`, 'alice@example.com')).status, 200)
+  assert.equal((await call(`/api/projects/${projectB}/retention/preview`, 'alice@example.com', { method: 'POST' })).status, 404)
+  assert.throws(() => parseRetentionPolicy({ versionDays: 0 }), /whole number/)
+})

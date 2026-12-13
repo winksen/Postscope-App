@@ -565,6 +565,10 @@ Each record is written to a temporary file, decrypted again and compared before 
 
 Losing the key means losing the encrypted records. Back the key up separately from the data volume.
 
+### Project retention
+
+A project administrator sets how long to keep CI scans, older collection versions and finished webhook deliveries (`PUT /api/projects/<id>/retention` with `scanDays`, `versionDays`, `deliveryDays`, or null to keep). Nothing is removed on a schedule: `POST .../retention/preview` returns the exact ids, what is kept and why, what remains, and a digest; `POST .../retention/apply` with that digest removes exactly that list, and is refused if it has changed. The newest version of every collection and every version with an approval are kept, also against `LIBRARY_MAX_ITEMS` and `LIBRARY_RETENTION_DAYS`. Project retention does not delete audit files; decide their retention separately.
+
 ### What is encrypted
 
 With `LIBRARY_ENCRYPTION_KEY` set:

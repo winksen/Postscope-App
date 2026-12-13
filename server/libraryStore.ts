@@ -1,3 +1,4 @@
+import { protectedRecords } from './retention'
 import { recordAudit } from './auditLog'
 import crypto from 'node:crypto'
 import { INPUT_LIMITS, jsonNestingDepth, utf8ByteLength } from '../src/lib/inputLimits'
@@ -538,7 +539,12 @@ async function pruneUnlocked(now = Date.now()): Promise<number> {
   const state = await loadCache()
   const sorted = [...state.items.values()].sort((a, b) => b.savedAt - a.savedAt)
   const cutoff = retentionDays > 0 ? now - retentionDays * 86_400_000 : -Infinity
-  const doomed = sorted.filter((item, index) => item.savedAt < cutoff || (maxItems > 0 && index >= maxItems))
+  // Inside a project, approved versions and the newest version of each collection outlive the library limits.
+  const project = scope.getStore()
+  const keep = project ? protectedRecords(project) : new Map()
+  const doomed = sorted.filter(
+    (item, index) => !keep.has(item.id.toLowerCase()) && (item.savedAt < cutoff || (maxItems > 0 && index >= maxItems))
+  )
 
   let removed = 0
   for (const item of doomed) {

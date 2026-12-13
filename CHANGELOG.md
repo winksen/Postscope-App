@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.12
+
+- Added per project retention for CI scans, older versions and webhook deliveries with a dry run that lists exact deletions
+- Changed library limits to keep approved versions and the newest version of each collection in a project
+
 ## V0.6.11
 
 - Added field encryption for finding notes, exception text, CI scan findings and queued webhook payloads

@@ -46,6 +46,7 @@ import { createServiceToken, listServiceTokens, revokeServiceToken, rotateServic
 import { guidanceFor, latestRotationStates, listRotations, recordRotation } from './rotationStore'
 import { buildTeamReport, teamReportMarkdown } from '../src/lib/teamReport'
 import { isReportProfile } from '../src/lib/reportPrivacy'
+import { applyRetention, getRetentionPolicy, planRetention, setRetentionPolicy } from './retention'
 import { parseOwnershipRules, type OwnershipRule } from '../src/lib/ownershipRules'
 import { isOverdue, ownerState } from '../src/lib/findingOwner'
 import { PolicyInvalidError, getProjectPolicy, projectPolicyHistory, setProjectPolicy } from './projectPolicy'
@@ -78,7 +79,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -141,6 +142,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2]?.startsWith('integrations')) return await handleIntegrations(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
+    if (projectId && match?.[2]?.startsWith('retention')) return await handleRetention(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'rotation') return await handleRotation(req, res, url, actor, projectId)
     if (projectId && match?.[2] === 'team-report') return await handleTeamReport(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('review-link/'))
@@ -213,6 +215,46 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     }
     throw error
   }
+}
+
+/**
+ * `GET/PUT /api/projects/:id/retention` (the project's limits), `POST .../retention/preview` (the exact list that would be
+ * removed) and `POST .../retention/apply {digest}` (removes that list). Reading needs policy.read, the rest policy.write.
+ */
+async function handleRetention(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  projectId: string,
+  which: string
+): Promise<boolean> {
+  const read = req.method === 'GET' || req.method === 'HEAD'
+  const allowed = which === 'retention' ? read || req.method === 'PUT' : req.method === 'POST'
+  if (!allowed) {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: which === 'retention' ? 'GET, HEAD, PUT' : 'POST' })
+    return true
+  }
+  await authorize(actor, projectId, read ? 'policy.read' : 'policy.write')
+  const record = (action: 'retention.set' | 'retention.apply', target: string) =>
+    recordAudit({ action, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  if (which === 'retention') {
+    if (read) sendJson(res, 200, getRetentionPolicy(projectId))
+    else {
+      const policy = setRetentionPolicy(projectId, await readJsonBody<unknown>(req, 1_000))
+      await record('retention.set', JSON.stringify(policy))
+      sendJson(res, 200, policy)
+    }
+    return true
+  }
+  if (which === 'retention/preview') {
+    sendJson(res, 200, planRetention(projectId))
+    return true
+  }
+  const body = await readJsonBody<{ digest?: unknown }>(req, 1_000)
+  const plan = await applyRetention(projectId, body?.digest)
+  await record('retention.apply', `scans=${plan.scans.length} versions=${plan.versions.length} deliveries=${plan.deliveries.length}`)
+  sendJson(res, 200, plan)
+  return true
 }
 
 /**
