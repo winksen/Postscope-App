@@ -1,8 +1,9 @@
 import type { Finding } from './auditor'
+import { requestIndex } from './lookupIndex'
 import type { ParsedRequest } from './parser'
 
 export function requestLabelById(id: string, requests: ParsedRequest[]): string {
-  const req = requests.find((r) => r.id === id)
+  const req = requestIndex(requests).get(id)
   if (!req) return id
   if (req.folderPath.length === 0) return req.name
   return `${req.folderPath.join(' / ')} / ${req.name}`

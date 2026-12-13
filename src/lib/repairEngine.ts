@@ -1,3 +1,4 @@
+import { affects } from './lookupIndex'
 import {
   AUTH_HEADER_SCHEME,
   SESSION_COOKIE,
@@ -395,7 +396,7 @@ function originSetForRequests(requests: ParsedRequest[]): string[] {
 }
 
 function firstAffectedRequest(finding: Finding, parsed: ParsedCollection): ParsedRequest | undefined {
-  return parsed.requests.find((request) => finding.affected.includes(request.id))
+  return parsed.requests.find((request) => affects(finding, request.id))
 }
 
 function headerSnippet(
@@ -451,7 +452,7 @@ function buildFixForFinding(rawJson: unknown, parsed: ParsedCollection, finding:
   }
 
   if (kind === 'hardcodedBaseUrl' || kind === 'environmentUrl') {
-    const targetRequests = parsed.requests.filter((request) => finding.affected.includes(request.id))
+    const targetRequests = parsed.requests.filter((request) => affects(finding, request.id))
     const targetOrigins = new Set(originSetForRequests(targetRequests))
     const originVariables = buildOriginVariableMap(parsed).filter((entry) => targetOrigins.has(entry.origin))
     const variableFor = (origin: string) => originVariables.find((entry) => entry.origin === origin)?.variable
@@ -582,7 +583,7 @@ function buildFixForFinding(rawJson: unknown, parsed: ParsedCollection, finding:
   if (kind === 'missingDescription') {
     const generatedDescriptions = Object.fromEntries(
       parsed.requests
-        .filter((request) => finding.affected.includes(request.id))
+        .filter((request) => affects(finding, request.id))
         .map((request) => [request.id, buildGeneratedDescription(request)])
     )
     return {
