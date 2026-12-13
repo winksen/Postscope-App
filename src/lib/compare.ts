@@ -208,13 +208,17 @@ function matchRequests(
   }
 
   const urlKey = (request: ParsedRequest) => `${request.method} ${normalizeRequestUrl(request.url)}`
-  const beforeGroups = new Map<string, ParsedRequest[]>()
-  for (const request of unmatchedBefore) beforeGroups.set(urlKey(request), [...(beforeGroups.get(urlKey(request)) ?? []), request])
-  const afterGroups = new Map<string, ParsedRequest[]>()
-  for (const request of after) {
-    if (usedAfter.has(request)) continue
-    afterGroups.set(urlKey(request), [...(afterGroups.get(urlKey(request)) ?? []), request])
+  // Appended in place: many requests sharing one URL must not copy the group on every addition.
+  const addTo = (groups: Map<string, ParsedRequest[]>, request: ParsedRequest) => {
+    const key = urlKey(request)
+    const group = groups.get(key)
+    if (group) group.push(request)
+    else groups.set(key, [request])
   }
+  const beforeGroups = new Map<string, ParsedRequest[]>()
+  for (const request of unmatchedBefore) addTo(beforeGroups, request)
+  const afterGroups = new Map<string, ParsedRequest[]>()
+  for (const request of after) if (!usedAfter.has(request)) addTo(afterGroups, request)
   const afterByRequestId = new Map(after.map((request) => [request.id, request]))
   const removed: ParsedRequest[] = []
   const ambiguous: Array<{ key: string; before: ParsedRequest[]; after: ParsedRequest[] }> = []
@@ -226,21 +230,22 @@ function matchRequests(
       continue
     }
     if (candidates.length === 0) {
-      removed.push(...group)
+      for (const request of group) removed.push(request)
       continue
     }
     // Several requests share this method and URL on at least one side: pair only what the caller mapped.
     const leftBefore: ParsedRequest[] = []
+    const inGroup = new Set(candidates)
     for (const request of group) {
       const target = mapping[request.id] === undefined ? undefined : afterByRequestId.get(mapping[request.id])
-      if (target && candidates.includes(target) && !usedAfter.has(target)) {
+      if (target && inGroup.has(target) && !usedAfter.has(target)) {
         usedAfter.add(target)
         matches.push({ before: request, after: target, matchedBy: 'mapping' })
       } else leftBefore.push(request)
     }
     const leftAfter = candidates.filter((request) => !usedAfter.has(request))
     if (leftBefore.length || leftAfter.length) ambiguous.push({ key, before: leftBefore, after: leftAfter })
-    removed.push(...leftBefore)
+    for (const request of leftBefore) removed.push(request)
   }
   const added = after.filter((request) => !usedAfter.has(request))
   return { matches, added, removed, ambiguous }
