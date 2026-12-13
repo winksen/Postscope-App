@@ -1,3 +1,4 @@
+import { withReference } from './errorReference'
 import { downloadTextFile } from './download'
 import { clearCollectionSession } from './collectionSession'
 import { getSelectedProject } from './teamProject'
@@ -84,8 +85,8 @@ export async function request(input: string, init: RequestInit = {}, timeoutMs =
 
 async function parseError(res: Response): Promise<string> {
   try {
-    const body = (await res.json()) as { error?: string }
-    return typeof body.error === 'string' ? body.error : res.statusText
+    const body = (await res.json()) as { error?: string; requestId?: string }
+    return typeof body.error === 'string' ? withReference(body.error, res.status, body.requestId) : res.statusText
   } catch {
     return res.statusText || 'Request failed'
   }

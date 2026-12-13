@@ -1,3 +1,4 @@
+import { withReference } from './errorReference'
 import { request, signInRequired } from './collectionLibrary'
 
 export type ProjectRole = 'viewer' | 'contributor' | 'reviewer' | 'admin'
@@ -33,10 +34,15 @@ export class ConflictError extends Error {
 
 async function json<T>(res: Response): Promise<T> {
   if (res.status === 401 && signInRequired.url) throw new SignInRequiredError(signInRequired.url)
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string; current?: ConflictError['current'] }
+  const body = (await res.json().catch(() => ({}))) as T & {
+    error?: string
+    code?: string
+    requestId?: string
+    current?: ConflictError['current']
+  }
   if (res.status === 409 && body.code === 'conflict')
     throw new ConflictError(body.error ?? 'Someone else changed this first.', body.current ?? {})
-  if (!res.ok) throw new Error(body.error ?? res.statusText)
+  if (!res.ok) throw new Error(withReference(body.error ?? res.statusText, res.status, body.requestId))
   return body
 }
 

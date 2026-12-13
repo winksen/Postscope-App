@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.25
+
+- Added stable error codes to failed API requests, with a request reference in the log and in server and upload size failures
+- Security fix: logged errors no longer quote parsed input or recognizable secrets
+
 ## V0.6.24
 
 - Added opt-in operational metrics at `GET /api/metrics`, protected by `METRICS_TOKEN`: requests, latency, jobs, delivery queue and storage, with no names or identifiers

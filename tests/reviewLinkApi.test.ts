@@ -108,7 +108,7 @@ test('every reason a link cannot be opened gives the same answer, with no title,
   const malformed = await link(project, 'not-an-id', 'view@example.com')
   for (const answer of [stranger, crossProject, missingRevision, missingProject, malformed]) {
     assert.equal(answer.status, 404)
-    assert.deepEqual(answer.json, { error: 'This review link is not available.' })
+    assert.deepEqual(answer.json, { code: 'not_found', error: 'This review link is not available.' })
   }
   const text = JSON.stringify([stranger.json, crossProject.json, missingRevision.json])
   assert.ok(

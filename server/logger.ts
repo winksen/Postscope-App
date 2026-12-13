@@ -1,3 +1,4 @@
+import { redactSecretsInText } from '../src/lib/secretPatterns'
 type Level = 'debug' | 'info' | 'warn' | 'error'
 
 const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
@@ -36,6 +37,10 @@ export const log = {
 }
 
 export function errorFields(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) return { error: error.message, ...(process.env.LOG_LEVEL === 'debug' ? { stack: error.stack } : {}) }
-  return { error: String(error) }
+  // A JSON parse error quotes its input, which here is imported content.
+  if (error instanceof SyntaxError) return { error: 'SyntaxError (input not logged)' }
+  const safe = (text: string) => redactSecretsInText(text, () => '[redacted]').slice(0, 2000)
+  if (error instanceof Error)
+    return { error: safe(error.message).slice(0, 300), ...(process.env.LOG_LEVEL === 'debug' ? { stack: safe(error.stack ?? '') } : {}) }
+  return { error: safe(String(error)).slice(0, 300) }
 }

@@ -35,9 +35,23 @@ export function createRequestHandler(options: PipelineOptions) {
 
     res.once('finish', () => recordRequest(url?.pathname ?? '', res.statusCode, (Date.now() - started) / 1000))
 
+    // Without an access log, a refused change still leaves the reference the person was given.
+    if (isApi && !isAccessLogEnabled() && req.method !== 'GET' && req.method !== 'HEAD') {
+      res.once('finish', () => {
+        if (res.statusCode >= 400)
+          log.info('request refused', {
+            requestId: res.getHeader('X-Request-Id'),
+            method: req.method,
+            path: url?.pathname,
+            status: res.statusCode,
+          })
+      })
+    }
+
     if (isAccessLogEnabled()) {
       res.once('finish', () => {
         log.info('request', {
+          requestId: res.getHeader('X-Request-Id'),
           method: req.method,
           path: url?.pathname ?? '?',
           status: res.statusCode,
@@ -125,7 +139,7 @@ export function createRequestHandler(options: PipelineOptions) {
       }
       serveStatic(req, res, options.distDir, url.pathname)
     } catch (error) {
-      log.error('Request failed', { path: url?.pathname, ...errorFields(error) })
+      log.error('Request failed', { requestId: res.getHeader('X-Request-Id'), path: url?.pathname, ...errorFields(error) })
       if (!res.headersSent) {
         if (isApi) sendJson(res, 500, { error: 'Unexpected server error.' })
         else {

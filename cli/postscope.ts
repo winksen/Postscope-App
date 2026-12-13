@@ -1677,4 +1677,14 @@ export async function mainAsync(argv: string[]): Promise<number> {
   return main(argv)
 }
 
-if (invokedDirectly) void mainAsync(process.argv.slice(2)).then((code) => (process.exitCode = code))
+if (invokedDirectly)
+  void mainAsync(process.argv.slice(2)).then(
+    (code) => (process.exitCode = code),
+    (error: unknown) => {
+      // The message may quote the input, so only the kind of error is printed.
+      process.stderr.write(
+        `PostScope: unexpected error (code internal, ${error instanceof Error ? error.name : typeof error}). Run again with the same input to reproduce it.\n`
+      )
+      process.exitCode = 2
+    }
+  )

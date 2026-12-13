@@ -7,7 +7,7 @@ import { cleanupTempFiles, flushLibraryWrites, libraryEncryptionStatus, pruneLib
 import { flushAuditLog } from './auditLog'
 import { startDeliveryWorker } from './deliveryWorker'
 import { recordJob } from './metrics'
-import { rateLimiter, sweepAuthFailures } from './security'
+import { rateLimiter, sweepAuthFailures, newRequestId } from './security'
 import { isUploadAllowed, getLoggingMode } from './loggingConfig'
 import {
   getAuditPolicy,
@@ -58,7 +58,7 @@ async function runMaintenance(): Promise<void> {
     recordJob('maintenance', 'ok')
   } catch (error) {
     recordJob('maintenance', 'failed')
-    log.warn('Maintenance task failed', errorFields(error))
+    log.warn('Maintenance task failed', { jobId: newRequestId(), ...errorFields(error) })
   }
 }
 
@@ -66,7 +66,9 @@ const maintenanceTimer = setInterval(() => void runMaintenance(), MAINTENANCE_IN
 maintenanceTimer.unref()
 
 /** Sends queued integration events (webhooks) while the operator has allowed any webhook host. */
-const stopDeliveryWorker = startDeliveryWorker(30_000, (error) => log.warn('Integration delivery pass failed', errorFields(error)))
+const stopDeliveryWorker = startDeliveryWorker(30_000, (error) =>
+  log.warn('Integration delivery pass failed', { jobId: newRequestId(), ...errorFields(error) })
+)
 
 function logStartupSummary(): void {
   const limits = getLibraryLimits()

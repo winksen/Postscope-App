@@ -1,3 +1,4 @@
+import { withErrorDetails } from './errorCodes'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export class HttpError extends Error {
@@ -13,7 +14,7 @@ export class HttpError extends Error {
 
 export function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   if (res.headersSent || res.writableEnded || res.destroyed) return
-  const payload = JSON.stringify(body)
+  const payload = JSON.stringify(withErrorDetails(status, body, res.getHeader('X-Request-Id')))
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
