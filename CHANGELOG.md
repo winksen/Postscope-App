@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.21
+
+- Security fix: updated `react-router` (denial of service, prototype pollution) and `cross-spawn` (command injection in build tooling)
+- Added `npm run audit:all` with owned, expiring exceptions, a runtime bill of materials in CI and workflow actions pinned by commit
+
 ## V0.6.20
 
 - Fixed slow requests living up to 30 seconds past their timeout by checking connections every 5 seconds

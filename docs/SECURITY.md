@@ -128,6 +128,10 @@ For any deployment with `LOGGING_MODE=hybrid` or `on`:
 - [ ] Monitor `GET /api/health` (liveness) and `GET /api/ready` (503 with reason codes when the key, the volume, free space, the audit trail or the metadata schema is not usable).
 - [ ] Run `npm run audit:deps` regularly and rebuild the image after dependency updates. The project's own CI fails on high severity advisories in runtime dependencies, runs CodeQL (security-extended queries) on every push and pull request and weekly, and Dependabot proposes npm, GitHub Actions and base image updates every week.
 
+### Dependencies and the image
+
+CI runs `npm run audit:deps` (runtime) and `npm run audit:all` (build tools too) and fails on a high or critical advisory. An exception goes in `docs/advisory-exceptions.json` as `{"id":"GHSA-...","owner":"...","reason":"...","expires":"YYYY-MM-DD"}` and stops working after that date. Workflow actions are pinned to full commits. The image holds no `node_modules`: the server and CLI are bundled from runtime dependencies only (tested), and CI publishes a CycloneDX list of those. The base image `node:24-alpine` is followed by tag through Dependabot and is not scanned by this repository; scan the built image with your own scanner.
+
 ## 5. Reporting a vulnerability
 
 Please open a private security advisory on the GitHub repository (Security → Report a vulnerability) rather than a public issue. Include reproduction steps and the affected version (`/api/config` → `appVersion`).

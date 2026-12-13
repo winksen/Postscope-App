@@ -1,7 +1,7 @@
 {
   "name": "postscope",
   "private": true,
-  "version": "0.6.20",
+  "version": "0.6.21",
   "type": "module",
   "bin": {
     "postscope": "dist-node/cli.js"
@@ -36,7 +36,8 @@
     "pack:seal": "tsx scripts/seal-pack.ts",
     "profile": "tsx scripts/profile.ts",
     "budgets": "tsx scripts/budgets.ts",
-    "drill:recovery": "tsx scripts/recoveryDrill.ts"
+    "drill:recovery": "tsx scripts/recoveryDrill.ts",
+    "audit:all": "node scripts/auditCheck.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
