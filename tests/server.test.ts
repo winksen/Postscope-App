@@ -422,7 +422,15 @@ test('library saves, opens and removals are written to an append-only audit log'
     assert.equal((await raw(`/api/collections/${meta.id}`, { method: 'DELETE', headers: forwarded })).status, 200)
     await flushAuditLog()
 
-    const files = fs.readdirSync(auditDir)
+    // Every change was preceded by an attempt line.
+    const attempts = fs.readdirSync(auditDir).find((name) => name.startsWith('attempts-')) as string
+    const methods = fs
+      .readFileSync(path.join(auditDir, attempts), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).method)
+    assert.deepEqual(methods, ['POST', 'DELETE'])
+    const files = fs.readdirSync(auditDir).filter((name) => name !== attempts)
     assert.equal(files.length, 1)
     assert.match(files[0], /^library-\d{4}-\d{2}\.jsonl$/)
     const entries = fs
@@ -590,4 +598,39 @@ test('team APIs need a resolved actor with a stable opaque id, and offline paths
   }
   assert.equal((await raw('/api/me')).status, 404, 'no team identity configured')
   assert.equal(JSON.parse((await raw('/api/config')).body).teamIdentity, false)
+})
+
+test('when the audit log cannot be written nothing is saved, opened or acknowledged', async () => {
+  const auditDir = path.join(dataDir, 'audit')
+  const saved = await postCollection({ ...sample, info: { name: 'Before the fault' } }, {}, 'Before the fault')
+  assert.equal(saved.status, 201)
+  const count = async () => (JSON.parse((await raw('/api/collections')).body) as { collections: unknown[] }).collections.length
+  const before = await count()
+  fs.rmSync(auditDir, { recursive: true, force: true })
+  // A file where the directory belongs: every write fails, as on a broken volume.
+  fs.writeFileSync(auditDir, '')
+  try {
+    assert.equal((await postCollection({ ...sample, info: { name: 'During the fault' } }, {}, 'During')).status, 503)
+    assert.equal(await count(), before)
+    const opened = await raw(`/api/collections/${JSON.parse(saved.body).id}`)
+    assert.equal(opened.status, 503)
+    assert.ok(!opened.body.includes('example.com'))
+    assert.equal((await raw(`/api/collections/${JSON.parse(saved.body).id}`, { method: 'DELETE' })).status, 503)
+    assert.equal(await count(), before)
+  } finally {
+    fs.rmSync(auditDir, { force: true })
+  }
+  assert.equal((await postCollection({ ...sample, info: { name: 'After the fault' } }, {}, 'After')).status, 201)
+})
+
+test('writing the same event again for one request keeps one line', async () => {
+  const { recordAudit, auditLogPath } = await import('../server/auditLog')
+  const entry = { action: 'save' as const, id: 'retry-test', ip: '127.0.0.1', requestId: 'req-retry' }
+  await recordAudit(entry)
+  await recordAudit(entry)
+  const lines = fs
+    .readFileSync(auditLogPath(), 'utf8')
+    .split('\n')
+    .filter((line) => line.includes('retry-test'))
+  assert.equal(lines.length, 1)
 })

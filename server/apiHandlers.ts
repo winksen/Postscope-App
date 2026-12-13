@@ -55,7 +55,7 @@ import { isPublicLandingEnabled } from './landingConfig'
 import { getLoggingMode, isLibraryVisible, isUploadAllowed } from './loggingConfig'
 import { HttpError, readJsonBody, sendJson } from './http'
 import { checkRateLimit, getClientIp, getProxyUser, isSameOriginRequest } from './security'
-import { recordAudit } from './auditLog'
+import { recordAudit, recordAuditAttempt } from './auditLog'
 import { readiness } from './readiness'
 import {
   getAuditPolicy,
@@ -268,6 +268,13 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         sendJson(res, 429, { error: 'Too many requests. Slow down and try again.' }, { 'Retry-After': String(retryAfter) })
         return true
       }
+      await recordAuditAttempt({
+        method: req.method ?? '',
+        path: url.pathname,
+        user: getProxyUser(req),
+        ip: getClientIp(req),
+        requestId: requestIdOf(res),
+      })
     }
 
     if (isReadMethod(req.method) && !id) {
@@ -332,7 +339,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       await authorize(actor, project, 'exception.decide')
       const body = await readJsonBody<{ decision?: unknown; note?: unknown }>(req, 10_000)
       const record = recordReview(project, recordId, body?.decision, actor.id, body?.note)
-      void recordAudit({
+      await recordAudit({
         action: 'review.decide',
         id: record.id,
         target: `${recordId}:${record.decision}`,
@@ -529,7 +536,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         repairProvenance(importer, latest.seq, body.planDigest as string | undefined),
         history.collectionId
       )
-      void recordAudit({
+      await recordAudit({
         action: 'save',
         id: meta.id,
         name: meta.name,
@@ -582,7 +589,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         sendJson(res, 404, { error: 'Collection not found' })
         return true
       }
-      void recordAudit({
+      await recordAudit({
         action: 'open',
         id: collection.id,
         name: collection.name,
@@ -631,7 +638,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
         const revision = recordRevision(project, meta, provenance, collectionId)
         Object.assign(meta, { revision: revision.seq, collectionId: revision.collectionId })
       }
-      void recordAudit({
+      await recordAudit({
         action: 'save',
         id: meta.id,
         name: meta.name,
@@ -658,7 +665,7 @@ async function runLibraryApi(req: IncomingMessage, res: ServerResponse, url: URL
       const removed = await deleteCollection(id)
       if (removed && currentLibraryProject()) forgetRevision(currentLibraryProject() as string, id.toLowerCase())
       if (removed)
-        void recordAudit({
+        await recordAudit({
           action: 'delete',
           id: id.toLowerCase(),
           name,

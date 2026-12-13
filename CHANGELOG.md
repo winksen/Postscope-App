@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.8
+
+- Security fix: a change or a stored collection open is no longer acknowledged when its audit entry cannot be written; the request gets 503
+- Added a durable attempt record before every change
+
 ## V0.6.7
 
 - Added CI budgets for first result, search, cancellation, repair preview, export and peak memory on three fixed cases

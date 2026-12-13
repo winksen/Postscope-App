@@ -3,11 +3,16 @@ import path from 'node:path'
 import { getAuditLogDir, isLibraryAuditLogEnabled } from './runtimeConfig'
 import { log } from './logger'
 import { currentLibraryProject } from './libraryStore'
+import { HttpError } from './http'
 
 /**
  * Append-only audit trail of who saved, opened and removed library collections: one JSON object per line in
  * `data/audit/library-YYYY-MM.jsonl`. Entries name the collection and the actor but never contain collection
- * content or credentials. A failure to write an entry is logged and does not block the request.
+ * content or credentials.
+ *
+ * Failure mode: fail closed. A change is preceded by an attempt line in `attempts-YYYY-MM.jsonl`, and every entry is
+ * flushed to disk before the request is answered. When either cannot be written the request gets 503, so no governed
+ * change is acknowledged, and no stored collection handed out, without a record.
  */
 export type AuditAction =
   | 'save'
@@ -58,7 +63,48 @@ export interface AuditEntry {
   actor?: string
 }
 
+export class AuditUnavailableError extends HttpError {
+  constructor() {
+    super(503, 'The audit log cannot be written, so the request was not completed. Try again once the operator has fixed it.')
+    this.name = 'AuditUnavailableError'
+  }
+}
+
 let queue: Promise<unknown> = Promise.resolve()
+/** Entries already written for a request, so a retry inside it keeps one event. */
+const written = new Set<string>()
+const WRITTEN_LIMIT = 1000
+
+async function appendDurably(file: string, line: string): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+  const handle = await fs.open(file, 'a', 0o600)
+  try {
+    await handle.appendFile(`${line}\n`, 'utf8')
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
+/** Writes are serialized; a failed one rejects for its caller and does not stop the next. */
+function enqueue(file: string, line: string): Promise<void> {
+  const write = queue.then(() => appendDurably(file, line))
+  queue = write.catch(() => undefined)
+  return write.catch((error: unknown) => {
+    log.error('Could not write the library audit log', { error: error instanceof Error ? error.message : String(error) })
+    throw new AuditUnavailableError()
+  })
+}
+
+/** Written before a change is made. It names who asked for what, never the request body. */
+export function recordAuditAttempt(
+  attempt: { method: string; path: string; user?: string | null; ip: string; requestId?: string },
+  now = new Date()
+): Promise<void> {
+  if (!isLibraryAuditLogEnabled()) return Promise.resolve()
+  const file = path.join(getAuditLogDir(), `attempts-${now.toISOString().slice(0, 7)}.jsonl`)
+  return enqueue(file, JSON.stringify({ ts: now.toISOString(), ...attempt, user: attempt.user ?? null }))
+}
 
 export function auditLogPath(date = new Date()): string {
   return path.join(getAuditLogDir(), `library-${date.toISOString().slice(0, 7)}.jsonl`)
@@ -81,17 +127,13 @@ export function recordAudit(entry: AuditEntry, now = new Date()): Promise<void> 
     ...(entry.role ? { role: entry.role } : {}),
     ...(entry.actor ? { actor: entry.actor } : {}),
   })
-  const write = queue.then(async () => {
-    try {
-      const file = auditLogPath(now)
-      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-      await fs.appendFile(file, `${line}\n`, { encoding: 'utf8', mode: 0o600, flag: 'a' })
-    } catch (error) {
-      log.warn('Could not write the library audit log', { error: error instanceof Error ? error.message : String(error) })
-    }
+  const key = entry.requestId ? [entry.requestId, entry.action, entry.id, entry.target].join('|') : null
+  if (key && written.has(key)) return Promise.resolve()
+  return enqueue(auditLogPath(now), line).then(() => {
+    if (!key) return
+    written.add(key)
+    if (written.size > WRITTEN_LIMIT) written.delete(written.values().next().value as string)
   })
-  queue = write
-  return write
 }
 
 /** Resolves once every queued audit entry has been written (graceful shutdown, tests). */

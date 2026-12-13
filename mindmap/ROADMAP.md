@@ -262,7 +262,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.4 | `v0.6.4` | F1 | Enhancement | Bounded batch CLI execution | `60d2c56` |
 | V0.6.5 | `v0.6.5` | F1 | Enhancement | Large report generation | `44e977c` |
 | V0.6.6 | `v0.6.6` | F1 | Enhancement | Stable baseline and comparison scaling | `744ed9e` |
-| V0.6.7 | `v0.6.7` | F1 | Chore | User-visible performance acceptance | |
+| V0.6.7 | `v0.6.7` | F1 | Chore | User-visible performance acceptance | `2191b9c` |
 | V0.6.8 | `v0.6.8` | F2 | Security, Enhancement | Durable audit event writes | |
 | V0.6.9 | `v0.6.9` | F2 | Enhancement | Complete audit coverage | |
 | V0.6.10 | `v0.6.10` | F2 | Security, Feature | Audit integrity and external export | |

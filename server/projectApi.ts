@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpError, readJsonBody, sendJson } from './http'
 import { actorId, requestActor, type Actor } from './identity'
-import { recordAudit } from './auditLog'
+import { recordAudit, recordAuditAttempt } from './auditLog'
 import { oidcSessions } from './oidc'
 import { getClientIp } from './security'
 import { teamIdentityActive } from './oidc'
@@ -96,6 +96,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
       sendJson(res, 403, { error: 'Cross-site request blocked.' })
       return true
     }
+    if (changes) await recordAuditAttempt({ method: req.method ?? '', path: url.pathname, user: actor.subject, ip: getClientIp(req) })
 
     if (isBootstrap) {
       if (req.method === 'GET' || req.method === 'HEAD') {
@@ -287,7 +288,7 @@ async function handleBaseline(
     const body = await readJsonBody<{ id?: unknown; decision?: unknown; note?: unknown }>(req, 10_000)
     if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
     const decided = decideProposal(projectId, body.id, body.decision, actor.id, role, body.note)
-    void recordAudit({
+    await recordAudit({
       action: 'baseline.decide',
       id: projectId,
       target: `${decided.id}:${decided.state}`,
@@ -309,7 +310,7 @@ async function handleBaseline(
   }
   await authorize(actor, projectId, 'collection.upload')
   const proposal = proposeBaseline(projectId, await readJsonBody<unknown>(req, 5_000_000), actor.id)
-  void recordAudit({
+  await recordAudit({
     action: 'baseline.propose',
     id: projectId,
     target: `${proposal.id}:${proposal.digest}`,
@@ -380,7 +381,7 @@ async function handleIngestTrust(req: IncomingMessage, res: ServerResponse, acto
   await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
   if (!read) {
     const binding = setBinding(projectId, await readJsonBody(req, 10_000), actor.id)
-    void recordAudit({
+    await recordAudit({
       action: 'ingest.trust.set',
       id: projectId,
       target: binding.repository,
@@ -413,7 +414,7 @@ async function handleIntegrations(
   const audit = (
     kind: 'integration.set' | 'integration.test' | 'integration.replay' | 'integration.rotate' | 'integration.pause' | 'integration.remove',
     target: string
-  ) => void recordAudit({ action: kind, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  ) => recordAudit({ action: kind, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
   if (!destination) {
     if (!read) {
       sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
@@ -426,13 +427,13 @@ async function handleIntegrations(
     if (req.method === 'PUT') {
       const body = await readJsonBody<Record<string, unknown>>(req, 10_000)
       const saved = saveDestination(projectId, { ...body, id: destination }, actor.id)
-      audit('integration.set', destination)
+      await audit('integration.set', destination)
       sendJson(res, 200, { destination: saved })
       return true
     }
     if (req.method === 'DELETE') {
       removeDestination(projectId, destination, actor.id)
-      audit('integration.remove', destination)
+      await audit('integration.remove', destination)
       sendJson(res, 200, { removed: destination })
       return true
     }
@@ -445,26 +446,26 @@ async function handleIntegrations(
   }
   if (action === 'test') {
     const result = await testDestination(projectId, destination, actor.id)
-    audit('integration.test', destination)
+    await audit('integration.test', destination)
     sendJson(res, 200, { test: result })
     return true
   }
   if (action === 'pause' || action === 'resume') {
     const updated = setPaused(projectId, destination, action === 'pause', actor.id)
-    audit('integration.pause', `${destination}:${action}`)
+    await audit('integration.pause', `${destination}:${action}`)
     sendJson(res, 200, { destination: updated })
     return true
   }
   if (action === 'replay') {
     const replayBody = await readJsonBody<{ eventId?: unknown }>(req, 1_000).catch(() => ({}) as { eventId?: unknown })
     const replayed = replayDead(projectId, destination, replayBody)
-    audit('integration.replay', `${destination}:${replayed.requeued}`)
+    await audit('integration.replay', `${destination}:${replayed.requeued}`)
     sendJson(res, 200, replayed)
     return true
   }
   const body = await readJsonBody<{ keyId?: unknown; expiresAt?: unknown }>(req, 2_000)
   const rotated = rotateKey(projectId, destination, body, actor.id)
-  audit('integration.rotate', destination)
+  await audit('integration.rotate', destination)
   sendJson(res, 200, { destination: rotated })
   return true
 }
@@ -556,7 +557,7 @@ async function handleIssues(req: IncomingMessage, res: ServerResponse, actor: Ac
     { repo: body.repo, workflowIds: body.workflowIds, previewDigest: body.previewDigest },
     actor.id
   )
-  void recordAudit({
+  await recordAudit({
     action: 'issue.publish',
     id: projectId,
     target: `${String(body.repo).slice(0, 100)}:${result.outcomes.length}`,
@@ -592,14 +593,14 @@ async function handleServiceTokens(req: IncomingMessage, res: ServerResponse, ur
   }
   await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
   const audit = (action: 'service_token.create' | 'service_token.rotate' | 'service_token.revoke', target: string) =>
-    void recordAudit({ action, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+    recordAudit({ action, id: projectId, target, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
   if (read) {
     sendJson(res, 200, { tokens: listServiceTokens(projectId) })
     return true
   }
   if (req.method === 'DELETE') {
     const revoked = revokeServiceToken(projectId, url.searchParams.get('id') ?? '', actor.id)
-    audit('service_token.revoke', revoked.id)
+    await audit('service_token.revoke', revoked.id)
     sendJson(res, 200, revoked)
     return true
   }
@@ -607,12 +608,12 @@ async function handleServiceTokens(req: IncomingMessage, res: ServerResponse, ur
   const rotate = url.searchParams.get('rotate')
   if (rotate) {
     const rotated = rotateServiceToken(projectId, rotate, actor.id, { graceHours: body?.graceHours, lifetimeDays: body?.lifetimeDays })
-    audit('service_token.rotate', `${rotated.previous.id}>${rotated.record.id}`)
+    await audit('service_token.rotate', `${rotated.previous.id}>${rotated.record.id}`)
     sendJson(res, 201, rotated, { 'Cache-Control': 'no-store' })
     return true
   }
   const created = createServiceToken(projectId, body, actor.id)
-  audit('service_token.create', created.record.id)
+  await audit('service_token.create', created.record.id)
   sendJson(res, 201, created, { 'Cache-Control': 'no-store' })
   return true
 }
@@ -643,7 +644,7 @@ async function handleRotation(req: IncomingMessage, res: ServerResponse, url: UR
     return true
   }
   const record = recordRotation(projectId, body.workflowId, body, actor.id)
-  void recordAudit({
+  await recordAudit({
     action: 'rotation.record',
     id: projectId,
     target: `${record.workflowId}:${record.state}`,
@@ -732,7 +733,7 @@ async function handleDecision(req: IncomingMessage, res: ServerResponse, actor: 
   const body = await readJsonBody<{ id?: unknown; decision?: unknown; note?: unknown }>(req, 10_000)
   if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
   const decided = decideException(projectId, body.id, body.decision, actor.id, body.note)
-  void recordAudit({
+  await recordAudit({
     action: 'exception.decide',
     id: projectId,
     target: `${decided.id}:${decided.state}`,
@@ -767,7 +768,7 @@ async function handleExceptions(req: IncomingMessage, res: ServerResponse, url: 
   const body = await readJsonBody<Record<string, unknown>>(req, 50_000)
   try {
     const created = requestException(projectId, body ?? {}, actor.id)
-    void recordAudit({
+    await recordAudit({
       action: 'exception.request',
       id: projectId,
       target: created.id,
@@ -800,7 +801,7 @@ async function handleBulk(req: IncomingMessage, res: ServerResponse, actor: Acto
   await authorize(actor, projectId, body?.dryRun === true ? 'collection.list' : 'collection.upload')
   const outcome = bulkTriage(projectId, body ?? {}, { subject: actor.subject, groups: actor.groups }, await membersOf(projectId), actor.id)
   if (!outcome.dryRun)
-    void recordAudit({
+    await recordAudit({
       action: 'bulk.triage',
       id: projectId,
       target: `applied:${outcome.applied};failed:${outcome.failed}`,
@@ -922,7 +923,7 @@ async function handlePolicyReview(
     await authorize(actor, projectId, body?.decision === 'withdraw' ? 'collection.upload' : 'exception.decide')
     if (typeof body?.id !== 'string') throw new ProjectError(400, 'id is required.')
     const result = decideDraft(projectId, body.id, body.decision, actor.id, body.note)
-    void recordAudit({
+    await recordAudit({
       action: 'policy.decide',
       id: projectId,
       target: `${result.draft.id}:${result.draft.state}`,
@@ -940,7 +941,7 @@ async function handlePolicyReview(
     if (!Number.isInteger(body?.version)) throw new ProjectError(400, 'version must be a whole number.')
     const token = ifMatch(req)
     const published = rollbackPolicy(projectId, body!.version as number, actor.id, token === undefined ? undefined : Number(token))
-    void recordAudit({
+    await recordAudit({
       action: 'policy.set',
       id: projectId,
       target: `version:${published.version}`,
@@ -1002,7 +1003,7 @@ async function handlePolicy(req: IncomingMessage, res: ServerResponse, actor: Ac
   const token = ifMatch(req)
   if (token !== undefined && !/^\d{1,9}$/.test(token)) throw new ProjectError(400, 'If-Match must be the policy version you were given.')
   const published = setProjectPolicy(projectId, body?.policy, actor.id, token === undefined ? undefined : Number(token))
-  void recordAudit({
+  await recordAudit({
     action: 'policy.set',
     id: projectId,
     target: `version:${published.version}`,
@@ -1029,7 +1030,7 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
   const read = req.method === 'GET' || req.method === 'HEAD'
   await authorize(actor, projectId, read ? 'membership.read' : 'membership.write')
   const audit = (action: 'member.set' | 'member.remove', target: string, role?: string) =>
-    void recordAudit({ action, id: projectId, target, role, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+    recordAudit({ action, id: projectId, target, role, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
   if (read) {
     const all = await membersOf(projectId)
     const members = all.map((m) => ({
@@ -1049,7 +1050,7 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
     const principal = principalOf(body ?? {})
     await setMembership(projectId, principal, role, actor.id, ifMatch(req))
     const token = membersToken(await membersOf(projectId))
-    audit('member.set', principal.type === 'group' ? `group:${principal.group}` : principal.subject, role)
+    await audit('member.set', principal.type === 'group' ? `group:${principal.group}` : principal.subject, role)
     sendJson(res, 200, { ok: true, token }, { ETag: etag(token) })
     return true
   }
@@ -1061,7 +1062,7 @@ async function handleMembers(req: IncomingMessage, res: ServerResponse, url: URL
     const removed = await removeMembership(projectId, principal, ifMatch(req))
     // Removing a person ends their sessions, so nothing they loaded stays usable and the next sign-in is evaluated afresh.
     if (removed && principal.type === 'user') oidcSessions().revokeSubject(principal.subject)
-    if (removed) audit('member.remove', principal.type === 'group' ? `group:${principal.group}` : principal.subject)
+    if (removed) await audit('member.remove', principal.type === 'group' ? `group:${principal.group}` : principal.subject)
     const token = membersToken(await membersOf(projectId))
     sendJson(res, removed ? 200 : 404, { ok: removed, token }, { ETag: etag(token) })
     return true

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpError, readJsonText, sendJson } from './http'
 import { MAX_INGEST_BYTES, validateScanIngest, type ScanIngest } from '../src/lib/scanIngest'
 import { IDEMPOTENCY_KEY, evaluateTrust } from '../src/lib/ciTrust'
-import { recordAudit } from './auditLog'
+import { AuditUnavailableError, recordAudit, recordAuditAttempt } from './auditLog'
 import { storeCiScan } from './ciScans'
 import { checkSignature, getBinding } from './ingestTrust'
 import { getProjectPolicy } from './projectPolicy'
@@ -70,6 +70,16 @@ async function readAndValidate(
 
 /** `GET /api/ingest/self`: lets a pipeline check its token before it uploads. It reveals the project id and the scopes of that token only. */
 export async function handleIngestApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  try {
+    return await ingestRoutes(req, res, url)
+  } catch (error) {
+    if (!(error instanceof AuditUnavailableError)) throw error
+    sendJson(res, error.status, { error: error.message })
+    return true
+  }
+}
+
+async function ingestRoutes(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (!url.pathname.startsWith(INGEST_PREFIX)) return false
   if (url.pathname === `${INGEST_PREFIX}self`) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -122,6 +132,7 @@ export async function handleIngestApi(req: IncomingMessage, res: ServerResponse,
       verdict.trust === 'verified'
         ? 'Signed with a key this project trusts, from the configured repository, branch and workflow, on a recent run.'
         : verdict.reasons.join(' ')
+    await recordAuditAttempt({ method: 'POST', path: url.pathname, user: `token:${token.tokenId}`, ip: getClientIp(req) })
     let stored: ReturnType<typeof storeCiScan>
     try {
       stored = storeCiScan(token.projectId, token.tokenId, key, parsed, { trust: verdict.trust, reason })
@@ -132,7 +143,7 @@ export async function handleIngestApi(req: IncomingMessage, res: ServerResponse,
       }
       throw error
     }
-    void recordAudit({
+    await recordAudit({
       action: 'ingest.scan',
       id: token.projectId,
       target: `${stored.scan.id}:${token.tokenId}`,
