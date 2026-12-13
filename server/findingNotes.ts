@@ -1,3 +1,4 @@
+import { openField, sealField } from './fieldCrypto'
 import { randomUUID } from 'node:crypto'
 import { NOTE_KINDS, NoteError, parseReference, sanitizeLabel, sanitizeNote, type NoteKind } from '../src/lib/remediationNote'
 import { ProjectError, metadataDatabase } from './projectStore'
@@ -32,8 +33,8 @@ const MAX_NOTES_PER_FINDING = 50
 const toNote = (row: Row): FindingNote => ({
   id: row.id,
   kind: row.kind as NoteKind,
-  ...(row.body ? { text: row.body } : {}),
-  ...(row.url ? { url: row.url } : {}),
+  ...(row.body ? { text: openField(row.body, 'finding_notes.body', row.id) } : {}),
+  ...(row.url ? { url: openField(row.url, 'finding_notes.url', row.id) } : {}),
   ...(row.label ? { label: row.label } : {}),
   redacted: row.redacted,
   author: row.author,
@@ -111,8 +112,8 @@ export function addNote(
       id,
       workflow,
       kind as string,
-      text ?? null,
-      url ?? null,
+      text ? sealField(text, 'finding_notes.body', id) : null,
+      url ? sealField(url, 'finding_notes.url', id) : null,
       label ?? null,
       redacted,
       author,

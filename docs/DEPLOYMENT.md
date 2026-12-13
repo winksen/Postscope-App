@@ -565,6 +565,19 @@ Each record is written to a temporary file, decrypted again and compared before 
 
 Losing the key means losing the encrypted records. Back the key up separately from the data volume.
 
+### What is encrypted
+
+With `LIBRARY_ENCRYPTION_KEY` set:
+
+| Data | Encrypted |
+|---|---|
+| Library records (collections) | yes |
+| Finding notes and links, exception reasons and decision notes, CI scan findings, queued webhook payloads | yes, per field |
+| Review and rotation records | no: the database keeps them immutable, so they cannot be rewritten |
+| Project, member and policy metadata, occurrence fingerprints, audit log | no |
+
+`library encrypt` encrypts older plain values and rewrites values sealed with a previous key, 200 database rows at a time; it can be stopped and run again. Keep the previous key in `LIBRARY_ENCRYPTION_KEY_PREVIOUS` until `library status` and a dry run show nothing left, and until no backup you keep needs it. Store keys and backups apart: a backup never holds a key, and its restore check covers library records only, not database fields. Encrypted volume storage covers what is not encrypted here.
+
 ### Audit log
 
 With the library enabled, every save, open and removal is appended to `DATA_DIR/audit/library-YYYY-MM.jsonl` (one file per month, mode `0600`):

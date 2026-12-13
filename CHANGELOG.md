@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.11
+
+- Added field encryption for finding notes, exception text, CI scan findings and queued webhook payloads
+- Extended library encrypt to rotate database fields in resumable batches
+
 ## V0.6.10
 
 - Added hash-chained incremental audit export and offline verification against a retained checkpoint

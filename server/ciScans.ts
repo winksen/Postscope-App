@@ -1,3 +1,4 @@
+import { openField, sealField } from './fieldCrypto'
 import { createHash, randomUUID } from 'node:crypto'
 import type { IngestFinding, ScanIngest } from '../src/lib/scanIngest'
 import type { CiTrust } from '../src/lib/ciTrust'
@@ -47,7 +48,7 @@ const toSummary = (row: Row): CiScanSummary => {
     receivedAt: row.received_at,
     tokenId: row.token_id,
     ...stored,
-    findings: counts(JSON.parse(row.findings) as IngestFinding[]),
+    findings: counts(JSON.parse(openField(row.findings, 'ci_scans.findings', row.id)) as IngestFinding[]),
   }
 }
 
@@ -88,7 +89,7 @@ export function storeCiScan(
       verdict.trust,
       verdict.reason,
       JSON.stringify(summary),
-      JSON.stringify(findings),
+      sealField(JSON.stringify(findings), 'ci_scans.findings', id),
       now
     )
     tx.run(

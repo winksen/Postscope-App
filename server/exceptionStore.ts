@@ -1,3 +1,4 @@
+import { openField, sealField } from './fieldCrypto'
 import { randomUUID } from 'node:crypto'
 import { EXCEPTION_STATES, validateExceptionRequest, type ExceptionRequestInput, type ExceptionState } from '../src/lib/exceptionRequest'
 import type { FindingStatus } from '../src/lib/findingLifecycle'
@@ -46,14 +47,14 @@ function toException(tx: Tx, row: Row): FindingException {
   return {
     id: row.id,
     state: row.state as ExceptionState,
-    justification: row.justification,
+    justification: openField(row.justification, 'finding_exceptions.justification', row.id),
     expires: row.expires,
     attachments: JSON.parse(row.attachments) as string[],
     requestedBy: row.requested_by,
     requestedAt: row.requested_at,
     ...(row.decided_by ? { decidedBy: row.decided_by } : {}),
     ...(row.decided_at !== null ? { decidedAt: row.decided_at } : {}),
-    ...(row.decision_note ? { decisionNote: row.decision_note } : {}),
+    ...(row.decision_note ? { decisionNote: openField(row.decision_note, 'finding_exceptions.decision_note', row.id) } : {}),
     workflowIds: tx
       .all<{ workflow_id: string }>('SELECT workflow_id FROM finding_exception_scope WHERE exception_id = ? ORDER BY workflow_id', row.id)
       .map((r) => r.workflow_id),
@@ -95,7 +96,7 @@ export function requestException(projectId: string, input: ExceptionRequestInput
       id,
       projectId,
       'requested',
-      request.justification,
+      sealField(request.justification, 'finding_exceptions.justification', id),
       request.expires,
       JSON.stringify(request.attachments),
       by,
@@ -211,7 +212,7 @@ export function decideException(
       state,
       by,
       now,
-      note ?? null,
+      note === undefined || note === null ? null : sealField(note, 'finding_exceptions.decision_note', id),
       id
     )
     return toException(tx, tx.get<Row>('SELECT * FROM finding_exceptions WHERE id = ?', id) as Row)

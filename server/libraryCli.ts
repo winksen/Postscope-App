@@ -17,7 +17,8 @@ import { exportAudit, readCheckpoint, verifyAuditExport } from './auditExport'
 import { BackupError, createBackup, restoreBackup, verifyBackup } from './backup'
 import { libraryStatus, migrateLibrary } from './libraryMaintenance'
 import { migrateLegacyLibrary } from './libraryMigration'
-import { resetProjectStore } from './projectStore'
+import { metadataDatabase, resetProjectStore } from './projectStore'
+import { resealFields } from './fieldCrypto'
 
 const HELP = `PostScope library maintenance
 
@@ -122,6 +123,10 @@ export async function main(argv: string[]): Promise<number> {
       `${dryRun ? 'Dry run: ' : ''}${report.scanned} record(s) scanned, ${report.encrypted} ${dryRun ? 'to encrypt' : 'encrypted'}, ${report.rotated} ${dryRun ? 'to rewrite' : 'rewritten'} with the current key, ${report.alreadyCurrent} already current, ${report.failed.length} failed\n`
     )
     for (const failure of report.failed) process.stderr.write(`  ${failure.id}: ${failure.reason}\n`)
+    const fields = resealFields(metadataDatabase(), { dryRun })
+    process.stdout.write(
+      `${dryRun ? 'Dry run: ' : ''}${fields} database field(s) ${dryRun ? 'to encrypt or rewrite' : 'encrypted or rewritten'}\n`
+    )
     if (!dryRun && (report.encrypted || report.rotated)) process.stdout.write('Restart the server so it reloads the library.\n')
     return report.failed.length ? 1 : 0
   }

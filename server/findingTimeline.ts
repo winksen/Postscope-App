@@ -1,3 +1,4 @@
+import { openField } from './fieldCrypto'
 import { describeOwner, sortTimeline, type TimelineEntry } from '../src/lib/findingTimeline'
 import { ProjectError, metadataDatabase } from './projectStore'
 
@@ -84,6 +85,7 @@ export function findingTimeline(projectId: string, recordId: string, workflow: s
       created_at: number
       removed_at: number | null
       removed_by: string | null
+      id: string
     }>('SELECT * FROM finding_notes WHERE workflow_id = ? ORDER BY created_at', workflow)) {
       const type = row.kind === 'reference' ? 'reference' : row.kind === 'rationale' ? 'rationale' : 'note'
       entries.push({
@@ -94,8 +96,8 @@ export function findingTimeline(projectId: string, recordId: string, workflow: s
         summary:
           row.kind === 'reference'
             ? `Linked ${row.label ?? 'a tracker item'}`
-            : `${row.kind === 'rationale' ? 'Rationale' : 'Note'}: ${row.body ?? ''}`,
-        ...(row.url ? { url: row.url } : {}),
+            : `${row.kind === 'rationale' ? 'Rationale' : 'Note'}: ${row.body ? openField(row.body, 'finding_notes.body', row.id) : ''}`,
+        ...(row.url ? { url: openField(row.url, 'finding_notes.url', row.id) } : {}),
       })
       if (row.removed_at !== null)
         entries.push({

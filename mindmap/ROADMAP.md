@@ -265,7 +265,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.7 | `v0.6.7` | F1 | Chore | User-visible performance acceptance | `2191b9c` |
 | V0.6.8 | `v0.6.8` | F2 | Security, Enhancement | Durable audit event writes | `97e458b` |
 | V0.6.9 | `v0.6.9` | F2 | Enhancement | Complete audit coverage | `f50cde9` |
-| V0.6.10 | `v0.6.10` | F2 | Security, Feature | Audit integrity and external export | |
+| V0.6.10 | `v0.6.10` | F2 | Security, Feature | Audit integrity and external export | `70a1447` |
 | V0.6.11 | `v0.6.11` | F2 | Security, Enhancement | Encryption coverage and key rotation | |
 | V0.6.12 | `v0.6.12` | F2 | Feature | Project retention policies | |
 | V0.6.13 | `v0.6.13` | F2 | Security, Feature | Deletion and data export lifecycle | |

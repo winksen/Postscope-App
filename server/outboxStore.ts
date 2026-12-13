@@ -1,3 +1,4 @@
+import { openField, sealField } from './fieldCrypto'
 import { randomUUID } from 'node:crypto'
 import { parseEvent, type IntegrationEvent, serializeEvent } from '../src/lib/integrationEvents'
 import { classifyAttempt, nextAfter, OUTBOX_LIMITS, shortReason, type DeliveryAttempt, type OutboxState } from '../src/lib/outboxPolicy'
@@ -112,7 +113,7 @@ export function enqueueEvent(
     input.destination,
     input.event.eventId,
     input.event.type,
-    payload,
+    sealField(payload, 'outbox.payload', id),
     now,
     now,
     now
@@ -156,7 +157,7 @@ export function claimDue(store: MetadataStore, now: number = Date.now(), limit =
       )
       claimed.push({
         ...view({ ...row, state: 'delivering', attempts: row.attempts + 1 }),
-        payload: row.payload,
+        payload: openField(row.payload, 'outbox.payload', row.id),
         idempotencyKey: row.event_id,
       })
     }
