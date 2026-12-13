@@ -270,7 +270,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.12 | `v0.6.12` | F2 | Feature | Project retention policies | `34b8efe` |
 | V0.6.13 | `v0.6.13` | F2 | Security, Feature | Deletion and data export lifecycle | `fdf30ba` |
 | V0.6.14 | `v0.6.14` | F2 | Enhancement | Crash recovery and corruption tools | `0e333e6` |
-| V0.6.15 | `v0.6.15` | F2 | Chore, Docs | Restore and rotation failure drills | |
+| V0.6.15 | `v0.6.15` | F2 | Chore, Docs | Restore and rotation failure drills | `b423939` |
 | V0.6.16 | `v0.6.16` | F3 | Docs, Security | Updated product threat model | |
 | V0.6.17 | `v0.6.17` | F3 | Security, Chore | Authorization regression matrix | |
 | V0.6.18 | `v0.6.18` | F3 | Security, Chore | Parser and rule fuzzing | |
