@@ -573,6 +573,10 @@ A project administrator sets how long to keep CI scans, older collection version
 
 Project administrators only. `GET /api/projects/<id>/export` returns members, policy, exceptions, reviews, findings, CI scans and stored collections as one JSON file (no keys or token secrets). Deletion has two steps: `POST .../deletion` starts a grace period of `PROJECT_DELETION_GRACE_DAYS` (default 7), `DELETE .../deletion` cancels it, and `POST .../deletion/purge` with `{"confirm":"<project id>"}` removes the project, its records, pending deliveries and tokens. The receipt states what was removed and what backups may still hold (`BACKUP_RETENTION_DAYS`, if you set it). This is not physical erasure: disk blocks, snapshots and backups keep data until they are destroyed. To block deletion and retention for a project, list its id in `PROJECT_LEGAL_HOLD`. Audit files are kept.
 
+### Checking the store
+
+`node dist-node/library.js check` compares the database with the record files and lists corrupt records, records sealed with a key that is not configured, versions whose record is missing, records no version refers to, and database damage. It changes nothing. `check --quarantine` moves only corrupt files to `library/quarantine/`, where they can be inspected or restored; rows that point at a missing record are kept, since they are the trace of what was lost. Stop the service first, and restore from a backup to get a lost record back.
+
 ### What is encrypted
 
 With `LIBRARY_ENCRYPTION_KEY` set:

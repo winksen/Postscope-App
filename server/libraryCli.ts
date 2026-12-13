@@ -18,6 +18,7 @@ import { BackupError, createBackup, restoreBackup, verifyBackup } from './backup
 import { libraryStatus, migrateLibrary } from './libraryMaintenance'
 import { migrateLegacyLibrary } from './libraryMigration'
 import { metadataDatabase, resetProjectStore } from './projectStore'
+import { checkIntegrity } from './integrity'
 import { resealFields } from './fieldCrypto'
 
 const HELP = `PostScope library maintenance
@@ -38,6 +39,8 @@ Usage: library <status | encrypt | migrate | backup | verify | restore> [--dry-r
 
   audit-export  Append a hash-chained segment of new audit events to a folder (--out <folder>).
   audit-verify  Check such a folder (audit-verify <folder> [--checkpoint <retained checkpoint.json>]); works without the server.
+
+  check      Compare the metadata with the record files (--quarantine moves damaged files aside; nothing is deleted).
 
 Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
@@ -76,6 +79,22 @@ export async function main(argv: string[]): Promise<number> {
     const problems = await verifyAuditExport(path.resolve(rest[0]), retained)
     process.stdout.write(problems.length ? `${problems.join('\n')}\n` : 'The audit export is intact.\n')
     return problems.length ? 1 : 0
+  }
+
+  if (command === 'check') {
+    if (rest.some((arg) => arg !== '--quarantine')) {
+      process.stderr.write(HELP)
+      return 2
+    }
+    const state = getLibraryEncryption()
+    const keys = state.enabled && 'keys' in state ? state.keys : null
+    const report = await checkIntegrity(dir, keys, { quarantine: rest.includes('--quarantine') })
+    for (const finding of report.findings)
+      process.stdout.write(`${finding.kind} ${finding.project ?? 'library'} ${finding.id}: ${finding.detail}\n`)
+    process.stdout.write(
+      `${report.checked} record(s) checked, ${report.findings.length} problem(s), ${report.quarantined.length} quarantined\n`
+    )
+    return report.findings.length ? 1 : 0
   }
 
   if (command === 'status') {
