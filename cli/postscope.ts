@@ -23,6 +23,7 @@ import {
 import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
 import { resolveWithOverlays, explanationLines } from '../src/lib/policyOverlay'
+import { diagnose, diagnosticLine, type Diagnostic } from './diagnostics'
 import { loadOverlays } from './policyOverlays'
 import { loadTeamRules, type TeamRuleResult } from './teamRules'
 import { expandInputs, findSiblingEnvironments } from './inputs'
@@ -905,6 +906,26 @@ function runPolicy(argv: string[]): number {
   }
 }
 
+/** `postscope diagnostics`: one `file:line:column: severity RULE: message` line per problem, for editor tasks. */
+function runDiagnostics(argv: string[]): number {
+  try {
+    const json = argv.includes('--json')
+    const inputs = argv.filter((arg) => arg !== '--json')
+    if (!inputs.length || inputs.some((arg) => arg.startsWith('-')))
+      throw new UsageError('Usage: postscope diagnostics [--json] <collection.json | openapi.yaml | bruno folder ...>')
+    const found: Diagnostic[] = inputs.flatMap((input) => {
+      const file = discoverConfig(input)
+      const config = file ? loadProjectConfig(file) : undefined
+      return diagnose(input, effectivePolicy({ audit: {} }, config, file).audit)
+    })
+    process.stdout.write(json ? `${JSON.stringify(found, null, 2)}\n` : found.map((d) => `${diagnosticLine(d)}\n`).join(''))
+    return found.some((d) => d.severity === 'error') ? 1 : 0
+  } catch (error) {
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`)
+    return 2
+  }
+}
+
 const SUMMARIZE_HELP = `PostScope summarize: write a pull request summary from a JSON report that another job uploaded.
 
 Usage: postscope summarize <report.json> [--output <file>] [--max-findings <1-50>]
@@ -1444,6 +1465,7 @@ export function main(argv: string[]): number {
   if (argv[0] === 'doctor') return runDoctor(argv.slice(1))
   if (argv[0] === 'summarize') return runSummarize(argv.slice(1))
   if (argv[0] === 'policy') return runPolicy(argv.slice(1))
+  if (argv[0] === 'diagnostics') return runDiagnostics(argv.slice(1))
   if (argv[0] === 'repair') return runRepair(argv.slice(1), appVersion)
   let options: ReturnType<typeof parseArgs>
   try {

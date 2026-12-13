@@ -359,6 +359,10 @@ A repository pins reviewed rule packs by digest. The CLI runs them with the proj
 
 A project can extend shared policy files. Minimums from the deployment and overlays only add up, and `postscope policy explain` shows the source of each setting.
 
+### Editor diagnostics
+
+`postscope diagnostics` prints one line per problem so an editor task can open the file at the right line.
+
 ## 7. Privacy and security guarantees (user view)
 
 - In `off` mode (default) collections never leave the browser.
