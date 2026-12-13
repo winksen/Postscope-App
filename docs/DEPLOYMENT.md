@@ -573,7 +573,7 @@ With the library enabled, every save, open and removal is appended to `DATA_DIR/
 {"ts":"2026-10-15T08:30:00.000Z","action":"save","id":"...","name":"Payments API","user":"alice@example.com","ip":"203.0.113.9","requestId":"...","redactedCount":2}
 ```
 
-Entries name the collection and the actor but never contain collection content. Listing the library is not logged. Writes are flushed to disk before the request is answered and the failure mode is closed: every change is first noted in `audit/attempts-YYYY-MM.jsonl` (who, method and path, never the body), and when either file cannot be written the request gets `503`. No change is acknowledged and no stored collection is handed out without a record. A change whose closing entry fails after the data was written is answered with `503` and remains attributable through its attempt line.
+Entries name the collection and the actor but never contain collection content. Also recorded: project creation and setup, membership, policy, ownership, webhook, preference and trust changes, approvals and review decisions, team report and evidence exports, removals by retention, and refused actions (`denied`, with the action that was refused). Listing the library is not logged. Writes are flushed to disk before the request is answered and the failure mode is closed: every change is first noted in `audit/attempts-YYYY-MM.jsonl` (who, method and path, never the body), and when either file cannot be written the request gets `503`. No change is acknowledged and no stored collection is handed out without a record. A change whose closing entry fails after the data was written is answered with `503` and remains attributable through its attempt line.
 
 ## Reverse Proxy And Internal Access
 

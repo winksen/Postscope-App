@@ -121,6 +121,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
         return true
       }
       await claimBootstrap(actor)
+      await recordAudit({ action: 'org.bootstrap', id: 'organization', actor: actor.id, user: actor.subject, ip: getClientIp(req) })
       sendJson(res, 201, { ok: true })
       return true
     }
@@ -165,6 +166,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
         }
         const body = await readJsonBody<{ name?: unknown }>(req, 10_000)
         const project = await createProject(actor, body?.name)
+        await recordAudit({ action: 'project.create', id: project.id, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
         sendJson(res, 201, { id: project.id, name: project.name, role: 'admin', createdAt: project.createdAt })
         return true
       }
@@ -248,6 +250,14 @@ async function handleOwnership(
     const token = ifMatch(req)
     if (token !== undefined && !/^\d{1,9}$/.test(token)) throw new ProjectError(400, 'If-Match must be the rules version you were given.')
     const stored = setOwnershipRules(projectId, rulesFrom(body), actor.id, token === undefined ? undefined : Number(token))
+    await recordAudit({
+      action: 'ownership.set',
+      id: projectId,
+      target: String(stored.version),
+      actor: actor.id,
+      user: actor.subject,
+      ip: getClientIp(req),
+    })
     sendJson(res, 200, stored, { ETag: etag(stored.version) })
     return true
   }
@@ -263,7 +273,9 @@ async function handleOwnership(
     sendJson(res, 200, previewProjectOwnership(projectId, rules))
     return true
   }
-  sendJson(res, 200, applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id))
+  const applied = applyProjectOwnership(projectId, rules, await membersOf(projectId), actor.id)
+  await recordAudit({ action: 'ownership.apply', id: projectId, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  sendJson(res, 200, applied)
   return true
 }
 
@@ -364,7 +376,9 @@ async function handleEvidence(req: IncomingMessage, res: ServerResponse, actor: 
   }
   await authorize(actor, projectId, 'collection.list')
   sweepExpired(projectId)
-  sendJson(res, 200, decisionEvidence(projectId))
+  const evidence = decisionEvidence(projectId)
+  await recordAudit({ action: 'evidence.export', id: projectId, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+  sendJson(res, 200, evidence)
   return true
 }
 
@@ -495,6 +509,7 @@ async function handleNotificationSettings(
       }
       const body = await readJsonBody<{ types?: unknown }>(req, 5_000)
       setWebhookTypes(projectId, body.types, actor.id)
+      await recordAudit({ action: 'webhooks.set', id: projectId, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
     }
     sendJson(res, 200, { types: getWebhookTypes(projectId) })
     return true
@@ -505,7 +520,10 @@ async function handleNotificationSettings(
       sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, PUT' })
       return true
     }
-    if (!read) setPreferences(projectId, actor.id, await readJsonBody(req, 5_000))
+    if (!read) {
+      setPreferences(projectId, actor.id, await readJsonBody(req, 5_000))
+      await recordAudit({ action: 'preferences.set', id: projectId, actor: actor.id, user: actor.subject, ip: getClientIp(req) })
+    }
     sendJson(res, 200, getPreferences(projectId, actor.id))
     return true
   }
@@ -696,6 +714,14 @@ async function handleTeamReport(req: IncomingMessage, res: ServerResponse, url: 
     gate,
     generatedAt: new Date(),
     privacy,
+  })
+  await recordAudit({
+    action: 'report.export',
+    id: projectId,
+    target: `${recordId}:${profileParam}:${format}`,
+    actor: actor.id,
+    user: actor.subject,
+    ip: getClientIp(req),
   })
   if (format === 'markdown') {
     res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })

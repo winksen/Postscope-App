@@ -1,3 +1,4 @@
+import { recordAudit } from './auditLog'
 import type { Actor } from './identity'
 import { ProjectError, loadedProjectCount, roleIn, type ProjectRole } from './projectStore'
 
@@ -57,6 +58,11 @@ export function can(role: ProjectRole | null, action: Action): boolean {
 export async function authorize(actor: Actor, projectId: string | null, action: Action): Promise<ProjectRole> {
   if (!projectId) throw new ProjectError(400, 'A project is required.')
   const role = await roleIn(actor, projectId)
+  // A refusal stays a refusal when it cannot be recorded; the failure is logged by the audit writer.
+  if (!role || !can(role, action))
+    await recordAudit({ action: 'denied', id: projectId.slice(0, 64), target: action, actor: actor.id, user: actor.subject, ip: '' }).catch(
+      () => undefined
+    )
   if (!role) throw new ProjectError(404, 'Project not found')
   if (!can(role, action)) throw new ProjectError(403, 'Your role in this project does not allow this action.')
   return role

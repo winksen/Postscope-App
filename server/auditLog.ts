@@ -41,6 +41,16 @@ export type AuditAction =
   | 'integration.pause'
   | 'integration.remove'
   | 'issue.publish'
+  | 'org.bootstrap'
+  | 'project.create'
+  | 'ownership.set'
+  | 'ownership.apply'
+  | 'webhooks.set'
+  | 'preferences.set'
+  | 'report.export'
+  | 'evidence.export'
+  | 'retention.prune'
+  | 'denied'
 
 export interface AuditEntry {
   action: AuditAction

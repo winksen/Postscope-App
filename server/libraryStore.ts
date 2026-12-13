@@ -1,3 +1,4 @@
+import { recordAudit } from './auditLog'
 import crypto from 'node:crypto'
 import { INPUT_LIMITS, jsonNestingDepth, utf8ByteLength } from '../src/lib/inputLimits'
 import fs from 'node:fs/promises'
@@ -542,6 +543,8 @@ async function pruneUnlocked(now = Date.now()): Promise<number> {
   let removed = 0
   for (const item of doomed) {
     try {
+      // Recorded first: a record is not removed when its removal cannot be recorded.
+      await recordAudit({ action: 'retention.prune', id: item.id, actor: 'system', ip: '' })
       await fs.unlink(collectionPath(state.dir, item.id))
       state.items.delete(item.id.toLowerCase())
       removed += 1
