@@ -47,3 +47,6 @@ data/
 test-results/
 playwright-report/
 visual/__screenshots__/
+
+# Secret files of the production Compose profile
+deploy/secrets/

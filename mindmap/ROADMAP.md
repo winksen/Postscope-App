@@ -287,7 +287,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.29 | `v0.6.29` | F4 | Feature | Portfolio ownership and freshness view | `45dfe3b` |
 | V0.6.30 | `v0.6.30` | F4 | Enhancement | Notification and queue health | `3558878` |
 | V0.6.31 | `v0.6.31` | F4 | Docs, Chore | Operational service objectives | `799d326` |
-| V0.6.32 | `v0.6.32` | F5 | Security, Enhancement | Single-writer storage protection | |
+| V0.6.32 | `v0.6.32` | F5 | Security, Enhancement | Single-writer storage protection | `08ff466` |
 | V0.6.33 | `v0.6.33` | F5 | Enhancement, Docs | Production Compose deployment | |
 | V0.6.34 | `v0.6.34` | F5 | Feature, Docs | Single-replica Kubernetes deployment | |
 | V0.6.35 | `v0.6.35` | F5 | Chore, Docs | Offline deployment verification | |

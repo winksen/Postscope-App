@@ -19,6 +19,7 @@ const versions = [
   { source: 'package-lock.json (root package)', version: lock.packages?.['']?.version ?? null },
   firstMatch('Dockerfile', /^ARG APP_VERSION=(\S+)/m, 'Dockerfile ARG APP_VERSION'),
   firstMatch('compose.yaml', /POSTSCOPE_VERSION:-([^}\s]+)\}/, 'compose.yaml POSTSCOPE_VERSION default'),
+  firstMatch('deploy/compose.prod.yaml', /POSTSCOPE_VERSION:-([^}\s]+)\}/, 'deploy/compose.prod.yaml POSTSCOPE_VERSION default'),
   firstMatch('CHANGELOG.md', /^## (?:Update )?V?(\d+\.\d+\.\d+)/m, 'CHANGELOG.md newest heading'),
 ]
 

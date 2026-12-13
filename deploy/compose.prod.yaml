@@ -1,0 +1,65 @@
+# Hardened profile for a team deployment. From the repository root:
+#   docker compose -f deploy/compose.prod.yaml up -d --build
+# Secrets are files in deploy/secrets/ (not committed): basic_auth_password and library_key.
+name: postscope
+services:
+  postscope:
+    image: postscope:${POSTSCOPE_VERSION:-0.6.33}
+    build:
+      context: ..
+      args:
+        APP_VERSION: ${POSTSCOPE_VERSION:-0.6.33}
+    restart: unless-stopped
+    user: '1000:1000'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 200
+    stop_grace_period: 30s
+    ports:
+      # Loopback only: put a TLS proxy in front (profile `tls`, or your own).
+      - '127.0.0.1:${POSTSCOPE_PORT:-3010}:3010'
+    environment:
+      APP_VERSION: ${POSTSCOPE_VERSION:-0.6.33}
+      LOGGING_MODE: hybrid
+      LOG_FORMAT: json
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER}
+      BASIC_AUTH_PASSWORD_FILE: /run/secrets/basic_auth_password
+      LIBRARY_ENCRYPTION_KEY_FILE: /run/secrets/library_key
+      LIBRARY_AUDIT_LOG: 'true'
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    secrets:
+      - basic_auth_password
+      - library_key
+    volumes:
+      - data:/app/data
+      - backups:/app/backups
+
+  # Optional TLS in front: set POSTSCOPE_DOMAIN, TRUST_PROXY=true and ALLOWED_ORIGINS=https://<domain>.
+  tls:
+    image: caddy:2-alpine
+    profiles: ['tls']
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${POSTSCOPE_DOMAIN:-localhost} --to postscope:3010
+    ports:
+      - '443:443'
+    volumes:
+      - caddy:/data
+
+secrets:
+  basic_auth_password:
+    file: ${POSTSCOPE_SECRETS:-./secrets}/basic_auth_password
+  library_key:
+    file: ${POSTSCOPE_SECRETS:-./secrets}/library_key
+
+volumes:
+  data:
+  backups:
+  caddy:

@@ -38,6 +38,22 @@ export function readEnvFiles(root: string, mode: string): Record<string, string>
   return merged
 }
 
+/** Settings that may be given as a mounted secret file, `<NAME>_FILE`. */
+const SECRET_FILE_SETTINGS = ['BASIC_AUTH_PASSWORD', 'METRICS_TOKEN']
+
+/** Reads them into the environment. An unreadable file leaves the setting missing, which startup checks report. */
+export function readSecretFiles(env: NodeJS.ProcessEnv = process.env): void {
+  for (const name of SECRET_FILE_SETTINGS) {
+    const file = env[`${name}_FILE`]?.trim()
+    if (!file || env[name]) continue
+    try {
+      env[name] = fs.readFileSync(file, 'utf8').trim()
+    } catch {
+      process.stderr.write(`Could not read ${name}_FILE.\n`)
+    }
+  }
+}
+
 /** Load `.env` into `process.env` for the Node server (incl. non-VITE_ keys). */
 export function ensureAppEnv(): void {
   if (loaded) return
@@ -52,6 +68,8 @@ export function ensureAppEnv(): void {
       process.env[key] = value
     }
   }
+
+  readSecretFiles()
 
   if (process.env.LOGGING_MODE !== undefined) return
 

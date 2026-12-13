@@ -740,6 +740,18 @@ See [CI.md](CI.md) for pipelines (GitHub Actions, GitLab CI, Azure DevOps) and t
 
 Off by default. Set `METRICS_TOKEN` (16 characters or more, a long random value) and scrape `GET /api/metrics` with `Authorization: Bearer <token>`; the answer is Prometheus text. It reports request counts and durations per route group and status class, background job outcomes, the integration delivery queue by state, bytes under the data folder (counting stops at 20 000 files, and `postscope_data_bytes_truncated` says so) and free bytes on the volume. Labels come from fixed lists, so there are no project, person or collection names and the series count does not grow. Counters restart with the process, and each replica reports only itself. Keep the endpoint inside your network.
 
+## Production Compose profile
+
+`deploy/compose.prod.yaml` runs the app as uid 1000 with a read only root filesystem, no capabilities, memory, CPU and process limits, secrets as files and named volumes for data and backups. The port is bound to loopback.
+
+1. Create `deploy/secrets/basic_auth_password` (a long random value) and `deploy/secrets/library_key` (64 hex characters). Keep the key somewhere else too: without it stored collections cannot be read. On Linux both files must be readable by uid 1000.
+2. `BASIC_AUTH_USER=ops docker compose -f deploy/compose.prod.yaml up -d --build`
+3. TLS: put your proxy in front, or set `POSTSCOPE_DOMAIN`, `TRUST_PROXY=true`, `ALLOWED_ORIGINS=https://<domain>` and add `--profile tls`.
+4. Back up: `docker compose -f deploy/compose.prod.yaml exec postscope node dist-node/library.js backup --out /app/backups/<name>`, then `verify` it and copy it off the host.
+5. Upgrade: back up, check out the new version, set `POSTSCOPE_VERSION` and run step 2 again. The same volumes are used.
+
+Sign in, saving, backup, verification and recreation with a new image tag were run with this profile on Docker Desktop. The TLS service and a real Linux host were not tried.
+
 ## One writer per data folder
 
 The server holds a lock on `<DATA_DIR>/writer.lock.db` while it runs, and `library encrypt`, `migrate` and `check --quarantine` take the same lock. A second server on the same folder refuses to start. The operating system releases the lock when the process ends, including after a crash, so there is nothing to delete: if a start is refused, a process really is using the folder, so find and stop it. This needs a local volume with working file locks. Network file systems (NFS, SMB) are not supported, and two hosts must never share the folder.

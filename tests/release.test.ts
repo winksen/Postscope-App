@@ -36,8 +36,16 @@ test('CLI reports the package version from another working directory', () => {
 test('release check fails when a version drifts', () => {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'postscope-release-'))
   try {
-    fs.mkdirSync(path.join(copy, 'scripts'))
-    for (const file of ['scripts/release-check.mjs', 'package.json', 'package-lock.json', 'Dockerfile', 'compose.yaml', 'CHANGELOG.md']) {
+    for (const dir of ['scripts', 'deploy']) fs.mkdirSync(path.join(copy, dir))
+    for (const file of [
+      'scripts/release-check.mjs',
+      'package.json',
+      'package-lock.json',
+      'Dockerfile',
+      'compose.yaml',
+      'deploy/compose.prod.yaml',
+      'CHANGELOG.md',
+    ]) {
       fs.copyFileSync(path.join(root, file), path.join(copy, file))
     }
     fs.writeFileSync(

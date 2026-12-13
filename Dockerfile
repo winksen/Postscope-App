@@ -14,7 +14,7 @@ RUN npm run build && npm run build:node
 FROM node:24-alpine AS runtime
 WORKDIR /app
 
-ARG APP_VERSION=0.6.32
+ARG APP_VERSION=0.6.33
 
 LABEL org.opencontainers.image.title="PostScope"
 LABEL org.opencontainers.image.description="Offline-capable Postman collection analyzer"
@@ -34,7 +34,7 @@ COPY --from=build --chown=node:node /app/dist-node ./dist-node
 COPY --chown=node:node package.json ./
 
 # Run as the unprivileged `node` user; the data volume must be writable by uid 1000.
-RUN mkdir -p /app/data && chown node:node /app/data
+RUN mkdir -p /app/data /app/backups && chown node:node /app/data /app/backups
 USER node
 
 EXPOSE 3010

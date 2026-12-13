@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.33
+
+- Added a hardened Compose profile (`deploy/compose.prod.yaml`) with a read only root, secret files, limits, backup volume and optional TLS proxy
+- The Basic auth password and metrics token can be read from secret files
+
 ## V0.6.32
 
 - A second server or maintenance command can no longer write to a data folder that is in use; the lock frees itself when its process ends
