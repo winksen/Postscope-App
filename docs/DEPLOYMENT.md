@@ -735,3 +735,7 @@ docker run --rm -v "$PWD:/work" postscope:<version> node dist-node/cli.js scan /
 ```
 
 See [CI.md](CI.md) for pipelines (GitHub Actions, GitLab CI, Azure DevOps) and the pre-commit hook.
+
+## Metrics
+
+Off by default. Set `METRICS_TOKEN` (16 characters or more, a long random value) and scrape `GET /api/metrics` with `Authorization: Bearer <token>`; the answer is Prometheus text. It reports request counts and durations per route group and status class, background job outcomes, the integration delivery queue by state, bytes under the data folder (counting stops at 20 000 files, and `postscope_data_bytes_truncated` says so) and free bytes on the volume. Labels come from fixed lists, so there are no project, person or collection names and the series count does not grow. Counters restart with the process, and each replica reports only itself. Keep the endpoint inside your network.

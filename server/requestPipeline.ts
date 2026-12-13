@@ -10,6 +10,7 @@ import { serveStatic } from './staticFiles'
 import { isAccessLogEnabled } from './runtimeConfig'
 import { isUploadAllowed } from './loggingConfig'
 import { errorFields, log } from './logger'
+import { handleMetricsApi, recordRequest } from './metrics'
 
 export interface PipelineOptions {
   /** `production` serves the built SPA with a strict CSP; `dev` hands non-API requests to Vite. */
@@ -32,6 +33,8 @@ export function createRequestHandler(options: PipelineOptions) {
     if (isApi) res.setHeader('X-Request-Id', newRequestId())
     if (options.mode === 'production' || isApi) applySecurityHeaders(res, { csp: options.mode === 'production' })
 
+    res.once('finish', () => recordRequest(url?.pathname ?? '', res.statusCode, (Date.now() - started) / 1000))
+
     if (isAccessLogEnabled()) {
       res.once('finish', () => {
         log.info('request', {
@@ -52,6 +55,9 @@ export function createRequestHandler(options: PipelineOptions) {
       }
 
       if (await handleHealthApi(req, res, url)) return
+
+      // Its own token, for a scraper that is not a person.
+      if (await handleMetricsApi(req, res, url)) return
 
       if (await handleOidcRoutes(req, res, url)) return
 

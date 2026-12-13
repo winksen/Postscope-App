@@ -4,7 +4,7 @@ import type { Action } from './permissions'
  * Every API route and the policy decision it is under. `tests/authorizationMatrix.test.ts` fails when the server handles
  * a path that is not listed here, and calls each project route as an outsider and as each role that lacks its action.
  */
-export type Access = Action | 'public' | 'signed-in' | 'org-admin' | 'first-run' | 'service-token'
+export type Access = Action | 'public' | 'signed-in' | 'org-admin' | 'first-run' | 'service-token' | 'metrics-token'
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface Route {
@@ -26,6 +26,7 @@ export const ROUTES: readonly Route[] = [
   ...route('/api/health', { GET: 'public' }),
   ...route('/api/ready', { GET: 'public' }),
   ...route('/api/config', { GET: 'public' }),
+  ...route('/api/metrics', { GET: 'metrics-token' }),
   ...route('/api/me', { GET: 'signed-in' }),
   ...route('/api/bootstrap', { GET: 'signed-in', POST: 'first-run' }),
   ...route('/api/ingest/self', { GET: 'service-token' }),

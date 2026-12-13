@@ -6,6 +6,7 @@ import { createRequestHandler } from './requestPipeline'
 import { cleanupTempFiles, flushLibraryWrites, libraryEncryptionStatus, pruneLibrary } from './libraryStore'
 import { flushAuditLog } from './auditLog'
 import { startDeliveryWorker } from './deliveryWorker'
+import { recordJob } from './metrics'
 import { rateLimiter, sweepAuthFailures } from './security'
 import { isUploadAllowed, getLoggingMode } from './loggingConfig'
 import {
@@ -54,7 +55,9 @@ async function runMaintenance(): Promise<void> {
       await pruneLibrary()
       await cleanupTempFiles()
     }
+    recordJob('maintenance', 'ok')
   } catch (error) {
+    recordJob('maintenance', 'failed')
     log.warn('Maintenance task failed', errorFields(error))
   }
 }

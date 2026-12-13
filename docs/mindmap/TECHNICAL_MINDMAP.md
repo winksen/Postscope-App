@@ -849,3 +849,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.21 | Dependencies: `scripts/auditCheck.mjs`, `docs/advisory-exceptions.json`, CycloneDX list in CI, actions pinned by commit, `supplyChain.test.ts` (no development code in the image bundle). The base image is not scanned here |
 | V0.6.22 | Assessment package: `docs/SECURITY_ASSESSMENT.md`, `scripts/assessmentTarget.ts`, `assessment.test.ts` (project isolation, matrix matches the code). Gate unmet: no independent review |
 | V0.6.23 | Finding register: `docs/SECURITY_FINDINGS.md`, evidence files checked by `assessment.test.ts`. Gate unmet: no independent review, so no independent finding has been closed |
+| V0.6.24 | Metrics: `server/metrics.ts` (Prometheus text, fixed labels, `METRICS_TOKEN`), `metrics.test.ts` (off by default, canaries absent, series count fixed) |
