@@ -355,6 +355,10 @@ A `.postscope.json` found in the scanned file's folder or any parent (or passed 
 
 A repository pins reviewed rule packs by digest. The CLI runs them with the project rules, fails the gate on their findings and records each digest in the JSON report.
 
+### Policy overlays
+
+A project can extend shared policy files. Minimums from the deployment and overlays only add up, and `postscope policy explain` shows the source of each setting.
+
 ## 7. Privacy and security guarantees (user view)
 
 - In `off` mode (default) collections never leave the browser.

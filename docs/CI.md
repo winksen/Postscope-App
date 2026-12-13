@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.5.34
+        uses: winksen/Postscope-App@v0.5.35
         with:
           path: collections
           fail-on: critical
@@ -330,3 +330,20 @@ Grant each platform the least permission it needs: `contents: read` on GitHub (p
 - **No raw artifact.** The retrieved collection stays in `postscope-source/` on the runner. Only `postscope.sarif`, `postscope-junit.xml` and `postscope-report.html` are uploaded.
 - **Failures are red, never green.** A retrieval problem ends the run before the scan, so no report is produced from input that was not retrieved. Exit codes: 10 key refused, 11 collection not found, 12 rate limited, 13 source unavailable, 14 unusable response, 2 usage error; the scan keeps 0 and 1. Exit 12 and 13 are retried (3 attempts, 30 seconds apart, set with `POSTSCOPE_FETCH_ATTEMPTS` and `POSTSCOPE_FETCH_WAIT_SECONDS`) and then fail the job, so a source that stays unreachable is noticed rather than skipped. Retries of unchanged content do not create a new revision.
 - **Freshness.** `postscope fetch status` must report a current copy (`POSTSCOPE_MAX_AGE_HOURS`, default 24) before the scan runs.
+
+## Organization policy overlays
+
+A project can build on shared policy files kept in the repository:
+
+```json
+{ "extends": ["policy/org.json"] }
+```
+
+An overlay has the deployment policy format (`defaults`, `minimums`). The order, weakest first, is deployment
+defaults, overlay defaults, project, command line, then every minimum. Minimums only add up: an overlay can require
+more than the deployment, never less, and a project cannot weaken either. To see the result and where each setting
+comes from:
+
+```bash
+postscope policy explain            # add --json for the same data as JSON
+```

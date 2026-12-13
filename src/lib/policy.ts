@@ -1,6 +1,7 @@
 import { sanitizeAuditOptions, type AuditOptions } from './auditor'
 import { OPTIONAL_PACK_IDS, packMode, rulePacksFromModes, type PackMode, type RulePackId, type RulePackSettings } from './rulePacks'
-import { DEFAULT_SCORE_WEIGHTS, severityRank, type ScoreWeights, type Severity } from './severity'
+import { isRuleId, RULES } from './rules'
+import { DEFAULT_SCORE_WEIGHTS, isSeverity, severityRank, type ScoreWeights, type Severity } from './severity'
 import type { ConfigSuppression } from './suppressions'
 import type { AllowlistEntry } from './allowlists'
 import type { IdentityContext } from './iam/context'
@@ -73,11 +74,20 @@ export interface PolicyResolution {
   overruled: string[]
 }
 
+/**
+ * Severity settings of a layer as written. `sanitizeAuditOptions` drops a value equal to the rule's default, which is right
+ * for the final result but would lose a minimum, or a stronger layer restoring the default.
+ */
+const statedSeverities = (layer?: PolicyLayer): Array<[string, Severity]> =>
+  (Object.entries(layer?.severityOverrides ?? {}) as Array<[string, unknown]>).filter(
+    (entry): entry is [string, Severity] => isRuleId(entry[0]) && isSeverity(entry[1])
+  )
+
 const hasSettings = (layer?: PolicyLayer): boolean => {
   const settings = asSettings(layer)
   return !!(
     settings.disabledRules?.length ||
-    Object.keys(settings.severityOverrides ?? {}).length ||
+    statedSeverities(layer).length ||
     settings.rulePacks ||
     sanitizeAuditOptions({ disabledRules: layer?.requiredRules }).disabledRules?.length
   )
@@ -98,7 +108,7 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
   for (const layer of ordered) {
     const settings = asSettings(layer)
     for (const rule of settings.disabledRules ?? []) disabled.add(rule)
-    Object.assign(severities, settings.severityOverrides)
+    Object.assign(severities, Object.fromEntries(statedSeverities(layer)))
     for (const id of OPTIONAL_PACK_IDS) {
       const mode = packMode(settings.rulePacks, id)
       if (mode !== 'auto') packModes[id] = mode
@@ -114,12 +124,14 @@ export function resolvePolicy(layers: PolicyLayers): PolicyResolution {
     disabled.delete(rule)
     overruled.push(`${rule} stays on: the deployment requires it`)
   }
-  for (const [rule, required] of Object.entries(floor.severityOverrides ?? {}) as [string, Severity][]) {
+  for (const [rule, required] of statedSeverities(minimums)) {
     const chosen = severities[rule]
     if (chosen && severityRank(chosen) > severityRank(required)) {
       overruled.push(`${rule} stays at ${required}: the deployment does not allow a lower severity than that`)
     }
-    if (!chosen || severityRank(chosen) > severityRank(required)) severities[rule] = required
+    // A floor: it raises what is weaker and never lowers what is already stronger.
+    const effective = chosen ?? (isRuleId(rule) ? RULES[rule].severity : required)
+    if (severityRank(effective) > severityRank(required)) severities[rule] = required
   }
   for (const id of OPTIONAL_PACK_IDS) {
     const required = packMode(floor.rulePacks, id)

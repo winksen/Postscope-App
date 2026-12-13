@@ -22,6 +22,8 @@ import {
 } from '../src/lib/reportExport'
 import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
+import { resolveWithOverlays, explanationLines } from '../src/lib/policyOverlay'
+import { loadOverlays } from './policyOverlays'
 import { loadTeamRules, type TeamRuleResult } from './teamRules'
 import { expandInputs, findSiblingEnvironments } from './inputs'
 import { ChangeScopeError, gitChanges, planScope, scopeLines, type Candidate, type ScopePlan } from './changeScope'
@@ -34,7 +36,6 @@ import {
   type DeploymentPolicy,
   type ProjectConfig,
 } from '../src/lib/projectConfig'
-import { resolvePolicy } from '../src/lib/policy'
 import { selectEnvironment, parseManifestFile, type ManifestFile } from '../src/lib/inputManifest'
 import { runEnvironmentMatrix, matrixLines } from '../src/lib/environmentMatrix'
 import { sha256Hex } from '../src/lib/sha256'
@@ -514,17 +515,27 @@ function loadDeploymentPolicy(file: string | undefined): DeploymentPolicy | unde
  */
 function effectivePolicy(
   options: { audit: AuditOptions; weights?: ScoreWeights; deploymentPolicy?: string },
-  config: ProjectConfig | undefined
+  config: ProjectConfig | undefined,
+  configFile?: string
 ) {
   const deployment = loadDeploymentPolicy(options.deploymentPolicy)
-  const resolution = resolvePolicy({
-    deployment: deployment?.defaults,
-    project: config,
-    local: { ...options.audit, weights: options.weights },
-    minimums: deployment?.minimums,
-  })
+  let overlays
+  try {
+    overlays = loadOverlays(config, configFile)
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error))
+  }
+  const resolution = resolveWithOverlays(
+    {
+      deployment: deployment?.defaults,
+      project: config,
+      local: { ...options.audit, weights: options.weights },
+      minimums: deployment?.minimums,
+    },
+    overlays
+  )
   for (const note of resolution.overruled) process.stderr.write(`Policy: ${note}\n`)
-  return { ...resolution.policy, mode: resolution.mode }
+  return { ...resolution.policy, mode: resolution.mode, explanation: resolution.explanation }
 }
 
 function loadBaseline(file: string): Baseline {
@@ -637,7 +648,7 @@ function analyzeFile(
   }
   const configFile = options.noConfig ? undefined : (options.config ?? discoverConfig(input))
   const config = configFile ? loadProjectConfig(configFile) : undefined
-  const policy = effectivePolicy(options, config)
+  const policy = effectivePolicy(options, config, configFile)
   let team: TeamRuleResult | undefined
   try {
     team = loadTeamRules(config, configFile, appVersion)?.(parsed)
@@ -864,6 +875,34 @@ function render(files: AnalyzedFile[], format: Format, appVersion: string, failO
 function failingFindings(findings: Finding[], failOn: FailOn): Finding[] {
   if (failOn === 'none') return []
   return findings.filter((finding) => severityRank(finding.severity) <= severityRank(failOn))
+}
+
+const POLICY_HELP = `Usage: postscope policy explain [--config <file>] [--deployment-policy <file>] [--json]
+
+Prints the resolved policy and the layer that decided each setting.
+`
+
+/** `postscope policy explain`: the same resolution a scan uses, with the source of every setting. */
+function runPolicy(argv: string[]): number {
+  try {
+    if (argv[0] !== 'explain') throw new UsageError(POLICY_HELP)
+    let config: string | undefined
+    let deploymentPolicy: string | undefined
+    let json = false
+    for (let i = 1; i < argv.length; i += 1) {
+      if (argv[i] === '--config') config = argv[++i]
+      else if (argv[i] === '--deployment-policy') deploymentPolicy = argv[++i]
+      else if (argv[i] === '--json') json = true
+      else throw new UsageError(`Unknown option "${argv[i]}"`)
+    }
+    const file = config ?? discoverConfig('-')
+    const policy = effectivePolicy({ audit: {}, deploymentPolicy }, file ? loadProjectConfig(file) : undefined, file)
+    process.stdout.write(json ? `${JSON.stringify(policy, null, 2)}\n` : `${explanationLines(policy.explanation).join('\n')}\n`)
+    return 0
+  } catch (error) {
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`)
+    return 2
+  }
 }
 
 const SUMMARIZE_HELP = `PostScope summarize: write a pull request summary from a JSON report that another job uploaded.
@@ -1404,6 +1443,7 @@ export function main(argv: string[]): number {
   if (argv[0] === 'diff') return runDiff(argv.slice(1), appVersion)
   if (argv[0] === 'doctor') return runDoctor(argv.slice(1))
   if (argv[0] === 'summarize') return runSummarize(argv.slice(1))
+  if (argv[0] === 'policy') return runPolicy(argv.slice(1))
   if (argv[0] === 'repair') return runRepair(argv.slice(1), appVersion)
   let options: ReturnType<typeof parseArgs>
   try {

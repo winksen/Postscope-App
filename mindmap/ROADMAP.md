@@ -249,7 +249,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.5.31 | `v0.5.31` | E4 | Chore, Docs | Connector acceptance and outage drill | `76ba792` |
 | V0.5.32 | `v0.5.32` | E5 | Feature | Declarative custom rule schema | `00014dd` |
 | V0.5.33 | `v0.5.33` | E5 | Feature | Custom rule preview and fixtures | `09dee6d` |
-| V0.5.34 | `v0.5.34` | E5 | Feature | Versioned rule pack distribution | |
+| V0.5.34 | `v0.5.34` | E5 | Feature | Versioned rule pack distribution | `b273c4b` |
 | V0.5.35 | `v0.5.35` | E5 | Enhancement | Organization policy overlays | |
 | V0.5.36 | `v0.5.36` | E5 | Feature | Editor diagnostics workflow | |
 | V0.5.37 | `v0.5.37` | E5 | Docs, Chore | Pack author contribution guide | |

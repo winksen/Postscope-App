@@ -31,6 +31,8 @@ export interface ProjectConfig {
   customRules?: CustomRuleSet
   /** Rule pack files in the repository, pinned by digest (see `rulePackArtifact.ts`). */
   pinnedRulePacks?: PinnedPack[]
+  /** Organization overlay files, relative to this file (see `policyOverlay.ts`). */
+  extends?: string[]
 }
 
 const KEYS = new Set([
@@ -45,6 +47,7 @@ const KEYS = new Set([
   'privacy',
   'customRules',
   'pinnedRulePacks',
+  'extends',
 ])
 const PRIVACY_KEYS = new Set(['profile', 'internalIdentifiers'])
 const SUPPRESSION_KEYS = new Set(['ruleId', 'request', 'location', 'reason', 'expires'])
@@ -184,6 +187,14 @@ export function parseProjectConfig(input: unknown): { config: ProjectConfig; err
     const parsedAllowlists = parseAllowlists(raw.allowlists)
     errors.push(...parsedAllowlists.errors)
     config.allowlists = parsedAllowlists.entries
+  }
+
+  if (raw.extends !== undefined) {
+    const files = Array.isArray(raw.extends) ? (raw.extends as unknown[]) : []
+    const local = (file: unknown) =>
+      typeof file === 'string' && !!file && !/^([a-z][a-z0-9+.-]*:|[\\/])/i.test(file) && !file.split(/[\\/]/).includes('..')
+    if (!files.length || files.length > 5 || !files.every(local)) errors.push('"extends" must list up to 5 relative overlay files')
+    else config.extends = files as string[]
   }
 
   if (raw.pinnedRulePacks !== undefined) {

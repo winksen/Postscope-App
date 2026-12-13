@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.35
+
+- Added organization policy overlays named in "extends", with minimums that only add up
+- Added postscope policy explain, which shows where each setting comes from, as text or JSON
+- Security fix: a required minimum severity equal to a rule default is now enforced and never lowers a stronger one
+
 ## V0.5.34
 
 - Added rule packs as local files with examples, a minimum version and a digest, pinned in .postscope.json
