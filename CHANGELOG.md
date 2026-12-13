@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.5.37
+
+- Added a contributor guide for rules and adapters with a sealed starter pack
+- Added npm run pack:seal to check a pack draft and print its pin
+
 ## V0.5.36
 
 - Added postscope diagnostics with file, line and remediation for Postman, OpenAPI and Bruno input

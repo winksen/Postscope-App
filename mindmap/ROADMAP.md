@@ -251,7 +251,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.5.33 | `v0.5.33` | E5 | Feature | Custom rule preview and fixtures | `09dee6d` |
 | V0.5.34 | `v0.5.34` | E5 | Feature | Versioned rule pack distribution | `b273c4b` |
 | V0.5.35 | `v0.5.35` | E5 | Enhancement | Organization policy overlays | `5d0e25d` |
-| V0.5.36 | `v0.5.36` | E5 | Feature | Editor diagnostics workflow | |
+| V0.5.36 | `v0.5.36` | E5 | Feature | Editor diagnostics workflow | `6e3cff6` |
 | V0.5.37 | `v0.5.37` | E5 | Docs, Chore | Pack author contribution guide | |
 | V0.5.38 | `v0.5.38` | E5 | Feature | Integration onboarding wizard | |
 | V0.5.39 | `v0.5.39` | E5 | Chore, Docs | Integration pilot checkpoint | |

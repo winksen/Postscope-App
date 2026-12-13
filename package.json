@@ -1,7 +1,7 @@
 {
   "name": "postscope",
   "private": true,
-  "version": "0.5.36",
+  "version": "0.5.37",
   "type": "module",
   "bin": {
     "postscope": "dist-node/cli.js"
@@ -32,7 +32,8 @@
     "test:visual": "playwright test -c playwright.visual.config.ts",
     "bench": "node --import tsx scripts/bench.mjs",
     "audit:deps": "npm audit --omit=dev --audit-level=high",
-    "release:check": "node scripts/release-check.mjs"
+    "release:check": "node scripts/release-check.mjs",
+    "pack:seal": "tsx scripts/seal-pack.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

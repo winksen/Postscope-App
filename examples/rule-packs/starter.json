@@ -1,0 +1,37 @@
+{
+  "packVersion": 1,
+  "name": "starter-conventions",
+  "version": "1.0.0",
+  "minVersion": "0.5.34",
+  "rules": [
+    {
+      "id": "CUSTOM_TRACE_HEADER",
+      "title": "Requests carry a trace header",
+      "description": "Support needs X-Trace-Id to follow a call.",
+      "recommendation": "Add an X-Trace-Id header with a variable value.",
+      "severity": "info",
+      "action": "report",
+      "check": {
+        "selector": "request.header",
+        "name": "X-Trace-Id",
+        "op": "present"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "rule": "CUSTOM_TRACE_HEADER",
+      "name": "No header",
+      "expect": "report"
+    },
+    {
+      "rule": "CUSTOM_TRACE_HEADER",
+      "name": "With header",
+      "expect": "pass",
+      "headers": {
+        "X-Trace-Id": "{{traceId}}"
+      }
+    }
+  ],
+  "digest": "sha256:8761b238bad3c2ad74bb8a016286eb14777543ee5d63c9b95a84ba387fb18f11"
+}
