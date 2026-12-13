@@ -281,7 +281,7 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.23 | `v0.6.23` | F3 | Security, Bug | Security finding remediation verification | `75874fe` |
 | V0.6.24 | `v0.6.24` | F4 | Feature | Redacted operational metrics | `87629b3` |
 | V0.6.25 | `v0.6.25` | F4 | Enhancement | Structured errors and correlation | `062a1fb` |
-| V0.6.26 | `v0.6.26` | F4 | Docs, Enhancement | Readiness and alert runbooks | |
+| V0.6.26 | `v0.6.26` | F4 | Docs, Enhancement | Readiness and alert runbooks | `a8c0ea2` |
 | V0.6.27 | `v0.6.27` | F4 | Feature | Diagnostic support bundle | |
 | V0.6.28 | `v0.6.28` | F4 | Feature | Scan and policy quality trends | |
 | V0.6.29 | `v0.6.29` | F4 | Feature | Portfolio ownership and freshness view | |

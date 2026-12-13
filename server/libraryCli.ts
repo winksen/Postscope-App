@@ -20,6 +20,7 @@ import { migrateLegacyLibrary } from './libraryMigration'
 import { metadataDatabase, resetProjectStore } from './projectStore'
 import { checkIntegrity } from './integrity'
 import { resealFields } from './fieldCrypto'
+import { BUNDLE_FILES, buildSupportBundle } from './supportBundle'
 
 const HELP = `PostScope library maintenance
 
@@ -41,6 +42,9 @@ Usage: library <status | encrypt | migrate | backup | verify | restore> [--dry-r
   audit-verify  Check such a folder (audit-verify <folder> [--checkpoint <retained checkpoint.json>]); works without the server.
 
   check      Compare the metadata with the record files (--quarantine moves damaged files aside; nothing is deleted).
+
+  support-bundle  Preview a diagnostic bundle without collection content; --out <new folder> writes it.
+             --exclude <file,file> leaves files out; --log <JSON log file> adds codes from it.
 
 Exit codes: 0 done, 1 some records failed, 2 usage or configuration error.
 `
@@ -95,6 +99,24 @@ export async function main(argv: string[]): Promise<number> {
       `${report.checked} record(s) checked, ${report.findings.length} problem(s), ${report.quarantined.length} quarantined\n`
     )
     return report.findings.length ? 1 : 0
+  }
+
+  if (command === 'support-bundle') {
+    const value = (flag: string) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined)
+    const out = value('--out')
+    const files = await buildSupportBundle({ exclude: value('--exclude')?.split(','), logFile: value('--log') })
+    if (!out) {
+      for (const file of files) process.stdout.write(`===== ${file.name} =====\n${file.content}\n`)
+      process.stdout.write(
+        `Preview only: nothing written. Files: ${files.map((file) => file.name).join(', ')} of ${BUNDLE_FILES.length}.\n`
+      )
+      return 0
+    }
+    // A new folder, so nothing that was there before is shared by mistake.
+    fs.mkdirSync(path.resolve(out), { mode: 0o700 })
+    for (const file of files) fs.writeFileSync(path.resolve(out, file.name), file.content, { mode: 0o600 })
+    process.stdout.write(`Wrote ${files.length} file(s) to ${path.resolve(out)}. Read them before you share them.\n`)
+    return 0
   }
 
   if (command === 'status') {

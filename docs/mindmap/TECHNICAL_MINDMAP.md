@@ -852,3 +852,4 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.24 | Metrics: `server/metrics.ts` (Prometheus text, fixed labels, `METRICS_TOKEN`), `metrics.test.ts` (off by default, canaries absent, series count fixed) |
 | V0.6.25 | Errors: `server/errorCodes.ts`, reference shown by the web app for 5xx and 413 (`errorReference.ts`), `X-Request-Id` on every API answer, job ids on failed background runs, redacted `errorFields`, `errorCorrelation.test.ts` |
 | V0.6.26 | Runbooks: `docs/RUNBOOKS.md` (alert rules for identity, disk, keys, audit, schema, delivery queue; integrations never fail readiness), `postscope_check_ok`, `postscope_delivery_overdue_seconds`, `runbooks.test.ts`. Alert rules not tried against a real Prometheus |
+| V0.6.27 | Support bundle: `server/supportBundle.ts` via `library support-bundle` (preview, `--exclude`, `--out`, `--log`), fixed file list and fixed log messages, `supportBundle.test.ts` with canaries |

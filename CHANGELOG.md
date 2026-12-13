@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.27
+
+- Added `library support-bundle`: a previewable diagnostic bundle with exclusions and no collection content, names, addresses or keys
+
 ## V0.6.26
 
 - Added check and overdue delivery gauges to the opt-in metrics, with alert rules and recovery steps in `docs/RUNBOOKS.md`
