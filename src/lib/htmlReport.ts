@@ -1,3 +1,4 @@
+import { stripBidi } from './bidi'
 import type { Finding } from './auditor'
 import { coverageLines, noFindingsText } from './coverage'
 import { confidenceLine, explainRule } from './ruleExplanations'
@@ -19,7 +20,7 @@ const MAX_AFFECTED = 50
 const MAX_EVIDENCE = 10
 
 export function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(
+  return stripBidi(String(value ?? '')).replace(
     /[&<>"']/g,
     (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] as string
   )

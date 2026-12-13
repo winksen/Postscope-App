@@ -1,3 +1,4 @@
+import { stripBidi } from '../bidi'
 import type { Finding } from '../auditor'
 import type { ParsedCollection } from '../parser'
 import { groupPrivileged } from './admin'
@@ -136,7 +137,8 @@ export function identityAppendix(profile: IdentityProfile | undefined): Appendix
 const FORMULA_START = /^[=+\-@\t\r]/
 
 /** One CSV cell. Cells that start like a spreadsheet formula get a leading quote so opening the file cannot run anything. */
-export function csvCell(value: string): string {
+export function csvCell(raw: string): string {
+  const value = stripBidi(raw)
   const safe = FORMULA_START.test(value) ? `'${value}` : value
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }

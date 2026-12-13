@@ -1,3 +1,4 @@
+import { stripBidi } from './bidi'
 import type { Finding } from './auditor'
 import type { ParsedCollection, ParsedRequest } from './parser'
 import type { ScoreBreakdown } from './scorer'
@@ -374,7 +375,7 @@ function buildSarifReportBase(ctx: ReportContext): string {
 }
 
 export function escapeMarkdown(text: string): string {
-  return text.replace(/([\\`*_{}[\]<>|#])/g, '\\$1')
+  return stripBidi(text).replace(/([\\`*_{}[\]<>|#])/g, '\\$1')
 }
 
 /** Human-readable report for pull requests, tickets, and audits. */

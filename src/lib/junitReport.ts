@@ -1,3 +1,4 @@
+import { stripBidi } from './bidi'
 import type { Finding } from './auditor'
 import type { ReportContext } from './reportExport'
 import { findingOccurrences } from './occurrences'
@@ -15,7 +16,7 @@ const MAX_DETAIL_LINES = 25
 /** Removes characters XML 1.0 cannot carry, then escapes the five special ones. */
 export function escapeXml(value: unknown): string {
   return (
-    String(value ?? '')
+    stripBidi(String(value ?? ''))
       // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
       .replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char] as string)
