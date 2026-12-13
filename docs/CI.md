@@ -85,7 +85,7 @@ jobs:
 
       - name: Scan Postman collections
         id: scan
-        uses: winksen/Postscope-App@v0.6.3
+        uses: winksen/Postscope-App@v0.6.4
         with:
           path: collections
           fail-on: critical
@@ -353,3 +353,13 @@ postscope policy explain            # add --json for the same data as JSON
 `postscope init --platform github` previews a CI job and a `.postscope.json`; add `--write` to create them. Existing
 files are kept. Use `--no-code-scanning` for a private repository without GitHub Advanced Security: the job then
 keeps HTML and JUnit reports. The same choices are on the `/setup` page of the app. No secret is asked for.
+
+## Large batches
+
+```bash
+postscope batch --concurrency 4 --timeout 120 collections -- --fail-on warning
+```
+
+Each file is scanned in its own process. A file that runs past the timeout is ended and reported as `timeout` while
+the rest continue. Output is printed in input order. Exit code 2 when any file could not be scanned, 1 when a policy
+failed, 0 otherwise.

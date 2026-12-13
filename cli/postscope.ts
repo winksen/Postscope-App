@@ -24,6 +24,7 @@ import { renderHtmlReports } from '../src/lib/htmlReport'
 import { buildJunitReport } from '../src/lib/junitReport'
 import { resolveWithOverlays, explanationLines } from '../src/lib/policyOverlay'
 import { diagnose, diagnosticLine, type Diagnostic } from './diagnostics'
+import { batchCommand } from './batch'
 import { runInit } from './init'
 import { loadOverlays } from './policyOverlays'
 import { loadTeamRules, type TeamRuleResult } from './teamRules'
@@ -1671,6 +1672,7 @@ function isEntryPoint(): boolean {
 const invokedDirectly = isEntryPoint()
 /** Entry for commands that need the network. Everything else stays synchronous and offline. */
 export async function mainAsync(argv: string[]): Promise<number> {
+  if (argv[0] === 'batch') return batchCommand(argv.slice(1))
   if (argv[0] === 'fetch') return runFetch(argv.slice(1))
   return main(argv)
 }
