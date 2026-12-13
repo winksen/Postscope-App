@@ -20,7 +20,7 @@ const project = (path: string, methods: Partial<Record<Method, Access>>) => rout
 const library = (path: string, methods: Partial<Record<Method, Access>>) => route(`/api/collections${path}`, methods)
 
 /** Changes with the project routing pattern, so a new path cannot be added without looking at this list. */
-export const PROJECT_PATTERN_DIGEST = '0de920c875449afc'
+export const PROJECT_PATTERN_DIGEST = '1e86d7494e8c5963'
 
 export const ROUTES: readonly Route[] = [
   ...route('/api/health', { GET: 'public' }),
@@ -59,6 +59,7 @@ export const ROUTES: readonly Route[] = [
   ...project('rotation', { GET: 'collection.list', POST: 'collection.upload' }),
   ...project('service-tokens', { GET: 'membership.read', POST: 'membership.write', DELETE: 'membership.write' }),
   ...project('ci-scans', { GET: 'collection.list' }),
+  ...project('trends', { GET: 'collection.list' }),
   ...project('ingest-trust', { GET: 'membership.read', PUT: 'membership.write' }),
   ...project('notification-preferences', { GET: 'project.read', PUT: 'project.read' }),
   ...project('notification-feed', { POST: 'project.read' }),

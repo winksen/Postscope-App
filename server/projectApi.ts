@@ -37,6 +37,7 @@ import {
 } from './occurrenceStore'
 import { reviewGateFor } from './reviewStore'
 import { listCiScans } from './ciScans'
+import { projectTrends } from './trends'
 import { getBinding, setBinding, signingKeyIds } from './ingestTrust'
 import { digestFor, evaluate, getPreferences, getWebhookTypes, setPreferences, setWebhookTypes } from './notifications'
 import { listIssueLinks, previewIssues, publishIssues } from './githubIssues'
@@ -80,7 +81,7 @@ function tokenMatches(req: IncomingMessage, expected: string): boolean {
 export async function handleProjectApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isBootstrap = url.pathname === '/api/bootstrap'
   const match = url.pathname.match(
-    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?|export|deletion(?:\/purge)?))?)?$/
+    /^\/api\/projects(?:\/([^/]+)(?:\/(members|policy(?:\/(?:drafts(?:\/decision)?|rollback))?|assigned|inbox|views|bulk|notifications|evidence|team-report|rotation|service-tokens|ci-scans|trends|ingest-trust|notification-(?:preferences|feed|digest|webhooks)|issues(?:\/(?:preview|publish))?|integrations(?:\/[a-z0-9-]+(?:\/(?:test|pause|resume|rotate|replay))?)?|review-link\/[^/]+|baseline(?:\/decision)?|exceptions(?:\/decision)?|ownership(?:\/(?:preview|apply))?|retention(?:\/(?:preview|apply))?|export|deletion(?:\/purge)?))?)?$/
   )
   if (!isBootstrap && !match) return false
   if (!teamIdentityActive()) {
@@ -142,6 +143,7 @@ export async function handleProjectApi(req: IncomingMessage, res: ServerResponse
     if (projectId && match?.[2]?.startsWith('issues')) return await handleIssues(req, res, actor, projectId, match[2])
     if (projectId && match?.[2]?.startsWith('integrations')) return await handleIntegrations(req, res, actor, projectId, match[2])
     if (projectId && match?.[2] === 'ci-scans') return await handleCiScans(req, res, actor, projectId)
+    if (projectId && match?.[2] === 'trends') return await handleTrends(req, res, actor, projectId)
     if (projectId && match?.[2] === 'service-tokens') return await handleServiceTokens(req, res, url, actor, projectId)
     if (projectId && match?.[2]?.startsWith('retention')) return await handleRetention(req, res, actor, projectId, match[2])
     if (projectId && (match?.[2] === 'export' || match?.[2]?.startsWith('deletion')))
@@ -685,6 +687,17 @@ async function handleCiScans(req: IncomingMessage, res: ServerResponse, actor: A
   }
   await authorize(actor, projectId, 'collection.list')
   sendJson(res, 200, { scans: listCiScans(projectId) })
+  return true
+}
+
+/** `GET /api/projects/:id/trends`: comparable differences between stored CI scans, per collection. */
+async function handleTrends(req: IncomingMessage, res: ServerResponse, actor: Actor, projectId: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' })
+    return true
+  }
+  await authorize(actor, projectId, 'collection.list')
+  sendJson(res, 200, projectTrends(projectId))
   return true
 }
 
