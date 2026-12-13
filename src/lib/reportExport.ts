@@ -54,6 +54,8 @@ export interface ReportContext {
 const TOOL_NAME = 'PostScope'
 const TOOL_URI = 'https://github.com/winksen/Postscope-App'
 const MAX_SARIF_RESULTS = 5000
+/** Code scanning services refuse very large files; results are the part that grows. */
+export const MAX_SARIF_RESULT_BYTES = 8_000_000
 const MAX_MARKDOWN_AFFECTED = 20
 const MAX_MARKDOWN_EVIDENCE = 5
 
@@ -246,12 +248,14 @@ function buildSarifReportBase(ctx: ReportContext): string {
   }
   const positions = ctx.sourceText ? locatePointers(ctx.sourceText, wanted) : new Map()
   let truncated = 0
+  let resultBytes = 0
 
   const results: unknown[] = []
   const addResults = (finding: Finding, suppressions?: SuppressedFinding['suppressions']) => {
     const targets = finding.affected.length ? finding.affected : [null]
     for (const requestId of targets) {
-      if (results.length >= MAX_SARIF_RESULTS) {
+      // Findings arrive most severe first, so what is left out is the least severe.
+      if (results.length >= MAX_SARIF_RESULTS || resultBytes >= MAX_SARIF_RESULT_BYTES) {
         truncated += 1
         continue
       }
@@ -267,7 +271,7 @@ function buildSarifReportBase(ctx: ReportContext): string {
         .filter(Boolean)
         .join(' ')
       const reasons = suppressions?.filter((item) => (requestId ? item.requestId === requestId : !item.requestId))
-      results.push({
+      const result = {
         ruleId: finding.ruleId,
         ruleIndex: ruleIndex.get(finding.ruleId),
         level: sarifLevel(finding.severity),
@@ -294,7 +298,9 @@ function buildSarifReportBase(ctx: ReportContext): string {
               })),
             }
           : {}),
-      })
+      }
+      resultBytes += JSON.stringify(result).length
+      results.push(result)
     }
   }
   for (const finding of ctx.findings) addResults(finding)
@@ -319,7 +325,9 @@ function buildSarifReportBase(ctx: ReportContext): string {
                     toolExecutionNotifications: [
                       {
                         level: 'warning',
-                        message: { text: `Results were truncated at ${MAX_SARIF_RESULTS}; ${truncated} more result(s) were not written.` },
+                        message: {
+                          text: `Results were truncated at ${results.length}; ${truncated} more result(s) were not written. The JSON report lists every finding.`,
+                        },
                       },
                     ],
                   }
