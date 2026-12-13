@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.3
+
+- Removed two full copies of the collection from the policy impact preview, about 18 MB on the long-body benchmark case
+
 ## V0.6.2
 
 - Kept long OAuth client, token and repair request lists responsive by rendering 50 rows at a time with a total

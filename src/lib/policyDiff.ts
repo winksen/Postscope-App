@@ -46,8 +46,8 @@ export interface FindingImpact {
 /** Which findings of one collection change when the policy changes. Both runs use the same engine as every other scan. */
 export function findingImpact(parsed: ParsedCollection, before: AuditOptions, after: AuditOptions): FindingImpact {
   const run = (options: AuditOptions) => {
-    // The audit decorates the parsed collection (identity profile), so each run works on its own copy.
-    const copy = structuredClone(parsed)
+    // The audit only adds `identity` to the collection itself, so a shallow copy is enough: requests and bodies are shared.
+    const copy = { ...parsed }
     return new Map(runAuditDetailed(copy, options).findings.map((finding) => [finding.ruleId, finding.severity]))
   }
   const old = run(before)
