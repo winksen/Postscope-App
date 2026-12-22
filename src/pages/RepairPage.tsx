@@ -184,7 +184,10 @@ function FixRow({
 /** Parsing and plan generation run in a worker, so the page stays responsive while a large collection is previewed. */
 export function RepairPage(props: RepairPageProps) {
   const state = useRepairPlan(props.rawJson, props.findings, props.parsed)
-  if (state.status === 'ready') return <RepairWorkspace {...props} plan={state.plan} />
+  // The workspace holds the result of the last repair and its announcement, so it is not unmounted while the next plan
+  // is prepared.
+  const plan = state.status === 'ready' ? state.plan : state.status === 'preparing' ? state.previous : undefined
+  if (plan) return <RepairWorkspace {...props} plan={plan} preparing={state.status === 'preparing'} />
   return (
     <div className="px-4 py-10 text-sm text-muted-foreground" role="status" aria-live="polite">
       {state.status === 'failed' ? `The repair preview could not be prepared: ${state.message}` : 'Preparing the repair preview...'}
@@ -203,7 +206,8 @@ function RepairWorkspace({
   onUndoRepair,
   auditOptions,
   plan,
-}: RepairPageProps & { plan: RepairPlan }) {
+  preparing,
+}: RepairPageProps & { plan: RepairPlan; preparing: boolean }) {
   const { notify } = useToast()
   const [selected, setSelected] = useState<Set<string>>(() => new Set(plan.defaultSelectedFixIds))
   const [excluded, setExcluded] = useState<Map<string, Set<string>>>(() => new Map())
@@ -417,7 +421,7 @@ function RepairWorkspace({
         <CardContent className="flex flex-wrap gap-2 p-4 lg:justify-end lg:p-5">
           <Button
             className="gap-2 bg-foreground text-background hover:bg-foreground/90 hover:text-background"
-            disabled={selectedFixes.length === 0 || applying || openConflicts.length > 0}
+            disabled={selectedFixes.length === 0 || applying || preparing || openConflicts.length > 0}
             onClick={() => void handleApply()}
           >
             <Wand2 className="h-4 w-4" weight="fill" />

@@ -419,8 +419,8 @@ interface InheritedContext {
 
 interface ParseAccumulator {
   requests: ParsedRequest[]
-  methods: Record<string, number>
-  authTypes: Record<string, number>
+  methods: Map<string, number>
+  authTypes: Map<string, number>
   variables: Set<string>
   idCounts: Map<string, number>
   scripts: ParsedScript[]
@@ -536,9 +536,9 @@ function parseItem(rawItem: unknown, folderPath: string[], itemPath: number[], i
     ].join(' ')
     extractVariableNames(allText).forEach((v) => acc.variables.add(v))
 
-    acc.methods[method] = (acc.methods[method] || 0) + 1
-    // The type comes from the file, so a name such as `constructor` must not read an inherited property.
-    acc.authTypes[auth] = (Object.prototype.hasOwnProperty.call(acc.authTypes, auth) ? acc.authTypes[auth] : 0) + 1
+    // Both keys come from the file, so they are counted in maps and never read as object properties.
+    acc.methods.set(method, (acc.methods.get(method) ?? 0) + 1)
+    acc.authTypes.set(auth, (acc.authTypes.get(auth) ?? 0) + 1)
 
     const baseId = `${folderPath.join('/')}/${name}`.replace(/^\//, '') || name
     const seen = (acc.idCounts.get(baseId) ?? 0) + 1
@@ -637,8 +637,8 @@ export function parseCollection(json: unknown): ParsedCollection {
 
   const acc: ParseAccumulator = {
     requests: [],
-    methods: {},
-    authTypes: {},
+    methods: new Map<string, number>(),
+    authTypes: new Map<string, number>(),
     variables: new Set<string>(),
     idCounts: new Map<string, number>(),
     scripts: [],
@@ -720,8 +720,8 @@ export function parseCollection(json: unknown): ParsedCollection {
     version,
     totalRequests: acc.requests.length,
     totalFolders: folders.length,
-    methods: acc.methods,
-    authTypes: acc.authTypes,
+    methods: Object.fromEntries(acc.methods),
+    authTypes: Object.fromEntries(acc.authTypes),
     variables,
     definedVariables,
     requests: acc.requests,

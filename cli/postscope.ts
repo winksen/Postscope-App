@@ -1370,9 +1370,13 @@ function parseRepairArgs(argv: string[]): RepairCliOptions | 'help' {
 
 /** Writes a new file; an existing one is replaced only with `--force`. */
 function writeProtected(file: string, text: string, force: boolean): void {
-  if (fs.existsSync(file) && !force) throw new RepairPlanError(`${file} already exists; use --force to replace it`)
-  // `wx` also refuses a file that appeared after the check above.
-  fs.writeFileSync(file, text, { flag: force ? 'w' : 'wx' })
+  try {
+    // `wx` fails when the file exists, so there is no separate check that could go stale.
+    fs.writeFileSync(file, text, { flag: force ? 'w' : 'wx' })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    throw new RepairPlanError(`${file} already exists; use --force to replace it`)
+  }
 }
 
 function runRepair(argv: string[], appVersion: string): number {
