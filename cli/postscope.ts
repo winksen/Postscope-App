@@ -1371,7 +1371,8 @@ function parseRepairArgs(argv: string[]): RepairCliOptions | 'help' {
 /** Writes a new file; an existing one is replaced only with `--force`. */
 function writeProtected(file: string, text: string, force: boolean): void {
   if (fs.existsSync(file) && !force) throw new RepairPlanError(`${file} already exists; use --force to replace it`)
-  fs.writeFileSync(file, text)
+  // `wx` also refuses a file that appeared after the check above.
+  fs.writeFileSync(file, text, { flag: force ? 'w' : 'wx' })
 }
 
 function runRepair(argv: string[], appVersion: string): number {

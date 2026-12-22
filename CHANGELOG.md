@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.37
+
+- Fixed an authentication type named like a built-in property (such as `constructor`) corrupting the authentication counts
+- Fixed a host that only starts with `iam.amazonaws.com` being classed as AWS IAM
+- Security: `repair` without `--force` no longer overwrites a file created while it runs
+
 ## V0.6.36
 
 - Security: updated `vite` (development server remote code execution) and `semver` (denial of service), both build tooling

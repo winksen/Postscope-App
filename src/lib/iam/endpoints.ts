@@ -193,7 +193,10 @@ const rules: Array<[EndpointClass, Test]> = [
       /^sts(?:\.|$)/.test(c.host ?? '') ||
       /^(?:assumerole|assumerolewithsaml|assumerolewithwebidentity|getsessiontoken|getcalleridentity)$/.test(action(c)),
   ],
-  ['cloud-iam.iam', (c) => /^iam(?:\.[a-z0-9-]+)?\.amazonaws\.com/.test(c.host ?? '') && !/googleapis/.test(c.host ?? '')],
+  [
+    'cloud-iam.iam',
+    (c) => /^iam(?:\.[a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?(?::\d+)?$/.test(c.host ?? '') && !/googleapis/.test(c.host ?? ''),
+  ],
   ['cloud-iam.azure', (c) => c.host === 'management.azure.com' && /\/providers\/microsoft\.authorization\//i.test(c.path)],
   ['cloud-iam.gcp', (c) => /^iam\.googleapis\.com$|^admin\.googleapis\.com$/.test(c.host ?? '')],
 ]

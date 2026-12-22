@@ -537,7 +537,8 @@ function parseItem(rawItem: unknown, folderPath: string[], itemPath: number[], i
     extractVariableNames(allText).forEach((v) => acc.variables.add(v))
 
     acc.methods[method] = (acc.methods[method] || 0) + 1
-    acc.authTypes[auth] = (acc.authTypes[auth] || 0) + 1
+    // The type comes from the file, so a name such as `constructor` must not read an inherited property.
+    acc.authTypes[auth] = (Object.prototype.hasOwnProperty.call(acc.authTypes, auth) ? acc.authTypes[auth] : 0) + 1
 
     const baseId = `${folderPath.join('/')}/${name}`.replace(/^\//, '') || name
     const seen = (acc.idCounts.get(baseId) ?? 0) + 1
