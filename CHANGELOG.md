@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.45
+
+- The changing line of the title is now the tool with its noun on its own centered line, so there is no gap beside short names and two words no longer overlap
+- Added OpenAPI specs to the rotation, and the introduction says a collection can be compared with an OpenAPI 3.x description
+- Removed the pause button (the title holds while the pointer is over it and does not move with reduced motion), the label above the title and the caption under the illustration
+
 ## V0.6.44
 
 - Each block under What PostScope checks and What you get now has a larger colored drawing that shows what it is about, in place of a small grey icon

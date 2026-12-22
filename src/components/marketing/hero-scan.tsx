@@ -99,7 +99,6 @@ export function HeroScan() {
           </div>
         </div>
       </div>
-      <figcaption className="mt-3 text-center text-xs text-muted-foreground">An illustration with made-up requests.</figcaption>
     </figure>
   )
 }

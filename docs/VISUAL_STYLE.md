@@ -47,7 +47,7 @@ PostScope is a **SaaS-style dashboard** with a **light-first** palette and optio
 
 ### Tool names
 
-The landing title rotates through the tools whose collections the web app opens (`rotating-tool.tsx`): Postman in orange and Bruno in yellow, with the `700` shade in light mode and `400` in dark. Add a tool only when the app can open its collections. Use a tool's logo only from its official assets and within its brand guidelines.
+The landing title rotates through what the app works with (`rotating-tool.tsx`): Postman collections in orange, Bruno collections in yellow and OpenAPI specs in green, with the `700` shade in light mode and `400` in dark. Postman and Bruno collections are opened; OpenAPI is compared against. Do not add a tool before the app supports it. Use a logo only from its official assets and within its brand guidelines.
 
 These colors are **reference accents** for that title only. Do not use them for sidebar active states, dashboard navigation, logo icons, focus states, or operational UI.
 

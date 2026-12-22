@@ -123,15 +123,11 @@ export function LandingPage() {
 
       <main className="relative px-6 pb-16 pt-28">
         <section className="mx-auto flex max-w-4xl flex-col items-center text-center">
-          <p className="mb-5 rounded-full bg-card px-4 py-1 text-xs font-medium text-foreground animate-fade-in">
-            Security and quality checks for API collections
-          </p>
-
           <RotatingToolTitle />
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-7 animate-fade-in">
             PostScope reads a Postman export or a Bruno collection folder and shows leaked secrets, missing authentication and untidy
-            requests, with a score and the fixes. The analysis runs in your browser.
+            requests, with a score and the fixes. You can compare it with an OpenAPI 3.x description too. The analysis runs in your browser.
           </p>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3 animate-fade-in">

@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Pause, Play } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 
-/** Only tools whose collections the web app opens. OpenAPI is something to compare against, so it is not listed. */
+/** What the app works with. Postman and Bruno collections are opened; an OpenAPI description is compared against one. */
 const TOOLS = [
-  { name: 'Postman', className: 'text-orange-700 dark:text-orange-400' },
-  { name: 'Bruno', className: 'text-yellow-700 dark:text-yellow-400' },
+  { name: 'Postman', noun: 'collections', className: 'text-orange-700 dark:text-orange-400' },
+  { name: 'Bruno', noun: 'collections', className: 'text-yellow-700 dark:text-yellow-400' },
+  { name: 'OpenAPI', noun: 'specs', className: 'text-emerald-700 dark:text-emerald-400' },
 ] as const
 
-const INTERVAL_MS = 2800
+const INTERVAL_MS = 2600
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
 function useReducedMotion(): boolean {
@@ -22,65 +22,59 @@ function useReducedMotion(): boolean {
   return reduced
 }
 
-/** The hero title, with the tool name changing in place, and a button to stop it. */
+/**
+ * The hero title. The middle line changes from one tool to the next: the old line leaves upwards before the new one
+ * arrives from below, so two words are never drawn over each other. It holds while the pointer is over it.
+ */
 export function RotatingToolTitle() {
   const reducedMotion = useReducedMotion()
-  const [paused, setPaused] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const [index, setIndex] = useState(0)
 
   useEffect(() => {
-    if (paused || reducedMotion) return
+    if (hovered || reducedMotion) return
     const timer = window.setInterval(() => setIndex((current) => (current + 1) % TOOLS.length), INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [paused, reducedMotion])
+  }, [hovered, reducedMotion])
 
-  const allNames = TOOLS.map((tool) => tool.name).join(' and ')
+  const previous = (index + TOOLS.length - 1) % TOOLS.length
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-6xl animate-fade-in">
-        Understand your{' '}
-        {reducedMotion ? (
-          allNames
-        ) : (
-          <>
-            {/* Screen readers get every name once; the changing word is for sighted readers only. */}
-            <span className="sr-only">{allNames}</span>
-            {/* The names share one grid cell, so the widest one sets the width and the title never reflows. */}
-            <span aria-hidden="true" className="inline-grid">
-              {TOOLS.map((tool, position) => (
-                <span
-                  key={tool.name}
-                  data-active={position === index}
-                  className={cn(
-                    'col-start-1 row-start-1 transition-[transform,opacity] duration-500 ease-out',
-                    tool.className,
-                    position === index ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
-                  )}
-                >
-                  {tool.name}
-                </span>
-              ))}
-            </span>
-          </>
-        )}{' '}
-        collections in seconds
-      </h1>
-
-      {!reducedMotion && (
-        <button
-          type="button"
-          onClick={() => setPaused((current) => !current)}
-          className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-        >
-          {paused ? (
-            <Play className="h-3 w-3" weight="fill" aria-hidden="true" />
-          ) : (
-            <Pause className="h-3 w-3" weight="fill" aria-hidden="true" />
-          )}
-          {paused ? 'Play title animation' : 'Pause title animation'}
-        </button>
-      )}
-    </div>
+    <h1
+      className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-6xl animate-fade-in"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <span className="block">Understand your</span>{' '}
+      {reducedMotion ? (
+        <span className="block">
+          <span className={TOOLS[0].className}>{TOOLS[0].name}</span>, <span className={TOOLS[1].className}>{TOOLS[1].name}</span> and{' '}
+          <span className={TOOLS[2].className}>{TOOLS[2].name}</span> files
+        </span>
+      ) : (
+        <>
+          {/* Screen readers get every name once; the changing line is for sighted readers only. */}
+          <span className="sr-only">Postman collections, Bruno collections and OpenAPI specs</span>
+          {/* The lines share one grid cell and are each centered, so nothing around them moves. */}
+          <span aria-hidden="true" className="grid">
+            {TOOLS.map((tool, position) => (
+              <span
+                key={tool.name}
+                data-active={position === index}
+                className={cn(
+                  'col-start-1 row-start-1 ease-out',
+                  position === index && 'translate-y-0 opacity-100 transition-[translate,opacity] delay-200 duration-500',
+                  position === previous && '-translate-y-5 opacity-0 transition-[translate,opacity] duration-200',
+                  position !== index && position !== previous && 'translate-y-5 opacity-0'
+                )}
+              >
+                <span className={tool.className}>{tool.name}</span> {tool.noun}
+              </span>
+            ))}
+          </span>
+        </>
+      )}{' '}
+      <span className="block">in seconds</span>
+    </h1>
   )
 }

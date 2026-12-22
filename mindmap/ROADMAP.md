@@ -299,7 +299,8 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.41 | `v0.6.41` | F5 | Enhancement | Hero illustration on the landing page | `85e53a0` |
 | V0.6.42 | `v0.6.42` | F5 | Enhancement | Hero title rotates through supported tools | `d54dfba` |
 | V0.6.43 | `v0.6.43` | F5 | Enhancement | Surfaces separated by shade instead of lines | `fc77b12` |
-| V0.6.44 | `v0.6.44` | F5 | Enhancement | Drawings for the landing page blocks | |
+| V0.6.44 | `v0.6.44` | F5 | Enhancement | Drawings for the landing page blocks | `f8570eb` |
+| V0.6.45 | `v0.6.45` | F5 | Enhancement | Smoother hero title with OpenAPI | |
 | V0.7.0 | `v0.7.0` | G1 | Enhancement | Role-oriented start screen | |
 | V0.7.1 | `v0.7.1` | G1 | Feature | Small-team starter configuration | |
 | V0.7.2 | `v0.7.2` | G1 | Docs | Startup adoption guide and samples | |
