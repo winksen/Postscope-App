@@ -10,6 +10,8 @@ import { SecurityPage } from './SecurityPage'
 import { HygienePage } from './HygienePage'
 import { ScorePage } from './ScorePage'
 import { RepairPage } from './RepairPage'
+import { IdentityPage } from './IdentityPage'
+import { isEmptyProfile } from '../lib/iam/types'
 import { analyzeCollection } from '../lib/analyzeCollection'
 import { loadSampleCollection, type SampleCollectionId } from '../lib/sampleCollections'
 import { calculateScore } from '../lib/scorer'
@@ -114,6 +116,12 @@ export function SamplesApp({ analyzePath = '/analyze' }: SamplesAppProps) {
   const score = calculateScore(parsed, findings)
   const securityFindings = findings.filter((finding) => finding.category !== 'hygiene')
   const hygieneFindings = findings.filter((finding) => finding.category === 'hygiene')
+  const identityCount = findings.filter((finding) => finding.category === 'identity').length
+  const goTo = (next: AppLocation) => {
+    if (next.page === 'requests') setSelectedRequestId(next.requestId ?? null)
+    if (next.page === 'security') setSecurityView(next)
+    setActive(next.page)
+  }
   let repairAutoFixCount = 0
   if (rawJson) {
     try {
@@ -129,6 +137,8 @@ export function SamplesApp({ analyzePath = '/analyze' }: SamplesAppProps) {
         issueCount={securityFindings.length}
         hygieneCount={hygieneFindings.length}
         repairCount={repairAutoFixCount}
+        showIdentity={!isEmptyProfile(parsed.identity)}
+        identityCount={identityCount}
         active={active}
         onNav={setActive}
         search={search}
@@ -179,6 +189,7 @@ export function SamplesApp({ analyzePath = '/analyze' }: SamplesAppProps) {
           />
         )}
         {active === 'score' && <ScorePage score={score} findings={findings} />}
+        {active === 'identity' && <IdentityPage parsed={parsed} findings={findings} onLocationChange={goTo} />}
       </DashboardShell>
 
       <RequestSearchModal
