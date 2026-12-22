@@ -1,37 +1,47 @@
-import type { Icon } from '@phosphor-icons/react'
-import { ArrowRight, BracketsCurly, ChartBar, Export, GitDiff, Key, LockOpen, ShieldCheck, Sparkle, Wrench } from '@phosphor-icons/react'
+import { ArrowRight, ShieldCheck } from '@phosphor-icons/react'
+import type { ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { HeroScan } from '@/components/marketing/hero-scan'
 import { RotatingToolTitle } from '@/components/marketing/rotating-tool'
+import {
+  AuthArt,
+  CompareArt,
+  HygieneArt,
+  RepairArt,
+  ReportsArt,
+  ScoreArt,
+  SecretsArt,
+  VariablesArt,
+} from '@/components/marketing/section-art'
 import { MarketingBackground, MarketingCtaButton, MarketingHeader } from '@/components/marketing/marketing-shell'
 
 interface Item {
   title: string
   description: string
-  icon: Icon
+  art: ComponentType
 }
 
 const CHECKS: Item[] = [
   {
     title: 'Secrets',
     description: 'Passwords, tokens and API keys written into headers, bodies, URLs, scripts or variables.',
-    icon: Key,
+    art: SecretsArt,
   },
   {
     title: 'Authentication',
     description: 'Requests that change data with no sign of authentication, and literal Basic auth credentials.',
-    icon: LockOpen,
+    art: AuthArt,
   },
   {
     title: 'Variables and URLs',
     description: 'Hardcoded base URLs, plain HTTP endpoints and variables that are used but never defined.',
-    icon: BracketsCurly,
+    art: VariablesArt,
   },
   {
     title: 'Hygiene',
     description: 'Duplicate names and missing descriptions, listed apart from security findings.',
-    icon: Sparkle,
+    art: HygieneArt,
   },
 ]
 
@@ -39,22 +49,22 @@ const OUTCOMES: Item[] = [
   {
     title: 'A health score',
     description: 'A score out of 100 with a letter grade, broken down by category so you know where to start.',
-    icon: ChartBar,
+    art: ScoreArt,
   },
   {
     title: 'Fixes you can apply',
     description: 'Replace hardcoded values with variables. Postman files are rewritten; Bruno files download one by one.',
-    icon: Wrench,
+    art: RepairArt,
   },
   {
     title: 'Comparisons',
     description: 'Compare two versions of a Postman collection, or check a collection against an OpenAPI 3.x description.',
-    icon: GitDiff,
+    art: CompareArt,
   },
   {
     title: 'Reports for your team',
     description: 'Export findings as HTML, Markdown or SARIF, and run the same checks in CI from the command line.',
-    icon: Export,
+    art: ReportsArt,
   },
 ]
 
@@ -89,13 +99,13 @@ function SectionHeading({ id, title, lead }: { id: string; title: string; lead: 
 function ItemGrid({ items }: { items: Item[] }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2">
-      {items.map(({ title, description, icon: ItemIcon }) => (
-        <li key={title} className="flex gap-4 rounded-xl bg-card p-5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <ItemIcon className="h-5 w-5 text-foreground" weight="fill" />
-          </span>
-          <div>
-            <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+      {items.map(({ title, description, art: ItemArt }) => (
+        <li key={title} className="flex flex-col rounded-2xl bg-card p-3 shadow-xs">
+          <div className="rounded-xl bg-muted p-2">
+            <ItemArt />
+          </div>
+          <div className="px-2 pb-2 pt-4">
+            <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
           </div>
         </li>

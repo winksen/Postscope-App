@@ -1,0 +1,213 @@
+/**
+ * Small drawings for the landing page blocks. Each one shows what its block is about. They are decorative (the text beside
+ * them says the same), use made-up values, and take their surfaces from the theme.
+ */
+import type { ReactNode } from 'react'
+
+function Art({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 240 120" className="h-36 w-full" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  )
+}
+
+const PANEL = 'fill-card'
+const LINE = 'fill-secondary'
+const CODE = 'fill-foreground text-[11px]'
+const WHITE = 'fill-white text-[10px] font-bold'
+const RED = 'fill-red-600 dark:fill-red-500'
+const AMBER = 'fill-amber-500 dark:fill-amber-400'
+const GREEN = 'fill-emerald-600 dark:fill-emerald-500'
+const BLUE = 'fill-sky-600 dark:fill-sky-500'
+const VIOLET = 'fill-violet-600 dark:fill-violet-500'
+
+export function SecretsArt() {
+  return (
+    <Art>
+      <rect x="16" y="18" width="208" height="84" rx="10" className={PANEL} />
+      <rect x="30" y="32" width="54" height="7" rx="3.5" className={LINE} />
+      <rect x="30" y="50" width="180" height="24" rx="6" className="fill-red-500/15" />
+      <text x="40" y="66" className={CODE}>
+        password:
+      </text>
+      {[104, 116, 128, 140, 152].map((x) => (
+        <circle key={x} cx={x} cy="62" r="4" className={RED} />
+      ))}
+      <rect x="30" y="84" width="110" height="7" rx="3.5" className={LINE} />
+      <circle cx="190" cy="84" r="17" className={AMBER} />
+      <circle cx="190" cy="84" r="6" className={PANEL} />
+      <path d="M177 94 L150 112 l4 6 l8 -2 l1 -7 l7 -1 l1 -7 l12 -5 z" className={AMBER} />
+    </Art>
+  )
+}
+
+export function AuthArt() {
+  return (
+    <Art>
+      <rect x="14" y="44" width="132" height="34" rx="9" className={PANEL} />
+      <rect x="22" y="52" width="50" height="18" rx="9" className="fill-red-700" />
+      <text x="47" y="64.5" textAnchor="middle" className={WHITE}>
+        DELETE
+      </text>
+      <text x="80" y="65" className={CODE}>
+        /users/7
+      </text>
+      <path d="M150 61 h20" className="stroke-muted-foreground" strokeWidth="3" strokeDasharray="4 4" fill="none" />
+      {/* An open shackle: the request reaches the data with nothing in the way. */}
+      <path
+        d="M186 56 V40 a15 15 0 0 1 30 0 v6"
+        fill="none"
+        strokeWidth="7"
+        strokeLinecap="round"
+        className="stroke-amber-500 dark:stroke-amber-400"
+      />
+      <rect x="176" y="56" width="42" height="34" rx="8" className={AMBER} />
+      <circle cx="197" cy="70" r="5" className={PANEL} />
+      <rect x="195" y="72" width="4" height="9" rx="2" className={PANEL} />
+    </Art>
+  )
+}
+
+export function VariablesArt() {
+  return (
+    <Art>
+      <rect x="28" y="14" width="184" height="32" rx="9" className={PANEL} />
+      <text x="120" y="34" textAnchor="middle" className={CODE}>
+        http://10.0.4.2/orders
+      </text>
+      <path d="M120 52 v14 m-7 -7 l7 8 l7 -8" fill="none" strokeWidth="3.5" strokeLinecap="round" className="stroke-muted-foreground" />
+      <rect x="28" y="74" width="184" height="32" rx="9" className={PANEL} />
+      <rect x="48" y="80" width="88" height="20" rx="10" className={VIOLET} />
+      <text x="92" y="94" textAnchor="middle" className="fill-white text-[11px] font-semibold">
+        {'{{baseUrl}}'}
+      </text>
+      <text x="142" y="94" className={CODE}>
+        /orders
+      </text>
+    </Art>
+  )
+}
+
+export function HygieneArt() {
+  return (
+    <Art>
+      {[14, 52].map((y) => (
+        <g key={y}>
+          <rect x="22" y={y} width="168" height="30" rx="8" className={PANEL} />
+          <rect x="30" y={y + 7} width="34" height="16" rx="8" className="fill-emerald-700" />
+          <text x="47" y={y + 18.5} textAnchor="middle" className={WHITE}>
+            GET
+          </text>
+          <text x="72" y={y + 19} className={CODE}>
+            Get user
+          </text>
+          <rect x="136" y={y + 9} width="44" height="12" rx="6" className="fill-amber-500/30" />
+        </g>
+      ))}
+      <rect x="22" y="94" width="120" height="7" rx="3.5" className={LINE} />
+      <path d="M208 62 l6 17 l17 6 l-17 6 l-6 17 l-6 -17 l-17 -6 l17 -6 z" className={BLUE} />
+      <path d="M212 22 l3.5 9 l9 3.5 l-9 3.5 l-3.5 9 l-3.5 -9 l-9 -3.5 l9 -3.5 z" className={GREEN} />
+    </Art>
+  )
+}
+
+export function ScoreArt() {
+  return (
+    <Art>
+      <path d="M52 96 a48 48 0 0 1 96 0" fill="none" strokeWidth="14" strokeLinecap="round" className="stroke-secondary" />
+      <path d="M52 96 a48 48 0 0 1 41 -47.5" fill="none" strokeWidth="14" strokeLinecap="round" className="stroke-amber-500" />
+      <text x="100" y="94" textAnchor="middle" className="fill-foreground text-[28px] font-semibold">
+        46
+      </text>
+      <rect x="166" y="34" width="44" height="44" rx="12" className={AMBER} />
+      <text x="188" y="65" textAnchor="middle" className="fill-zinc-900 text-[26px] font-bold">
+        D
+      </text>
+      {[
+        { y: 92, width: 44, tone: RED },
+        { y: 104, width: 26, tone: GREEN },
+      ].map((bar) => (
+        <g key={bar.y}>
+          <rect x="166" y={bar.y} width="56" height="6" rx="3" className={LINE} />
+          <rect x="166" y={bar.y} width={bar.width} height="6" rx="3" className={bar.tone} />
+        </g>
+      ))}
+    </Art>
+  )
+}
+
+export function RepairArt() {
+  return (
+    <Art>
+      <rect x="20" y="16" width="200" height="36" rx="9" className="fill-red-500/15" />
+      <circle cx="40" cy="34" r="9" className={RED} />
+      <rect x="35" y="32.5" width="10" height="3" rx="1.5" className="fill-white" />
+      <text x="58" y="38" className={`${CODE} line-through`}>
+        token: 8f3a9c2e71
+      </text>
+      <rect x="20" y="68" width="200" height="36" rx="9" className="fill-emerald-500/15" />
+      <circle cx="40" cy="86" r="9" className={GREEN} />
+      <path d="M36 86 l3 3 l6 -6" fill="none" strokeWidth="2.5" strokeLinecap="round" className="stroke-white" />
+      <text x="58" y="90" className={CODE}>
+        {'token: {{apiToken}}'}
+      </text>
+    </Art>
+  )
+}
+
+export function CompareArt() {
+  return (
+    <Art>
+      {[20, 132].map((x, side) => (
+        <g key={x}>
+          <rect x={x} y="14" width="88" height="92" rx="10" className={PANEL} />
+          <rect x={x + 12} y="26" width="44" height="7" rx="3.5" className={LINE} />
+          <rect x={x + 12} y="44" width="64" height="10" rx="5" className={LINE} />
+          <rect x={x + 12} y="62" width="64" height="10" rx="5" className={side === 0 ? RED : GREEN} />
+          <rect x={x + 12} y="80" width="52" height="10" rx="5" className={LINE} />
+        </g>
+      ))}
+      <circle cx="120" cy="60" r="15" className={BLUE} />
+      <path
+        d="M112 56 h15 m-4 -4 l4 4 l-4 4 M128 65 h-15 m4 -4 l-4 4 l4 4"
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-white"
+      />
+    </Art>
+  )
+}
+
+export function ReportsArt() {
+  return (
+    <Art>
+      <rect x="40" y="10" width="92" height="104" rx="10" className={PANEL} />
+      <rect x="54" y="24" width="50" height="8" rx="4" className={LINE} />
+      {[
+        { x: 56, height: 22, tone: RED },
+        { x: 74, height: 34, tone: AMBER },
+        { x: 92, height: 16, tone: BLUE },
+      ].map((bar) => (
+        <rect key={bar.x} x={bar.x} y={80 - bar.height} width="12" height={bar.height} rx="3" className={bar.tone} />
+      ))}
+      <rect x="54" y="90" width="64" height="6" rx="3" className={LINE} />
+      <rect x="54" y="101" width="44" height="6" rx="3" className={LINE} />
+      {[
+        { label: 'HTML', y: 22, tone: 'fill-sky-700' },
+        { label: 'MD', y: 50, tone: 'fill-violet-700' },
+        { label: 'SARIF', y: 78, tone: 'fill-emerald-700' },
+      ].map((tag) => (
+        <g key={tag.label}>
+          <path d={`M138 ${tag.y + 11} h16`} strokeWidth="3" strokeLinecap="round" className="stroke-muted-foreground" />
+          <rect x="160" y={tag.y} width="52" height="22" rx="7" className={tag.tone} />
+          <text x="186" y={tag.y + 15} textAnchor="middle" className={WHITE}>
+            {tag.label}
+          </text>
+        </g>
+      ))}
+    </Art>
+  )
+}

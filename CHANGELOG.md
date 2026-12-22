@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.44
+
+- Each block under What PostScope checks and What you get now has a larger colored drawing that shows what it is about, in place of a small grey icon
+
 ## V0.6.43
 
 - Page, panel, inset and control shades are further apart in both themes, so components stand out without outlines
