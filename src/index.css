@@ -74,6 +74,22 @@
   --animate-count-up: count-up 0.3s ease-out forwards;
   --animate-gauge-fill: gauge-fill 1s ease-out forwards;
   --animate-spin-slow: spin-slow 20s linear infinite;
+  /* Runs twice and stops: motion that goes on for more than five seconds would need a pause control. */
+  --animate-scan: scan 2.4s ease-in-out 2;
+
+  @keyframes scan {
+    0% {
+      opacity: 1;
+      transform: translateY(-40px);
+    }
+    90% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+  }
 
   @keyframes accordion-down {
     from {

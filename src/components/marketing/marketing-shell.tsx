@@ -65,7 +65,7 @@ interface MarketingHeaderProps {
 export function MarketingGitHubLink() {
   return (
     <Button variant="secondary" size="sm" className="gap-2" asChild>
-      <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
+      <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer" aria-label="Star us on GitHub">
         <GithubLogo className="h-4 w-4" weight="fill" />
         <span className="hidden sm:inline">Star us on GitHub</span>
       </a>

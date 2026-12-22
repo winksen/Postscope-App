@@ -2,6 +2,7 @@ import type { Icon } from '@phosphor-icons/react'
 import { ArrowRight, BracketsCurly, ChartBar, Export, GitDiff, Key, LockOpen, ShieldCheck, Sparkle, Wrench } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { HeroScan } from '@/components/marketing/hero-scan'
 import { MarketingBackground, MarketingCtaButton, MarketingHeader } from '@/components/marketing/marketing-shell'
 
 interface Item {
@@ -134,6 +135,10 @@ export function LandingPage() {
             <Button size="lg" variant="secondary" asChild>
               <Link to="/samples">Try a sample collection</Link>
             </Button>
+          </div>
+
+          <div className="mt-14 flex w-full justify-center animate-fade-in">
+            <HeroScan />
           </div>
         </section>
 

@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.41
+
+- Added an illustration to the landing page hero: an example collection being checked, with findings and a score
+- Its animation plays once when the page opens and is off when reduced motion is requested
+- Fixed the GitHub button having no accessible name on narrow screens
+
 ## V0.6.40
 
 - The landing page now says what PostScope is, what it checks, what you get back and how your collection is handled
