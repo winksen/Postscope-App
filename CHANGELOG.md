@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.36
+
+- Security: updated `vite` (development server remote code execution) and `semver` (denial of service), both build tooling
+- Vercel builds only `main`, so branches no longer get preview deployments
+- Formatted the files that failed the CI formatting check
+
 ## V0.6.35
 
 - The web app opens a Bruno collection folder (Choose folder or a folder drop) and runs the same checks. It is read in the browser and never uploaded, and it is refused when the deployment requires every collection to be uploaded (`LOGGING_MODE=on`)

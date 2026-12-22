@@ -52,8 +52,8 @@ export function BrunoRepairPanel({ files, parsed, findings }: BrunoRepairPanelPr
             Verified edits
           </CardTitle>
           <CardDescription>
-            Each edit replaces one value with a variable and changes nothing else in the file. Your folder is not modified: download the changed
-            files and copy them over the originals.
+            Each edit replaces one value with a variable and changes nothing else in the file. Your folder is not modified: download the
+            changed files and copy them over the originals.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -77,8 +77,8 @@ export function BrunoRepairPanel({ files, parsed, findings }: BrunoRepairPanelPr
                         {edit.file}:{edit.line}
                       </p>
                       <p className="text-muted-foreground">
-                        Replace the value of <span className="font-mono">{edit.key}</span> in <span className="font-mono">{edit.block}</span> with{' '}
-                        <span className="font-mono">{`{{${edit.variable}}}`}</span>
+                        Replace the value of <span className="font-mono">{edit.key}</span> in{' '}
+                        <span className="font-mono">{edit.block}</span> with <span className="font-mono">{`{{${edit.variable}}}`}</span>
                       </p>
                       {failure ? <p className="text-destructive-text">Cannot apply: {failure.reason}</p> : null}
                     </div>
@@ -110,7 +110,12 @@ export function BrunoRepairPanel({ files, parsed, findings }: BrunoRepairPanelPr
                   </li>
                 ))}
               </ul>
-              {renamed ? <p className="text-xs text-muted-foreground">Files with the same name in different folders are downloaded with their folder in the name. Rename them back when you copy them over the originals.</p> : null}
+              {renamed ? (
+                <p className="text-xs text-muted-foreground">
+                  Files with the same name in different folders are downloaded with their folder in the name. Rename them back when you copy
+                  them over the originals.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </CardContent>

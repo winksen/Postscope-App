@@ -317,11 +317,7 @@ export interface AnalyzeTextOptions {
  * very large files never block the UI; falls back to the main thread otherwise. The worker keeps the full parsed
  * collection and returns a compact copy (see `compactResult.ts`), so later audits go through `auditAgain`.
  */
-export async function analyzeCollectionText(
-  raw: string,
-  options?: AuditOptions,
-  opts: AnalyzeTextOptions = {}
-): Promise<AnalysisResult> {
+export async function analyzeCollectionText(raw: string, options?: AuditOptions, opts: AnalyzeTextOptions = {}): Promise<AnalysisResult> {
   return analyzeInput({ format: 'postman', rawJson: raw, environments: [...(opts.environments ?? [])] }, options, opts)
 }
 

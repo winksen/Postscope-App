@@ -114,7 +114,11 @@ test('bruno restore without environments', () => {
 })
 
 test('a bruno folder without environments restores without a note', () => {
-  const input: LoadedInput = { format: 'bruno', name: 'Corpus', files: brunoFiles().filter((file) => !file.path.startsWith('environments/')) }
+  const input: LoadedInput = {
+    format: 'bruno',
+    name: 'Corpus',
+    files: brunoFiles().filter((file) => !file.path.startsWith('environments/')),
+  }
   saveCollectionSession(input, 'Corpus')
   assert.equal(loadCollectionSession()?.note, undefined)
 })
@@ -162,7 +166,14 @@ test('bruno over the session limit is not kept', () => {
 test('a malformed bruno copy is discarded', () => {
   session.set(
     'postscope:collection-session',
-    JSON.stringify({ format: 'bruno', name: 'Bad', files: [{ path: 1 }], collectionName: 'Bad', savedAt: 1, expiresAt: Date.now() + 60_000 })
+    JSON.stringify({
+      format: 'bruno',
+      name: 'Bad',
+      files: [{ path: 1 }],
+      collectionName: 'Bad',
+      savedAt: 1,
+      expiresAt: Date.now() + 60_000,
+    })
   )
   assert.equal(loadCollectionSession(), null)
   assert.equal(session.size, 0)

@@ -23,7 +23,10 @@ test('bruno input runs the Bruno adapter', async () => {
   const result = await analyzeInput(bruno())
   assert.equal(result.adapter.id, 'bruno')
   for (const rule of SECRET_RULES) {
-    assert.ok(result.findings.some((f) => f.ruleId === rule), `${rule} found for Bruno`)
+    assert.ok(
+      result.findings.some((f) => f.ruleId === rule),
+      `${rule} found for Bruno`
+    )
     assert.ok(postman.findings.some((f) => f.ruleId === rule))
   }
 })
@@ -42,6 +45,16 @@ test('bruno findings carry source locations', async () => {
 })
 
 test('loadedInputBytes counts every file', () => {
-  assert.equal(loadedInputBytes({ format: 'bruno', name: 'x', files: [{ path: 'a.bru', text: 'abc' }, { path: 'b.bru', text: 'é' }] }), 5)
+  assert.equal(
+    loadedInputBytes({
+      format: 'bruno',
+      name: 'x',
+      files: [
+        { path: 'a.bru', text: 'abc' },
+        { path: 'b.bru', text: 'é' },
+      ],
+    }),
+    5
+  )
   assert.equal(loadedInputBytes({ format: 'postman', rawJson: '{}', environments: ['abcd', 'é'] }), 8)
 })

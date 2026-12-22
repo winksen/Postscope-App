@@ -18,7 +18,9 @@ const charge = [
   '}',
   '',
 ].join('\n')
-const refund = ['meta {', '  name: Refund', '}', '', 'auth:basic {', '  username: svc', '  password: hunter2-secret-value', '}', ''].join('\n')
+const refund = ['meta {', '  name: Refund', '}', '', 'auth:basic {', '  username: svc', '  password: hunter2-secret-value', '}', ''].join(
+  '\n'
+)
 
 const files: BrunoInputFile[] = [
   { path: 'bruno.json', text: '{"version":"1","name":"E"}' },
@@ -45,17 +47,25 @@ test('applies selected edits per file', () => {
 test('only the selected edits are applied', () => {
   const p = plan()
   const result = buildBrunoDownloads(files, p, [p.safe[2]])
-  assert.deepEqual(result.changed.map((file) => file.path), ['billing/refund.bru'])
+  assert.deepEqual(
+    result.changed.map((file) => file.path),
+    ['billing/refund.bru']
+  )
 })
 
 test('a stale edit fails with its reason and changes nothing', () => {
   const p = plan()
-  const changed = files.map((file) => (file.path === 'billing/refund.bru' ? { ...file, text: file.text.replace('password:', 'secret:') } : file))
+  const changed = files.map((file) =>
+    file.path === 'billing/refund.bru' ? { ...file, text: file.text.replace('password:', 'secret:') } : file
+  )
   const result = buildBrunoDownloads(changed, p, p.safe)
   assert.equal(result.failed.length, 1)
   assert.equal(result.failed[0].edit.file, 'billing/refund.bru')
   assert.ok(result.failed[0].reason.length > 0)
-  assert.deepEqual(result.changed.map((file) => file.path), ['billing/charge.bru'])
+  assert.deepEqual(
+    result.changed.map((file) => file.path),
+    ['billing/charge.bru']
+  )
 })
 
 test('an edit that is not in the plan is refused', () => {
@@ -67,9 +77,14 @@ test('an edit that is not in the plan is refused', () => {
 
 test('one failed edit leaves its whole file unchanged and reports every edit of it', () => {
   const p = plan()
-  const changed = files.map((file) => (file.path === 'billing/charge.bru' ? { ...file, text: file.text.replace('token:', 'secret:') } : file))
+  const changed = files.map((file) =>
+    file.path === 'billing/charge.bru' ? { ...file, text: file.text.replace('token:', 'secret:') } : file
+  )
   const result = buildBrunoDownloads(changed, p, p.safe)
-  assert.deepEqual(result.changed.map((file) => file.path), ['billing/refund.bru'])
+  assert.deepEqual(
+    result.changed.map((file) => file.path),
+    ['billing/refund.bru']
+  )
   const failed = result.failed.filter((item) => item.edit.file === 'billing/charge.bru')
   assert.equal(failed.length, 2)
   assert.ok(failed.some((item) => /not the expected entry/.test(item.reason)))
@@ -92,5 +107,8 @@ test('CRLF files keep their line endings and change only the edited lines', () =
 
 test('download names stay plain unless two changed files share a base name', () => {
   assert.deepEqual([...downloadNames(['a/charge.bru', 'b/refund.bru']).values()], ['charge.bru', 'refund.bru'])
-  assert.deepEqual([...downloadNames(['billing/folder.bru', 'users/folder.bru', 'get.bru']).values()], ['billing__folder.bru', 'users__folder.bru', 'get.bru'])
+  assert.deepEqual(
+    [...downloadNames(['billing/folder.bru', 'users/folder.bru', 'get.bru']).values()],
+    ['billing__folder.bru', 'users__folder.bru', 'get.bru']
+  )
 })

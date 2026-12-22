@@ -23,7 +23,10 @@ function copyDir(from: string, to: string) {
 
 /** The critical count the dashboard shows for the collection on screen. */
 async function criticalCount(page: Page): Promise<number> {
-  const text = await page.getByText(/\d+ critical findings need review/).first().innerText()
+  const text = await page
+    .getByText(/\d+ critical findings need review/)
+    .first()
+    .innerText()
   return Number(/(\d+) critical/.exec(text)?.[1])
 }
 
@@ -190,7 +193,12 @@ test('exports Bruno reports and gates the Postman-only exports', async ({ page }
   const [sarifDownload] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: /SARIF/ }).click()])
   expect(sarifDownload.suggestedFilename()).toBe('Corpus.postscope.sarif')
   const sarif = JSON.parse(fs.readFileSync((await sarifDownload.path()) as string, 'utf8')) as {
-    runs: { results: { ruleId: string; locations: { physicalLocation: { artifactLocation: { uri: string }; region?: { startLine: number } } }[] }[] }[]
+    runs: {
+      results: {
+        ruleId: string
+        locations: { physicalLocation: { artifactLocation: { uri: string }; region?: { startLine: number } } }[]
+      }[]
+    }[]
   }
   const bearer = sarif.runs[0].results.find((result) => result.ruleId === 'HARDCODED_AUTH_CREDENTIAL')
   expect(bearer?.locations[0].physicalLocation).toEqual({ artifactLocation: { uri: 'billing/charge.bru' }, region: { startLine: 17 } })

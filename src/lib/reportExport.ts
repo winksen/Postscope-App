@@ -286,9 +286,7 @@ function buildSarifReportBase(ctx: ReportContext): string {
       ]
         .filter(Boolean)
         .join(' ')
-      const located = ctx.sourceLocations?.find(
-        (entry) => entry.findingId === finding.id && (entry.requestId ?? null) === requestId
-      )
+      const located = ctx.sourceLocations?.find((entry) => entry.findingId === finding.id && (entry.requestId ?? null) === requestId)
       const reasons = suppressions?.filter((item) => (requestId ? item.requestId === requestId : !item.requestId))
       const result = {
         ruleId: finding.ruleId,

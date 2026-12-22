@@ -26,7 +26,11 @@ const refused = (title: string, message: string): ImportDecision => ({ kind: 're
 const isCandidatePath = (path: string) => /\.(json|ya?ml)$/i.test(path)
 const POSTMAN_NAME = /postman_(collection|environment|globals)/i
 /** Never read inside dependency, repository or other dot directories. */
-const inIgnoredDirectory = (path: string) => path.split('/').slice(0, -1).some((s) => s === 'node_modules' || s.startsWith('.'))
+const inIgnoredDirectory = (path: string) =>
+  path
+    .split('/')
+    .slice(0, -1)
+    .some((s) => s === 'node_modules' || s.startsWith('.'))
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
 interface Classified {
@@ -110,7 +114,8 @@ export async function decideImport(files: readonly BrowserFile[], loggingMode: L
   const hasBruno = detectFolder(brunoPaths).format === 'bruno-collection'
   // Next to a Bruno collection only files named like Postman exports are read; other JSON there is not a collection candidate.
   const others = files.filter(
-    (f) => !isBrunoPath(f.path) && isCandidatePath(f.path) && !inIgnoredDirectory(f.path) && (!hasBruno || POSTMAN_NAME.test(baseName(f.path)))
+    (f) =>
+      !isBrunoPath(f.path) && isCandidatePath(f.path) && !inIgnoredDirectory(f.path) && (!hasBruno || POSTMAN_NAME.test(baseName(f.path)))
   )
   const found = await classify(others, hasBruno)
   const notes: string[] = []
@@ -146,7 +151,13 @@ export async function decideImport(files: readonly BrowserFile[], loggingMode: L
         if (found.openapi.length > 0) read.notes.push(`${found.openapi[0].name}: an OpenAPI file in the folder was not opened`)
         return { kind: 'input', input: read.input, notes: read.notes }
       }
-      return { kind: 'choose', options: [{ label: `Bruno collection (${read.input.format === 'bruno' ? read.input.name : ''})`, input: read.input }, ...postmanInputs] }
+      return {
+        kind: 'choose',
+        options: [
+          { label: `Bruno collection (${read.input.format === 'bruno' ? read.input.name : ''})`, input: read.input },
+          ...postmanInputs,
+        ],
+      }
     }
   }
 
@@ -164,7 +175,10 @@ export async function decideImport(files: readonly BrowserFile[], loggingMode: L
     return refused('Not a supported folder', detectFolder(files.map((f) => f.path)).message)
   }
   if (collections.length > 2)
-    return refused('Add at most two collections', 'Drop one collection, or two to compare them (older first), together with any environment or globals files.')
+    return refused(
+      'Add at most two collections',
+      'Drop one collection, or two to compare them (older first), together with any environment or globals files.'
+    )
   if (collections.length === 0) {
     if (openapi.length > 0 && environments.length === 0) return { kind: 'openapi', text: openapi[0].text, name: openapi[0].name }
     return strayRefusal(stray[0])

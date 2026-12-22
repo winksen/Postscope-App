@@ -4,11 +4,11 @@
 name: postscope
 services:
   postscope:
-    image: postscope:${POSTSCOPE_VERSION:-0.6.35}
+    image: postscope:${POSTSCOPE_VERSION:-0.6.36}
     build:
       context: ..
       args:
-        APP_VERSION: ${POSTSCOPE_VERSION:-0.6.35}
+        APP_VERSION: ${POSTSCOPE_VERSION:-0.6.36}
     restart: unless-stopped
     user: '1000:1000'
     read_only: true
@@ -26,7 +26,7 @@ services:
       # Loopback only: put a TLS proxy in front (profile `tls`, or your own).
       - '127.0.0.1:${POSTSCOPE_PORT:-3010}:3010'
     environment:
-      APP_VERSION: ${POSTSCOPE_VERSION:-0.6.35}
+      APP_VERSION: ${POSTSCOPE_VERSION:-0.6.36}
       LOGGING_MODE: hybrid
       LOG_FORMAT: json
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER}

@@ -139,7 +139,11 @@ test('a valid JSON file alone keeps the old "Not a Postman file" refusal', async
 test('a Postman v1 file keeps the old "Not a Postman file" refusal', async () => {
   const v1 = JSON.stringify({ id: 'x', name: 'Old', order: [], requests: [] })
   const result = await decideImport([file('old.json', v1)], 'off')
-  assert.deepEqual(result, { kind: 'refused', title: 'Not a Postman file', message: 'old.json is neither a collection nor an environment export.' })
+  assert.deepEqual(result, {
+    kind: 'refused',
+    title: 'Not a Postman file',
+    message: 'old.json is neither a collection nor an environment export.',
+  })
 })
 
 test('invalid JSON alone is analyzed as a collection, so it fails with the parser message as before', async () => {

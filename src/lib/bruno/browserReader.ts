@@ -26,7 +26,10 @@ export async function readBrunoFiles(files: readonly BrowserFile[]): Promise<Bro
   if (root) notes.push(`Collection found in ${root}`)
   const read: BrunoInputFile[] = []
   let total = 0
-  const ordered = [...candidates.filter((f) => f.path === `${prefix}bruno.json`), ...candidates.filter((f) => f.path !== `${prefix}bruno.json`)]
+  const ordered = [
+    ...candidates.filter((f) => f.path === `${prefix}bruno.json`),
+    ...candidates.filter((f) => f.path !== `${prefix}bruno.json`),
+  ]
   for (const f of ordered) {
     if (!f.path.startsWith(prefix)) continue
     const relPath = f.path.slice(prefix.length)

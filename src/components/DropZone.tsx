@@ -440,8 +440,9 @@ export function DropZone({
               <span>Import a collection</span>
             </CardTitle>
             <CardDescription className="text-base">
-              Drop a Postman export or a Bruno collection folder. It is analyzed in your browser; the summary above says whether a copy is stored. Add environment files
-              too to resolve variables and check them for secrets, or drop two collections (older first) to compare them.
+              Drop a Postman export or a Bruno collection folder. It is analyzed in your browser; the summary above says whether a copy is
+              stored. Add environment files too to resolve variables and check them for secrets, or drop two collections (older first) to
+              compare them.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -619,8 +620,8 @@ export function DropZone({
             <p className="text-center text-xs text-muted-foreground">
               Accepts <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_collection.json</code> plus optional{' '}
               <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_environment.json</code> and{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_globals.json</code>, or a Bruno collection folder
-              with <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">bruno.json</code> and{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_globals.json</code>, or a Bruno collection folder with{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">bruno.json</code> and{' '}
               <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.bru</code> files.
             </p>
           </CardContent>
