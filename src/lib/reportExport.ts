@@ -23,6 +23,16 @@ export type ReportFormat = 'json' | 'sarif' | 'markdown' | 'html' | 'identity-cs
 /** Version of the JSON report layout; the schema lives in docs/schemas/postscope-report.v2.schema.json. */
 export const REPORT_VERSION = 2
 
+/** Where one finding occurrence is in a collection made of several files (Bruno). */
+export interface ReportSourceLocation {
+  findingId: string
+  requestId?: string
+  /** Path relative to the collection root. */
+  file: string
+  /** 1-based line. */
+  line: number
+}
+
 export interface ReportContext {
   parsed: ParsedCollection
   findings: Finding[]
@@ -40,6 +50,11 @@ export interface ReportContext {
    * a line and column for each result.
    */
   sourceText?: string
+  /**
+   * Occurrence locations in a collection made of several files. SARIF results then point at that file and line; a
+   * result without one keeps `sourceName` and no region.
+   */
+  sourceLocations?: ReportSourceLocation[]
   /** Group the report by the controls of this framework (`--compliance`). */
   compliance?: ComplianceFramework
   /** Sharing profile. Without it, or with `internal`, the report keeps names, hosts and paths as they are. */
@@ -271,6 +286,9 @@ function buildSarifReportBase(ctx: ReportContext): string {
       ]
         .filter(Boolean)
         .join(' ')
+      const located = ctx.sourceLocations?.find(
+        (entry) => entry.findingId === finding.id && (entry.requestId ?? null) === requestId
+      )
       const reasons = suppressions?.filter((item) => (requestId ? item.requestId === requestId : !item.requestId))
       const result = {
         ruleId: finding.ruleId,
@@ -279,10 +297,12 @@ function buildSarifReportBase(ctx: ReportContext): string {
         message: { text: message },
         locations: [
           {
-            physicalLocation: {
-              artifactLocation: { uri },
-              ...(position ? { region: { startLine: position.line, startColumn: position.column } } : {}),
-            },
+            physicalLocation: located
+              ? { artifactLocation: { uri: located.file }, region: { startLine: located.line } }
+              : {
+                  artifactLocation: { uri },
+                  ...(position ? { region: { startLine: position.line, startColumn: position.column } } : {}),
+                },
             ...(label ? { logicalLocations: [{ fullyQualifiedName: label, kind: 'member' }] } : {}),
           },
         ],

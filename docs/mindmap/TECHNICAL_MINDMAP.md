@@ -859,3 +859,5 @@ Shared by `index.ts` (production, serves `dist/`) and `vite-plugin.ts` (dev/prev
 | V0.6.31 | Objectives: `docs/SERVICE_OBJECTIVES.md` (proposed targets, capacity defaults, unsupported workloads), `serviceObjectives.test.ts`. No pilot data: availability and concurrent load unmeasured |
 | V0.6.32 | Writer lock: `server/dataLock.ts` (SQLite exclusive transaction on `writer.lock.db`), taken by the server with team storage and by `library encrypt`, `migrate`, `check --quarantine`; `dataLock.test.ts`. Local volumes only |
 | V0.6.33 | Compose: `deploy/compose.prod.yaml`, `BASIC_AUTH_PASSWORD_FILE`, `METRICS_TOKEN_FILE`, `composeProfile.test.ts`, release check covers its version. Sign in, save, backup, verify and upgrade run on Docker Desktop; TLS service and a Linux host not tried |
+| V0.6.34 | Samples: `SamplesApp.tsx` renders `IdentityPage` when the identity profile is not empty |
+| V0.6.35 | Web: `importSelection.ts`, `loadedInput.ts`, `bruno/browserReader.ts`, `openapi/browserContract.ts`; Bruno stays in the browser, Postman-only features are gated |

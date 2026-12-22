@@ -8,6 +8,7 @@ import {
   Clock,
   EyeSlash,
   FileCode,
+  FolderOpen,
   ClockCounterClockwise,
   ShieldCheck,
   Warning,
@@ -32,6 +33,8 @@ import {
 import type { StorageMode } from '@/lib/storagePreferences'
 import { describeDataHandling } from '@/lib/dataHandling'
 import type { AnalysisStage } from '@/lib/analyzeCollection'
+import type { BrowserFile } from '@/lib/bruno/browserReader'
+import { dropHasFolder, entriesToBrowserFiles, toBrowserFiles } from '@/lib/folderEntries'
 
 const STAGE_LABEL: Record<AnalysisStage, string> = {
   parse: 'Reading the collection...',
@@ -39,11 +42,16 @@ const STAGE_LABEL: Record<AnalysisStage, string> = {
   score: 'Calculating the score...',
 }
 
+/** `webkitdirectory` makes a file input pick a whole folder; React does not know the attribute, so it is passed as is. */
+const FOLDER_INPUT_ATTRIBUTES = { webkitdirectory: '', directory: '' } as Record<string, string>
+
 const fadeTransition = { duration: 0.3, ease: [0.22, 1, 0.36, 1] as const }
 
 interface DropZoneProps {
   /** One collection (or two, older first, to compare them) plus any number of Postman environment or globals files. */
   onFiles: (files: File[]) => void
+  /** The files of a chosen or dropped folder, with paths relative to it. */
+  onFolder: (files: BrowserFile[]) => void
   onJsonText: (rawJson: string) => void
   loading?: boolean
   /** The stage the running analysis has reached. */
@@ -74,6 +82,7 @@ interface DropZoneProps {
 
 export function DropZone({
   onFiles,
+  onFolder,
   onJsonText,
   loading = false,
   analysisStage = null,
@@ -116,7 +125,7 @@ export function DropZone({
     }
   }, [])
 
-  const isAcceptedFile = (file: File) => file.name.toLowerCase().endsWith('.json')
+  const isAcceptedFile = (file: File) => /\.(json|ya?ml)$/i.test(file.name)
 
   const acceptFiles = useCallback(
     (files: File[]) => {
@@ -125,19 +134,42 @@ export function DropZone({
         setEntryError(null)
         onFiles(files)
       } else {
-        setEntryError('Choose .json files: a Postman collection and, optionally, environment or globals exports.')
+        setEntryError(
+          'Choose .json or .yaml files: a Postman collection and, optionally, environment or globals exports. For a Bruno collection, choose its folder.'
+        )
       }
     },
     [onFiles]
+  )
+
+  const acceptFolder = useCallback(
+    (files: BrowserFile[]) => {
+      if (!files.length) {
+        setEntryError('The folder is empty.')
+        return
+      }
+      setEntryError(null)
+      onFolder(files)
+    },
+    [onFolder]
   )
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault()
       setDrag(false)
+      if (e.dataTransfer.items && dropHasFolder(e.dataTransfer.items)) {
+        entriesToBrowserFiles(e.dataTransfer.items)
+          .then(acceptFolder)
+          .catch((error: unknown) => {
+            console.error(error)
+            setEntryError('The browser was unable to read this folder.')
+          })
+        return
+      }
       acceptFiles(Array.from(e.dataTransfer.files))
     },
-    [acceptFiles]
+    [acceptFiles, acceptFolder]
   )
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -158,6 +190,15 @@ export function DropZone({
     [acceptFiles]
   )
 
+  const handleFolderInput = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const list = e.target.files
+      if (list && list.length > 0) acceptFolder(toBrowserFiles(list))
+      e.target.value = ''
+    },
+    [acceptFolder]
+  )
+
   const handlePasteImport = useCallback(() => {
     const error = validatePastedCollection(pasteText)
     if (error) {
@@ -172,6 +213,13 @@ export function DropZone({
 
   const privacyDescription = getPrivacyModeDescription(loggingMode, storageMode)
   const dataHandling = describeDataHandling(loggingMode, storageMode, { serverRedactsSecrets, serverEncrypts, retentionDays, keepSession })
+  // Where a Postman collection is uploaded, a Bruno folder is not: say so on its own line.
+  const brunoRows = dataHandling.uploadsCollection
+    ? describeDataHandling(loggingMode, storageMode, { keepSession, format: 'bruno' }).rows
+    : []
+  const brunoCollection = brunoRows.find((row) => row.id === 'collection')?.value
+  // The refresh row above speaks of environment files, which a Bruno copy never keeps.
+  const brunoRefresh = brunoRows.find((row) => row.id === 'refresh')?.value
   const remainingSavedCount = Math.max(savedCollections.length - 5, 0)
 
   return (
@@ -262,6 +310,22 @@ export function DropZone({
                 <dd className="text-muted-foreground" data-row={row.id}>
                   {row.value}
                 </dd>
+                {row.id === 'refresh' && brunoRefresh && (
+                  <>
+                    <dt className="font-medium text-foreground">Bruno after a refresh</dt>
+                    <dd className="text-muted-foreground" data-row="bruno-refresh">
+                      {brunoRefresh}
+                    </dd>
+                  </>
+                )}
+                {row.id === 'collection' && brunoCollection && (
+                  <>
+                    <dt className="font-medium text-foreground">Bruno folder</dt>
+                    <dd className="text-muted-foreground" data-row="bruno">
+                      {brunoCollection}
+                    </dd>
+                  </>
+                )}
               </div>
             ))}
           </dl>
@@ -376,7 +440,7 @@ export function DropZone({
               <span>Import a collection</span>
             </CardTitle>
             <CardDescription className="text-base">
-              Drop a Postman export. It is analyzed in your browser; the summary above says whether a copy is stored. Add environment files
+              Drop a Postman export or a Bruno collection folder. It is analyzed in your browser; the summary above says whether a copy is stored. Add environment files
               too to resolve variables and check them for secrets, or drop two collections (older first) to compare them.
             </CardDescription>
           </CardHeader>
@@ -470,8 +534,8 @@ export function DropZone({
                           <>Accept the upload warning above to import a collection.</>
                         ) : (
                           <>
-                            <span className="font-medium text-foreground">Drag & drop</span> your collection and optional environment files
-                            here
+                            <span className="font-medium text-foreground">Drag & drop</span> your collection and optional environment files,
+                            or a Bruno collection folder, here
                           </>
                         )}
                       </p>
@@ -481,9 +545,22 @@ export function DropZone({
                             Browse files
                             <input
                               type="file"
-                              accept=".json,.postman_collection.json,.postman_environment.json,.postman_globals.json"
+                              accept=".json,.postman_collection.json,.postman_environment.json,.postman_globals.json,.yaml,.yml"
                               multiple
                               onChange={handleFileInput}
+                              className="hidden"
+                              disabled={importBlocked}
+                            />
+                          </label>
+                        </Button>
+                        <Button asChild variant="secondary" className="shadow-xs" disabled={importBlocked}>
+                          <label className={cn('cursor-pointer', importBlocked && 'pointer-events-none opacity-50')}>
+                            <FolderOpen className="mr-2 h-4 w-4" weight="fill" />
+                            Choose folder
+                            <input
+                              type="file"
+                              {...FOLDER_INPUT_ATTRIBUTES}
+                              onChange={handleFolderInput}
                               className="hidden"
                               disabled={importBlocked}
                             />
@@ -542,7 +619,9 @@ export function DropZone({
             <p className="text-center text-xs text-muted-foreground">
               Accepts <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_collection.json</code> plus optional{' '}
               <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_environment.json</code> and{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_globals.json</code>.
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.postman_globals.json</code>, or a Bruno collection folder
+              with <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">bruno.json</code> and{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">.bru</code> files.
             </p>
           </CardContent>
         </Card>

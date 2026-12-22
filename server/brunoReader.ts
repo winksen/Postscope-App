@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BrunoInputFile } from '../src/lib/bruno/collection'
+import { BRUNO_READ_LIMITS, isBrunoPath } from '../src/lib/bruno/readLimits'
+
+export { BRUNO_READ_LIMITS }
 
 /** Reads the `.bru` files and `bruno.json` of a collection folder. Local files only, bounded, and never outside the folder. */
-export const BRUNO_READ_LIMITS = { files: 2000, fileBytes: 2_000_000, totalBytes: 20_000_000 } as const
 const SKIP_DIRS = new Set(['node_modules', '.git'])
 
 export interface BrunoReadResult {
@@ -38,7 +40,7 @@ export function readBrunoDirectory(root: string): BrunoReadResult {
         continue
       }
       const relPath = path.relative(realRoot, full).split(path.sep).join('/')
-      if (!stat.isFile() || !(entry.name.endsWith('.bru') || relPath === 'bruno.json')) continue
+      if (!stat.isFile() || !isBrunoPath(relPath)) continue
       if (files.length >= BRUNO_READ_LIMITS.files) {
         notes.push(`${relPath}: more than ${BRUNO_READ_LIMITS.files} files, not read`)
         continue

@@ -2,7 +2,7 @@ import { Suspense, useCallback, useState, useEffect, useMemo, useRef } from 'rea
 import { useLocation, useNavigate } from 'react-router-dom'
 import { DropZone } from '../components/DropZone'
 import { DashboardShell } from '../components/layout/dashboard-shell'
-import type { EnvironmentOption, ExportFormat } from '../components/layout/app-header'
+import { POSTMAN_ONLY, type EnvironmentOption, type ExportFormat } from '../components/layout/app-header'
 import { RequestSearchModal } from '../components/RequestSearchModal'
 import { CollectionLibraryModal } from '../components/CollectionLibraryModal'
 import { RuleSettingsDialog } from '../components/RuleSettingsDialog'
@@ -15,12 +15,23 @@ const RequestsPage = lazyPage(() => import('./RequestsPage'), 'RequestsPage')
 const SecurityPage = lazyPage(() => import('./SecurityPage'), 'SecurityPage')
 const HygienePage = lazyPage(() => import('./HygienePage'), 'HygienePage')
 const ScorePage = lazyPage(() => import('./ScorePage'), 'ScorePage')
+const BrunoRepairPanel = lazyPage(() => import('../components/BrunoRepairPanel'), 'BrunoRepairPanel')
 const RepairPage = lazyPage(() => import('./RepairPage'), 'RepairPage')
 const ComparePage = lazyPage(() => import('./ComparePage'), 'ComparePage')
 const IdentityPage = lazyPage(() => import('./IdentityPage'), 'IdentityPage')
-import { checkInputBytes, checkInputText, INPUT_LIMITS, utf8ByteLength } from '../lib/inputLimits'
+// The OpenAPI reader (and its YAML parser) loads only when the compare panel is opened.
+const ContractPanel = lazyPage(() => import('../components/ContractPanel'), 'ContractPanel')
+import type { ContractFile } from '../components/ContractPanel'
+import { FormatChoiceDialog, type FormatChoiceOption } from '../components/FormatChoiceDialog'
+import { checkInputBytes, checkInputText } from '../lib/inputLimits'
+import { BRUNO_UPLOAD_REFUSAL, decideImport, type ImportDecision } from '../lib/importSelection'
+import type { LoadedInput, SourceLocations } from '../lib/loadedInput'
+import { adapterGaps, postmanAdapter, type AdapterInfo } from '../lib/formatAdapter'
+import type { BrowserFile } from '../lib/bruno/browserReader'
+import { toBrowserFiles } from '../lib/folderEntries'
 import {
   analyzeCollectionText,
+  analyzeInput,
   auditAgain,
   describeAnalysisError,
   disposeAnalysis,
@@ -28,7 +39,7 @@ import {
   type AnalysisResult,
   type AnalysisStage,
 } from '../lib/analyzeCollection'
-import { detectEnvironmentKind, isCollectionJson, parseEnvironment } from '../lib/environment'
+import { isCollectionJson, parseEnvironment } from '../lib/environment'
 import {
   clearCollectionSession,
   isSessionRetentionEnabled,
@@ -74,11 +85,12 @@ import { buildCoverage } from '../lib/coverage'
 import { clearSampleMarker } from '../lib/walkthrough'
 import { analysisLimits } from '../lib/analysisLimits'
 import { detectIdentitySignals } from '../lib/iam/signals'
-import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportFormat } from '../lib/reportExport'
+import { buildReport, reportFileName, reportMimeType, safeFileStem, type ReportContext, type ReportFormat } from '../lib/reportExport'
 import type { ReportPrivacy } from '../lib/reportPrivacy'
 import { redactCollection, redactEnvironment } from '../lib/redaction'
 import { isEmptyProfile } from '../lib/iam/types'
 import { attachEvidencePointers } from '../lib/evidencePointers'
+import { brunoReportLocations, brunoSourceText } from '../lib/brunoReport'
 import { downloadTextFile } from '../lib/download'
 import type { CompareInput } from '../lib/compare'
 import type { ParsedCollection, ParsedRequest } from '../lib/parser'
@@ -111,10 +123,7 @@ interface AnalyzeAppProps {
 const EMPTY_RULES: string[] = []
 const EMPTY_POLICY: AuditOptions = {}
 const NO_IDENTIFIERS: string[] = []
-
-function formatMegabytes(bytes: number): string {
-  return `${Math.round((bytes / 1_000_000) * 10) / 10} MB`
-}
+const COMPARE_NOTE_PREFIX = 'Comparing two collections'
 
 export function AnalyzeApp({
   loggingMode,
@@ -157,6 +166,22 @@ export function AnalyzeApp({
   const [parsed, setParsed] = useState<ParsedCollection | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
   const [suppressed, setSuppressed] = useState<SuppressedFinding[]>([])
+  /** What is on screen, in any format. `rawJson` and `environmentTexts` below are kept for a Postman input only. */
+  const [loadedInput, setLoadedInput] = useState<LoadedInput | null>(null)
+  const [adapter, setAdapter] = useState<AdapterInfo>(postmanAdapter.info)
+  const [sourceLocations, setSourceLocations] = useState<SourceLocations | undefined>(undefined)
+  /** Several collection formats were found in one import; the person chooses which one to analyze. */
+  const [formatChoice, setFormatChoice] = useState<FormatChoiceOption[] | null>(null)
+  /**
+   * The OpenAPI description the loaded collection is compared with. It lives in this state only: it is not part of the
+   * loaded input, the session copy, the library or any storage, and a refresh discards it.
+   */
+  const [contractFile, setContractFile] = useState<ContractFile | null>(null)
+  const [contractOpen, setContractOpen] = useState(false)
+  /** An OpenAPI file was opened before any collection; the panel opens once one is loaded. */
+  const [contractPending, setContractPending] = useState(false)
+  const contractPendingRef = useRef(false)
+  contractPendingRef.current = contractPending
   const [rawJson, setRawJson] = useState<string | null>(null)
   const [originalRawJson, setOriginalRawJson] = useState<string | null>(null)
   /** Raw environment and globals exports loaded with the collection (kept for re-analysis and sanitized export). */
@@ -228,6 +253,8 @@ export function AnalyzeApp({
   parsedRef.current = parsed
   const rawJsonRef = useRef<string | null>(null)
   rawJsonRef.current = rawJson
+  const loadedInputRef = useRef<LoadedInput | null>(null)
+  loadedInputRef.current = loadedInput
   /** Incremented for every analysis; results from superseded analyses are discarded. */
   const analysisSeq = useRef(0)
   /**
@@ -242,6 +269,12 @@ export function AnalyzeApp({
     selectedEnvironmentRef.current = index
     setSelectedEnvironment(index)
   }, [])
+  // An OpenAPI file opened on the import screen is compared with the first collection loaded after it.
+  useEffect(() => {
+    if (!contractPending || !parsed) return
+    setContractPending(false)
+    setContractOpen(true)
+  }, [contractPending, parsed])
   const restoreAttempted = useRef(false)
   /** Reports for readers outside the organization replace names, hosts, paths and credentials. */
   const [externalProfile, setExternalProfile] = useState(false)
@@ -281,14 +314,19 @@ export function AnalyzeApp({
 
   /**
    * Audits the collection on screen again in the analysis worker (rule settings or the selected environment changed).
-   * The worker keeps the full parsed collection, so nothing is parsed again; if it was restarted the text is analyzed again.
+   * The worker keeps the full parsed collection, so nothing is parsed again; if it was restarted the input is analyzed again.
    */
   const reaudit = useCallback(async (options: AuditOptions, activeEnvironment?: number) => {
     const result = await auditAgain(options, { activeEnvironment })
     if (result) return result
-    const raw = rawJsonRef.current
-    if (raw === null) return null
-    return analyzeCollectionText(raw, options, { environments: environmentTextsRef.current, activeEnvironment })
+    const input = loadedInputRef.current
+    if (input === null) return null
+    if (input.format === 'postman') {
+      const raw = rawJsonRef.current
+      if (raw === null) return null
+      return analyzeCollectionText(raw, options, { environments: environmentTextsRef.current, activeEnvironment })
+    }
+    return analyzeInput(input, options, { activeEnvironment })
   }, [])
 
   /**
@@ -308,6 +346,8 @@ export function AnalyzeApp({
           setParsed(result.parsed)
           setFindings(result.findings)
           setSuppressed(result.suppressed)
+          setAdapter(result.adapter)
+          setSourceLocations(result.sourceLocations)
           onApplied?.(result)
         })
         .catch((e) => (onError ?? console.error)(e))
@@ -409,22 +449,18 @@ export function AnalyzeApp({
     [notify]
   )
 
-  /** Analyzes raw JSON and shows the dashboard. Returns false when a newer analysis superseded this one. */
-  const applyCollectionJson = useCallback(
-    async (
-      raw: string,
-      libraryId?: string | null,
-      environments: string[] = [],
-      activeEnvironment?: number,
-      restoring = false
-    ): Promise<boolean> => {
+  /**
+   * Analyzes a loaded input and shows the dashboard. Returns false when a newer analysis superseded this one. Only a
+   * Postman input sets `rawJson`, is kept for refresh and is saved to the library; any other format stays in the browser.
+   */
+  const applyInput = useCallback(
+    async (input: LoadedInput, libraryId?: string | null, activeEnvironment?: number, restoring = false): Promise<boolean> => {
       const seq = ++analysisSeq.current
       viewGeneration.current += 1
       importController.current?.abort()
       const controller = new AbortController()
       importController.current = controller
-      const analysis = await analyzeCollectionText(raw, auditOptionsRef.current, {
-        environments,
+      const analysis = await analyzeInput(input, auditOptionsRef.current, {
         activeEnvironment,
         signal: controller.signal,
         onProgress: (stage) => {
@@ -441,13 +477,42 @@ export function AnalyzeApp({
       setParsed(p)
       setFindings(f)
       setSuppressed(s)
-      setRawJson(raw)
-      setOriginalRawJson(raw)
-      setEnvironmentTexts(environments)
+      setAdapter(analysis.adapter)
+      setSourceLocations(analysis.sourceLocations)
+      setLoadedInput(input)
+      // An API description belongs to the collection it was chosen for. Only the one opened alone on the import screen
+      // is kept for the collection loaded after it; any other new collection starts with a closed, empty panel.
+      if (!contractPendingRef.current) {
+        setContractFile(null)
+        setContractOpen(false)
+      }
       // A restored session keeps the page in the address; a new import starts on the dashboard.
       if (!restoring) goTo({ page: 'overview' })
       setSearch('')
       notifyParseWarnings(p)
+
+      if (input.format !== 'postman') {
+        setRawJson(null)
+        setOriginalRawJson(null)
+        setEnvironmentTexts([])
+        setCurrentLibraryId(null)
+        // Comparing with an older version is Postman only; a reference left from an earlier collection is dropped.
+        setReferenceRaw(null)
+        // A Bruno copy is kept in this tab only, without its environment files; it is never uploaded or saved to the library.
+        // A restored copy is already stored as it was saved (including the note that its environments were left out).
+        if (!restoring && shouldPersistSession(loggingMode, storageMode, keepSessionRef.current)) {
+          const expiresAt = saveCollectionSession(input, p.name)
+          if (expiresAt === null) {
+            notify({ title: 'Collection not kept for refresh', description: 'It is larger than the browser session storage limit.' })
+          } else setSessionExpiresAt(expiresAt)
+        }
+        return true
+      }
+      const raw = input.rawJson
+      const environments = input.environments
+      setRawJson(raw)
+      setOriginalRawJson(raw)
+      setEnvironmentTexts(environments)
 
       if (shouldPersistSession(loggingMode, storageMode, keepSessionRef.current)) {
         const expiresAt = saveCollectionSession(raw, p.name, environments, p.activeEnvironment)
@@ -481,6 +546,13 @@ export function AnalyzeApp({
     [loggingMode, storageMode, uploadConsent, refreshSavedCollections, notify, notifyParseWarnings, goTo, chooseEnvironment]
   )
 
+  /** Analyzes a Postman collection given as raw JSON (restored session, library record). */
+  const applyCollectionJson = useCallback(
+    (raw: string, libraryId?: string | null, environments: string[] = [], activeEnvironment?: number, restoring = false) =>
+      applyInput({ format: 'postman', rawJson: raw, environments }, libraryId, activeEnvironment, restoring),
+    [applyInput]
+  )
+
   useEffect(() => {
     if (restoreAttempted.current) return
     restoreAttempted.current = true
@@ -496,8 +568,22 @@ export function AnalyzeApp({
       setRestoringSession(false)
       return
     }
+    // A deployment that now requires every collection to be uploaded cannot open a Bruno copy kept under another mode.
+    if (session.input.format !== 'postman' && loggingMode === 'on') {
+      clearCollectionSession()
+      setRestoringSession(false)
+      notify({ variant: 'error', title: 'Bruno needs a different deployment', description: BRUNO_UPLOAD_REFUSAL })
+      return
+    }
     setSessionExpiresAt(session.expiresAt ?? null)
-    void applyCollectionJson(session.rawJson, null, session.environments ?? [], session.activeEnvironment, true)
+    const restore =
+      session.input.format === 'postman'
+        ? applyCollectionJson(session.input.rawJson, null, session.input.environments, session.activeEnvironment, true)
+        : applyInput(session.input, null, undefined, true).then((applied) => {
+            if (applied && session.note) notify({ title: 'About this collection', description: session.note })
+            return applied
+          })
+    void restore
       .catch((e) => {
         console.error(e)
         clearCollectionSession()
@@ -519,11 +605,12 @@ export function AnalyzeApp({
     return false
   }, [loggingMode, storageMode, uploadConsent, notify])
 
-  const runImport = useCallback(
-    (raw: string, environments: string[] = [], olderRaw?: string) => {
+  /** Imports a loaded input. `olderRaw` is the older of two Postman collections, opened on the Compare page. */
+  const runInputImport = useCallback(
+    (input: LoadedInput, olderRaw?: string) => {
       const importToken = ++importCounter.current
       setLandingLoading(true)
-      void applyCollectionJson(raw, null, environments)
+      void applyInput(input, null)
         .then((applied) => {
           // Two collections were dropped: the first is the older version, the second opens as the current one.
           if (applied && olderRaw !== undefined) {
@@ -543,7 +630,88 @@ export function AnalyzeApp({
           setAnalysisStage(null)
         })
     },
-    [applyCollectionJson, notify, setActive]
+    [applyInput, notify, setActive]
+  )
+
+  const runImport = useCallback(
+    (raw: string, environments: string[] = [], olderRaw?: string) =>
+      runInputImport({ format: 'postman', rawJson: raw, environments }, olderRaw),
+    [runInputImport]
+  )
+
+  /** Acts on what `decideImport` found: imports, asks which format, explains an OpenAPI file, or shows a refusal. */
+  const applyDecision = useCallback(
+    (decision: ImportDecision) => {
+      if (decision.kind === 'refused') {
+        setLandingLoading(false)
+        notify({ variant: 'error', title: decision.title, description: decision.message })
+        return
+      }
+      if (decision.kind === 'choose') {
+        setLandingLoading(false)
+        setFormatChoice(decision.options)
+        return
+      }
+      if (decision.kind === 'openapi') {
+        setLandingLoading(false)
+        setContractFile({ name: decision.name, text: decision.text })
+        if (parsedRef.current) {
+          setContractOpen(true)
+          return
+        }
+        contractPendingRef.current = true
+        setContractPending(true)
+        notify({
+          title: 'This is an API description',
+          description: `${decision.name} is an OpenAPI description, which is compared with a collection rather than analyzed on its own. Open a Postman export or a Bruno collection folder, and it is compared with that collection.`,
+        })
+        return
+      }
+      const notes = decision.notes.filter((note) => !note.startsWith(COMPARE_NOTE_PREFIX))
+      if (decision.olderRaw !== undefined) {
+        notify({ title: 'Comparing two collections', description: 'The first file is the older version, the second one is opened.' })
+      }
+      if (notes.length > 0) {
+        notify({
+          title: 'About this import',
+          description: `${notes[0]}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''}`,
+        })
+      }
+      if (decision.input.format === 'postman' && decision.olderRaw !== undefined) {
+        runImport(decision.input.rawJson, decision.input.environments, decision.olderRaw)
+        return
+      }
+      runInputImport(decision.input)
+    },
+    [notify, runImport, runInputImport]
+  )
+
+  const decide = useCallback(
+    (files: BrowserFile[], readError: { title: string; description: string }) => {
+      clearSampleMarker()
+      setLandingLoading(true)
+      // Cancel during reading increments the counter; the decision that arrives afterwards is dropped.
+      const token = importCounter.current
+      decideImport(files, loggingMode)
+        .then((decision) => {
+          if (token === importCounter.current) applyDecision(decision)
+        })
+        .catch((e) => {
+          console.error(e)
+          if (token !== importCounter.current) return
+          setLandingLoading(false)
+          notify({ variant: 'error', ...readError })
+        })
+    },
+    [loggingMode, applyDecision, notify]
+  )
+
+  const handleChooseFormat = useCallback(
+    (input: LoadedInput) => {
+      setFormatChoice(null)
+      runInputImport(input)
+    },
+    [runInputImport]
   )
 
   const handleCancelAnalysis = useCallback(() => {
@@ -569,82 +737,17 @@ export function AnalyzeApp({
           return
         }
       }
-      clearSampleMarker()
-      setLandingLoading(true)
-      Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() })))
-        .then((loaded) => {
-          const collections: string[] = []
-          const environments: string[] = []
-          let unknown: string | null = null
-          for (const { name, text } of loaded) {
-            // Size in bytes and nesting are checked before any parsing, the same way for every import path.
-            const refusal = checkInputText(text, 'collection', name)
-            if (refusal) {
-              setLandingLoading(false)
-              notify({ variant: 'error', title: 'Import refused', description: describeAnalysisError(refusal) })
-              return
-            }
-            let json: unknown = null
-            try {
-              json = JSON.parse(text) as unknown
-            } catch {
-              // Not JSON: a single file is analyzed so the usual "not valid JSON" message appears.
-            }
-            if (json !== null && detectEnvironmentKind(json, name)) {
-              if (utf8ByteLength(text) > INPUT_LIMITS.environmentBytes) {
-                setLandingLoading(false)
-                notify({
-                  variant: 'error',
-                  title: 'Import refused',
-                  description: `${name} is larger than ${formatMegabytes(INPUT_LIMITS.environmentBytes)}.`,
-                })
-                return
-              }
-              environments.push(text)
-            } else if (json === null || isCollectionJson(json)) collections.push(text)
-            else unknown = unknown ?? name
-          }
-          if (collections.length === 0 && !unknown) {
-            setLandingLoading(false)
-            notify({
-              variant: 'error',
-              title: 'Add a collection',
-              description: 'Environment and globals files are analyzed together with a Postman collection.',
-            })
-            return
-          }
-          if (collections.length > 2) {
-            setLandingLoading(false)
-            notify({
-              variant: 'error',
-              title: 'Add at most two collections',
-              description: 'Drop one collection, or two to compare them (older first), together with any environment or globals files.',
-            })
-            return
-          }
-          if (collections.length === 0) {
-            setLandingLoading(false)
-            notify({
-              variant: 'error',
-              title: 'Not a Postman file',
-              description: `${unknown} is neither a collection nor an environment export.`,
-            })
-            return
-          }
-          if (collections.length === 2) {
-            notify({ title: 'Comparing two collections', description: 'The first file is the older version, the second one is opened.' })
-            runImport(collections[1], environments, collections[0])
-            return
-          }
-          runImport(collections[0], environments)
-        })
-        .catch((e) => {
-          console.error(e)
-          setLandingLoading(false)
-          notify({ variant: 'error', title: 'Could not read the file', description: 'The browser was unable to read this file.' })
-        })
+      decide(toBrowserFiles(files), { title: 'Could not read the file', description: 'The browser was unable to read this file.' })
     },
-    [importBlockedByConsent, notify, runImport]
+    [importBlockedByConsent, notify, decide]
+  )
+
+  const handleFolder = useCallback(
+    (files: BrowserFile[]) => {
+      if (importBlockedByConsent()) return
+      decide(files, { title: 'Could not read the folder', description: 'The browser was unable to read the files in this folder.' })
+    },
+    [importBlockedByConsent, decide]
   )
 
   const handleJsonText = useCallback(
@@ -673,6 +776,13 @@ export function AnalyzeApp({
     setParsed(null)
     setFindings([])
     setSuppressed([])
+    setLoadedInput(null)
+    setAdapter(postmanAdapter.info)
+    setSourceLocations(undefined)
+    setFormatChoice(null)
+    setContractFile(null)
+    setContractOpen(false)
+    setContractPending(false)
     setRawJson(null)
     setOriginalRawJson(null)
     setEnvironmentTexts([])
@@ -815,6 +925,7 @@ export function AnalyzeApp({
         // Only a repair that was analyzed successfully is recorded, so a failed apply leaves the history and the preview as they were.
         if (!undoingRef.current && rawJsonRef.current && rawJsonRef.current !== raw) repairUndoRef.current.push(rawJsonRef.current)
         setRepairUndoCount(repairUndoRef.current.length)
+        setLoadedInput({ format: 'postman', rawJson: raw, environments })
         setRawJson(raw)
         setCurrentLibraryId(null)
         goTo({ page: 'repair' }, true)
@@ -864,11 +975,19 @@ export function AnalyzeApp({
 
   const handleExport = useCallback(
     (format: ExportFormat) => {
-      if (!parsed || !score || !rawJson) return
+      if (!parsed || !score) return
+      // Reports read the results, so they work for every format; the sanitized copies rewrite a Postman file.
+      const input = loadedInputRef.current
+      const bruno = input?.format === 'bruno' ? input : null
+      if (!bruno && !rawJson) return
+      if (bruno && (format === 'sanitized' || format === 'sanitized-pii' || format === 'sanitized-environments')) {
+        notify({ title: 'Not exported', description: POSTMAN_ONLY })
+        return
+      }
       try {
         if (format === 'sanitized' || format === 'sanitized-pii') {
           const scrubPii = format === 'sanitized-pii'
-          const { json, redactedCount } = redactCollection(JSON.parse(rawJson) as unknown, { scrubPii })
+          const { json, redactedCount } = redactCollection(JSON.parse(rawJson as string) as unknown, { scrubPii })
           downloadTextFile(`${safeFileStem(parsed.name)}-sanitized.postman_collection.json`, JSON.stringify(json, null, 2))
           notify({
             variant: 'success',
@@ -902,31 +1021,51 @@ export function AnalyzeApp({
         }
         const reportFormat: ReportFormat = format
         const privacy: ReportPrivacy = { profile: externalProfile ? 'external' : 'internal', internalIdentifiers }
-        const source = JSON.parse(rawJson) as unknown
-        const content = buildReport(reportFormat, {
-          parsed,
-          findings: attachEvidencePointers(source, parsed, findings),
-          suppressed: attachEvidencePointers(source, parsed, suppressed),
-          score,
+        const sourceText = bruno ? brunoSourceText(bruno.files) : (rawJson as string)
+        const provenance = buildProvenance({
           appVersion,
-          sourceText: rawJson,
-          privacy,
-          provenance: buildProvenance({
-            appVersion,
-            parsed,
-            audit: auditOptionsRef.current,
-            weights: getActiveScoreWeights(),
-            packs: [...resolveEnabledPacks(auditOptionsRef.current.rulePacks, detectIdentitySignals(parsed))],
-            sourceText: rawJson,
-            activeFindings: findings.length,
-            suppressedCount: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
-            policyMode: resolvedPolicy.mode,
-            origin: 'browser',
-            environmentTexts,
-            requestedEnvironment:
-              selectedEnvironmentRef.current !== undefined ? parsed.environments?.[selectedEnvironmentRef.current]?.name : undefined,
-          }),
+          parsed,
+          audit: auditOptionsRef.current,
+          weights: getActiveScoreWeights(),
+          packs: [...resolveEnabledPacks(auditOptionsRef.current.rulePacks, detectIdentitySignals(parsed))],
+          sourceText,
+          activeFindings: findings.length,
+          suppressedCount: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
+          policyMode: resolvedPolicy.mode,
+          origin: 'browser',
+          environmentTexts,
+          requestedEnvironment:
+            selectedEnvironmentRef.current !== undefined ? parsed.environments?.[selectedEnvironmentRef.current]?.name : undefined,
         })
+        let context: ReportContext
+        if (bruno) {
+          // A Bruno result has no JSON pointers; SARIF points at the .bru file and line of each occurrence instead. File
+          // paths name folders and requests, so a report shared outside the organization leaves them out.
+          context = {
+            parsed,
+            findings,
+            suppressed,
+            score,
+            appVersion,
+            sourceName: 'bruno.json',
+            ...(externalProfile ? {} : { sourceLocations: brunoReportLocations(bruno.files, parsed, [...findings, ...suppressed]) }),
+            privacy,
+            provenance,
+          }
+        } else {
+          const source = JSON.parse(sourceText) as unknown
+          context = {
+            parsed,
+            findings: attachEvidencePointers(source, parsed, findings),
+            suppressed: attachEvidencePointers(source, parsed, suppressed),
+            score,
+            appVersion,
+            sourceText,
+            privacy,
+            provenance,
+          }
+        }
+        const content = buildReport(reportFormat, context)
         downloadTextFile(reportFileName(externalProfile ? 'collection' : parsed.name, reportFormat), content, reportMimeType(reportFormat))
       } catch (e) {
         console.error(e)
@@ -1002,6 +1141,7 @@ export function AnalyzeApp({
       <>
         <DropZone
           onFiles={handleFiles}
+          onFolder={handleFolder}
           onJsonText={handleJsonText}
           loading={landingLoading || restoringSession}
           analysisStage={landingLoading ? analysisStage : null}
@@ -1022,6 +1162,7 @@ export function AnalyzeApp({
           onLoadSaved={teamLibraryVisible ? (id) => void handleLoadFromLibrary(id) : undefined}
           samplesPath={samplesPath}
         />
+        <FormatChoiceDialog options={formatChoice} onChoose={handleChooseFormat} onCancel={() => setFormatChoice(null)} />
         {teamLibraryVisible && (
           <CollectionLibraryModal
             open={libraryOpen}
@@ -1047,8 +1188,11 @@ export function AnalyzeApp({
     active: findings.length,
     suppressed: suppressed.reduce((total, finding) => total + finding.suppressions.length, 0),
     limits: analysisLimits(parsed),
+    adapterGaps: adapterGaps(adapter),
   })
   const showIdentity = !isEmptyProfile(parsed.identity) || (auditOptions.rulePacks?.enabled?.length ?? 0) > 0
+  /** Compare, the sanitized copies, Save to library and repair undo work on a Postman file; other formats show POSTMAN_ONLY. */
+  const postmanOnlyUnavailable = loadedInput !== null && loadedInput.format !== 'postman'
 
   return (
     <>
@@ -1083,9 +1227,18 @@ export function AnalyzeApp({
         onEnvironmentChange={handleSelectEnvironment}
         hasEnvironmentFiles={environmentTexts.length > 0}
         hasIdentity={showIdentity}
+        postmanOnlyUnavailable={postmanOnlyUnavailable}
       >
         <Suspense fallback={<PageFallback />}>
-          {active === 'overview' && <OverviewPage parsed={parsed} findings={findings} coverage={coverage} />}
+          {active === 'overview' && (
+            <OverviewPage
+              parsed={parsed}
+              findings={findings}
+              coverage={coverage}
+              adapter={adapter}
+              onCompareWithContract={() => setContractOpen(true)}
+            />
+          )}
           {active === 'requests' && (
             <RequestsPage
               parsed={parsed}
@@ -1104,12 +1257,23 @@ export function AnalyzeApp({
               search={search}
               location={location}
               onLocationChange={goTo}
+              sourceLocations={sourceLocations}
             />
           )}
           {active === 'hygiene' && (
-            <HygienePage parsed={parsed} findings={hygieneFindings} search={search} location={location} onLocationChange={goTo} />
+            <HygienePage
+              parsed={parsed}
+              findings={hygieneFindings}
+              search={search}
+              location={location}
+              onLocationChange={goTo}
+              sourceLocations={sourceLocations}
+            />
           )}
-          {active === 'repair' && rawJson && (
+          {active === 'repair' && loadedInput?.format === 'bruno' && (
+            <BrunoRepairPanel files={loadedInput.files} parsed={parsed} findings={findings} />
+          )}
+          {active === 'repair' && loadedInput?.format !== 'bruno' && rawJson && (
             <RepairPage
               parsed={parsed}
               findings={findings}
@@ -1134,6 +1298,7 @@ export function AnalyzeApp({
               onChooseFile={(file) => void handleChooseReferenceFile(file)}
               onChooseLibrary={(id) => void handleCompareWithLibrary(id)}
               onClear={() => setReferenceRaw(null)}
+              unavailableReason={postmanOnlyUnavailable ? POSTMAN_ONLY : undefined}
             />
           )}
         </Suspense>
@@ -1157,6 +1322,12 @@ export function AnalyzeApp({
         onReset={handleResetRules}
       />
 
+      {(contractOpen || contractFile !== null) && (
+        <Suspense fallback={null}>
+          <ContractPanel open={contractOpen} onOpenChange={setContractOpen} parsed={parsed} file={contractFile} onFile={setContractFile} />
+        </Suspense>
+      )}
+
       {teamLibraryVisible && (
         <CollectionLibraryModal
           open={libraryOpen}
@@ -1166,7 +1337,7 @@ export function AnalyzeApp({
           onLibraryChange={() => void refreshSavedCollections()}
           allowDelete={libraryAllowDelete}
           encrypted={libraryEncrypted}
-          onCompare={(id) => void handleCompareWithLibrary(id)}
+          onCompare={postmanOnlyUnavailable ? undefined : (id) => void handleCompareWithLibrary(id)}
         />
       )}
     </>

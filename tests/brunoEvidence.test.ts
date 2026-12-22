@@ -132,3 +132,13 @@ test('the Postman repair engine is refused for Bruno and allowed for Postman', (
   assert.match(refused.ok ? '' : refused.reason, /not rewritten by the Postman repair engine/)
   assert.equal(brunoAdapterInfo.capabilities.repair, 'partial')
 })
+
+test('a body or script value is never pinned to an auth line, so it falls back to the request line', () => {
+  const file = files[1]
+  assert.equal(locateEntry(file, 'body password'), null)
+  assert.equal(locateEntry(file, 'pre-request script: password assignment'), null)
+  assert.equal(locateEntry(file, 'test script: bearer token'), null)
+  const body = run().locations.find((location) => location.location === 'body password')
+  assert.equal(body?.precision, 'request')
+  assert.match(files[1].text.split('\r\n')[(body?.line ?? 0) - 1], /^post \{$/)
+})

@@ -41,6 +41,8 @@ function entryFor(blocks: BruBlock[], names: string[], keys: string[]): Located 
 
 /** The line of the entry a finding location points at, inside one `.bru` file. */
 export function locateEntry(file: BrunoInputFile, location: string): { line: number; block: string; key: string } | null {
+  // A value in a body or a script is not on an entry line: its words (password, token) must not pull it onto an auth line.
+  if (/^(?:body\b|(?:pre-request|post-response|test)?\s*script\b|(?:pre-request|post-response|test)\b)/i.test(location.trim())) return null
   const blocks = parseBru(file.path, file.text).blocks
   const header = /^header\s+(.+)$/i.exec(location.trim())
   if (header) {

@@ -36,6 +36,7 @@ interface DashboardShellProps {
   onEnvironmentChange?: (index: number) => void
   hasEnvironmentFiles?: boolean
   hasIdentity?: boolean
+  postmanOnlyUnavailable?: boolean
   children: React.ReactNode
 }
 
@@ -70,6 +71,7 @@ export function DashboardShell({
   onEnvironmentChange,
   hasEnvironmentFiles,
   hasIdentity,
+  postmanOnlyUnavailable,
   children,
 }: DashboardShellProps) {
   const [collapsed, setCollapsed] = useState(false)
@@ -119,6 +121,7 @@ export function DashboardShell({
         onEnvironmentChange={onEnvironmentChange}
         hasEnvironmentFiles={hasEnvironmentFiles}
         hasIdentity={hasIdentity}
+        postmanOnlyUnavailable={postmanOnlyUnavailable}
       />
       <main
         id="main-content"

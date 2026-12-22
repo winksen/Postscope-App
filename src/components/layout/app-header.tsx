@@ -61,7 +61,15 @@ interface AppHeaderProps {
   hasEnvironmentFiles?: boolean
   /** The collection has an identity profile, so the identity inventory can be exported. */
   hasIdentity?: boolean
+  /**
+   * The open collection is not a Postman collection: the sanitized copies and Save to library are Postman only, and each
+   * shows `POSTMAN_ONLY` where its control was.
+   */
+  postmanOnlyUnavailable?: boolean
 }
+
+/** Shown where a control that works only on a Postman collection would be. */
+export const POSTMAN_ONLY = 'Available for Postman collections only.'
 
 export function AppHeader({
   sidebarOffset,
@@ -85,6 +93,7 @@ export function AppHeader({
   onEnvironmentChange,
   hasEnvironmentFiles = false,
   hasIdentity = false,
+  postmanOnlyUnavailable = false,
 }: AppHeaderProps) {
   return (
     <header
@@ -209,13 +218,21 @@ export function AppHeader({
               )}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-muted-foreground">Collection</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={() => onExport('sanitized')}>
-                <ShieldCheck weight="fill" /> Sanitized copy (secrets removed)
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onExport('sanitized-pii')}>
-                <ShieldCheck weight="fill" /> Sanitized copy (remove personal data)
-              </DropdownMenuItem>
-              {hasEnvironmentFiles && (
+              {postmanOnlyUnavailable ? (
+                <p data-testid="sanitized-unavailable" className="px-2 py-1.5 text-sm text-muted-foreground">
+                  {POSTMAN_ONLY}
+                </p>
+              ) : (
+                <>
+                  <DropdownMenuItem onSelect={() => onExport('sanitized')}>
+                    <ShieldCheck weight="fill" /> Sanitized copy (secrets removed)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onExport('sanitized-pii')}>
+                    <ShieldCheck weight="fill" /> Sanitized copy (remove personal data)
+                  </DropdownMenuItem>
+                </>
+              )}
+              {hasEnvironmentFiles && !postmanOnlyUnavailable && (
                 <DropdownMenuItem onSelect={() => onExport('sanitized-environments')}>
                   <ShieldCheck weight="fill" /> Sanitized environments
                 </DropdownMenuItem>
@@ -224,7 +241,29 @@ export function AppHeader({
           </DropdownMenu>
         )}
 
-        {historyEnabled && !isSavedToLibrary && onSaveToLibrary && (
+        {historyEnabled && postmanOnlyUnavailable && !isSavedToLibrary && onSaveToLibrary && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="cursor-not-allowed text-muted-foreground opacity-50"
+                aria-label="Save to library"
+                aria-disabled="true"
+                aria-describedby="save-unavailable"
+                onClick={(event) => event.preventDefault()}
+              >
+                <BookmarkSimple className="h-4 w-4" weight="regular" />
+                <span id="save-unavailable" className="sr-only">
+                  {POSTMAN_ONLY}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{POSTMAN_ONLY}</TooltipContent>
+          </Tooltip>
+        )}
+
+        {historyEnabled && !postmanOnlyUnavailable && !isSavedToLibrary && onSaveToLibrary && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

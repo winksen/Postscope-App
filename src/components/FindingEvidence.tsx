@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Finding } from '@/lib/auditor'
 import type { ParsedRequest } from '@/lib/parser'
+import type { SourceLocations } from '@/lib/loadedInput'
 import { requestLabelById } from '@/lib/findingDisplay'
 import { EXPAND_STEP, anchored, evidenceNotice, evidenceWindow, requestContext, shownToReach } from '@/lib/evidenceView'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
 /** Masked evidence (where each issue was found) plus CWE / OWASP references for a finding. Bounded: see `evidenceView.ts`. */
-export function FindingEvidence({ finding, requests }: { finding: Finding; requests: ParsedRequest[] }) {
+export function FindingEvidence({
+  finding,
+  requests,
+  source,
+}: {
+  finding: Finding
+  requests: ParsedRequest[]
+  /** Where the finding is in the input's files (Bruno). Absent for a single-file format such as Postman. */
+  source?: SourceLocations[string]
+}) {
   const evidence = finding.evidence
   const entries = useMemo(() => anchored(evidence ?? []), [evidence])
   const byId = useMemo(() => new Map(requests.map((request) => [request.id, request])), [requests])
@@ -27,7 +37,7 @@ export function FindingEvidence({ finding, requests }: { finding: Finding; reque
     requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: 'center' }))
   }, [entries])
 
-  if (!entries.length && !hasRefs) return null
+  if (!entries.length && !hasRefs && !source) return null
   const window_ = evidenceWindow(entries.length, requested)
   const reveal = () => {
     const next = window_.shown + window_.nextStep
@@ -54,6 +64,17 @@ export function FindingEvidence({ finding, requests }: { finding: Finding; reque
             </Badge>
           )}
         </div>
+      )}
+      {source && (
+        <p className="text-xs text-muted-foreground" data-testid="evidence-source">
+          <span className="font-medium uppercase tracking-wider">Found in</span>{' '}
+          <span className="font-mono text-[11px] text-foreground">
+            {source.file}:{source.line}
+          </span>
+          {source.precision === 'request' && (
+            <span> (approximate, request line: the value is not on a line of its own, such as a body or a script)</span>
+          )}
+        </p>
       )}
       {entries.length > 0 && (
         <div>

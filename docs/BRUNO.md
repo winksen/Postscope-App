@@ -33,3 +33,17 @@ Every block, file or mode that is not read produces a warning with its file and 
 - **Evidence**: `locateFindings` (`src/lib/bruno/evidence.ts`) links each finding to the file and line of the value it concerns (a header line, an auth value, the url), or to the request's method block when the value cannot be located. The preview is the masked one from the finding; a full secret is never printed. A test reads each exported line back and checks it is the expected one.
 - **Repairs**: the Postman repair engine rewrites a whole document, and the document PostScope analyzed was derived from the Bruno files, so it is never used to write Bruno files (`canUsePostmanRepair` refuses it). The one edit offered is `applyBrunoEdit`: on a single `key: value` line of `headers`, `auth:bearer`, `auth:basic` or `auth:apikey` the value becomes `{{variable}}`. It runs on text in memory and is verified: same number of lines, exactly one line different, line endings and indentation kept, the line is the expected entry, it is not disabled, the value was not already a variable and has not changed since the plan was made. Otherwise nothing changes.
 - **Manual guidance**: every other location (bodies, scripts, urls, query parameters, disabled entries) gets a line saying where to look and to move the value to a Bruno environment secret or provider. Writing any edited text to disk stays the caller's explicit decision.
+
+## Web app
+
+The web app opens a Bruno collection folder as well as a Postman export.
+
+- **Opening**: choose **Choose folder** on the import screen, or drop the folder. Only `.bru` files and `bruno.json` are read, with the same limits as the folder reader. In a folder that also holds Postman exports, files named like Postman exports (`*postman_collection*`, `*postman_environment*`, `*postman_globals*`) are read too, so you can choose which collection to analyze. Files in `node_modules` and dot folders are never read.
+- **Local only**: a Bruno folder is analyzed in the browser and is never uploaded, to the team library or anywhere else. A deployment that requires every collection to be uploaded (`LOGGING_MODE=on`) refuses a Bruno folder and says why.
+- **Both formats in one folder**: if the folder holds Bruno files and Postman exports, the app asks which one to analyze.
+- **Partial analysis**: the overview names the format and, under **Partial analysis**, lists what was not read (the gaps above) and the parse warnings.
+- **Evidence**: each finding shows the file and line it concerns. For body and script findings the line is the request's method line and is marked approximate.
+- **Repairs**: a verified edit is offered as a download of that one `.bru` file. There is no zip. When two files share a name, the folder is part of the download name.
+- **Postman only**: sanitized and redacted exports, Save to library and the compare slot show "Available for Postman collections only." Report exports (JSON, SARIF, Markdown) work for Bruno.
+- **Keep for refresh**: the session copy keeps the collection files but not the environments, and the app says so when it restores. The 4.5 MB session limit applies.
+- **API description**: Bruno collections can be compared with an OpenAPI file in the same way as Postman ones (see `docs/OPENAPI_INPUT.md`).

@@ -17,7 +17,7 @@ PostScope **parses a collection in the browser**, analyzes it in a Web Worker wi
 - A **score** view with grade and category breakdowns (secrets, variables, auth, hygiene)
 - Exports as JSON, SARIF and Markdown, and a **CLI** (`npm run scan`) for CI
 
-Collection analysis always runs in the browser. An optional Node server hosts the built app and can keep a shared **team library** of past collections (see [Deployment](#deployment)): with `LOGGING_MODE=off` nothing is sent, with `hybrid` the collection is sent only when you choose Save to history and accept the upload warning, and with `on` every import is sent. Environment files are never sent. Nothing is kept for a refresh unless you tick **Keep this collection for refresh** (offered in `on` and `hybrid` with Save to history): the collection and environment files then stay in **session storage** for this tab for 60 minutes (about 4.5 MB limit), the header shows when they expire and **Forget** removes them at once. With `off` or incognito nothing is ever kept. The import screen shows which of these applies.
+Collection analysis always runs in the browser. The web app opens a Postman export or a **Bruno collection folder** (Choose folder or a folder drop); a Bruno folder never leaves the browser, is refused when `LOGGING_MODE=on` requires every collection to be uploaded, and has a few Postman only features (see [docs/BRUNO.md](docs/BRUNO.md)). A loaded collection can also be compared with an OpenAPI 3.x description ([docs/OPENAPI_INPUT.md](docs/OPENAPI_INPUT.md)). An optional Node server hosts the built app and can keep a shared **team library** of past collections (see [Deployment](#deployment)): with `LOGGING_MODE=off` nothing is sent, with `hybrid` the collection is sent only when you choose Save to history and accept the upload warning, and with `on` every import is sent. Environment files are never sent. Nothing is kept for a refresh unless you tick **Keep this collection for refresh** (offered in `on` and `hybrid` with Save to history): the collection and environment files then stay in **session storage** for this tab for 60 minutes (about 4.5 MB limit), the header shows when they expire and **Forget** removes them at once. With `off` or incognito nothing is ever kept. The import screen shows which of these applies.
 
 ### Limitations (by design)
 
@@ -61,6 +61,7 @@ Path alias: `@/` → `src/` (see `vite.config.ts`).
 
 ## Features
 
+- **Bruno folders and API descriptions**: open a Bruno collection folder with **Choose folder** or a folder drop (analyzed in the browser only), and compare any loaded collection with an OpenAPI 3.x file with **Compare with API description**. Sanitized exports, Save to library and the compare slot are for Postman collections only
 - **Import by drag-and-drop, file picker or pasted JSON**: accepts `.json` and typical `*.postman_collection.json` exports, plus optional `*.postman_environment.json` and `*.postman_globals.json` files
 - **Environments and globals**: checked for secrets, used to resolve `{{baseUrl}}` for transport checks, with an environment selector and a sanitized export
 - **Collection parsing**: folders, HTTP methods, URLs, headers, bodies, auth inheritance, scripts, saved responses, GraphQL and other request protocols, `{{variable}}` usage vs. defined collection variables

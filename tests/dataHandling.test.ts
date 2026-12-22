@@ -64,3 +64,20 @@ test('environment files are always described as browser only', () => {
     }
   }
 })
+
+test('dataHandling for bruno never uploads', () => {
+  const row = (summary: ReturnType<typeof describeDataHandling>, id: string) => summary.rows.find((entry) => entry.id === id)?.value ?? ''
+  const postman = describeDataHandling('hybrid', 'history', { keepSession: true })
+  assert.equal(postman.uploadsCollection, true, 'the same mode uploads a Postman collection')
+  const bruno = describeDataHandling('hybrid', 'history', { keepSession: true, format: 'bruno' })
+  assert.equal(bruno.uploadsCollection, false)
+  assert.equal(row(bruno, 'collection'), 'Analyzed in your browser. Bruno collections are not uploaded.')
+  assert.doesNotMatch(bruno.rows.map((entry) => entry.value).join(' '), /app server|shared with your team|stored as imported/)
+  assert.match(row(bruno, 'refresh'), /Bruno environments are not kept/)
+  for (const mode of MODES) {
+    for (const storage of STORAGE) {
+      assert.equal(describeDataHandling(mode, storage, { format: 'bruno' }).uploadsCollection, false, `${mode}/${storage}`)
+    }
+  }
+  assert.deepEqual(describeDataHandling('hybrid', 'history', { format: 'postman' }), describeDataHandling('hybrid', 'history'))
+})

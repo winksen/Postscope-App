@@ -10,6 +10,7 @@ import { affectedLabels } from '../lib/findingDisplay'
 import type { ParsedCollection } from '../lib/parser'
 import type { ScoreBreakdown } from '../lib/scorer'
 import type { AppLocation } from '../lib/appRoutes'
+import type { SourceLocations } from '../lib/loadedInput'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -28,6 +29,8 @@ interface SecurityPageProps {
   /** Filters and the open finding come from the address, so they can be shared and the back button works. */
   location: AppLocation
   onLocationChange: (next: AppLocation, replace?: boolean) => void
+  /** File and line of each finding, for formats made of several files. */
+  sourceLocations?: SourceLocations
 }
 
 const SEVERITIES = ['all', 'critical', 'warning', 'info'] as const
@@ -46,7 +49,16 @@ function findingMatchesQuery(f: Finding, q: string, requests: ParsedCollection['
   )
 }
 
-export function SecurityPage({ parsed, findings, suppressed = [], score, search, location, onLocationChange }: SecurityPageProps) {
+export function SecurityPage({
+  parsed,
+  findings,
+  suppressed = [],
+  score,
+  search,
+  location,
+  onLocationChange,
+  sourceLocations,
+}: SecurityPageProps) {
   const view = location.view === 'suppressed' ? 'suppressed' : 'active'
   const severityFilter: (typeof SEVERITIES)[number] = location.severity ?? 'all'
   const categoryFilter: (typeof CATEGORIES)[number] = location.category ?? 'all'
@@ -341,7 +353,7 @@ export function SecurityPage({ parsed, findings, suppressed = [], score, search,
                   </p>
                 </div>
               )}
-              <FindingEvidence finding={detail} requests={parsed.requests} />
+              <FindingEvidence finding={detail} requests={parsed.requests} source={sourceLocations?.[detail.id]} />
               <div className="rounded-lg bg-muted/45 p-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Recommendation</p>
                 <p className="mt-2 text-sm">{detail.recommendation}</p>

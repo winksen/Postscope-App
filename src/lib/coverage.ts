@@ -28,6 +28,8 @@ export interface Coverage {
    */
   analysis: 'complete' | 'partial'
   limits?: AnalysisLimits
+  /** What the input's format adapter does not fully read. Absent for Postman, which has none. */
+  adapterGaps?: string[]
 }
 
 export interface CoverageInput {
@@ -78,6 +80,7 @@ export function buildCoverage(input: CoverageInput): Coverage {
     gaps,
     analysis: limited.length || adapter.length ? 'partial' : 'complete',
     ...(input.limits ? { limits: input.limits } : {}),
+    ...(adapter.length ? { adapterGaps: adapter } : {}),
   }
 }
 
@@ -96,5 +99,7 @@ export function coverageLines(coverage: Coverage): string[] {
 export function noFindingsText(provenance: { coverage?: Coverage } | undefined): string {
   const coverage = provenance?.coverage
   if (coverage?.verdict !== 'clean_with_gaps') return 'No findings.'
+  // A format the adapter reads only in part: the result is about what was analyzed, not about the whole input.
+  if (coverage.adapterGaps?.length) return 'No findings in what was analyzed.'
   return `No findings, but this is not a fully checked clean result: ${coverage.gaps.join('; ')}.`
 }

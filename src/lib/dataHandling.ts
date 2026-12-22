@@ -12,6 +12,8 @@ export interface DataHandlingOptions {
   keepSession?: boolean
   /** When the stored copy expires (milliseconds since the epoch), if one is stored. */
   sessionExpiresAt?: number | null
+  /** The format the text describes. A Bruno collection is never uploaded, and its environment files are never kept. */
+  format?: 'postman' | 'bruno'
 }
 
 export interface DataHandlingSummary {
@@ -37,12 +39,21 @@ export function describeDataHandling(
   options: DataHandlingOptions = {}
 ): DataHandlingSummary {
   // Consent is a separate gate (see requiresUploadConsent); here the question is where the data goes once allowed.
-  const uploadsCollection = canSaveToAppStorage(loggingMode, storageMode, true)
+  const bruno = options.format === 'bruno'
+  const uploadsCollection = !bruno && canSaveToAppStorage(loggingMode, storageMode, true)
   const canKeepSession = shouldPersistSession(loggingMode, storageMode, true)
   const keepsSessionCopy = shouldPersistSession(loggingMode, storageMode, options.keepSession === true)
+  const until = options.sessionExpiresAt
+    ? ` until ${new Date(options.sessionExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : ' for 60 minutes'
 
   let collection: string
-  if (!uploadsCollection) collection = 'Stays in this browser. It is not sent to the app server.'
+  if (bruno)
+    collection =
+      loggingMode === 'on'
+        ? 'Not opened here. This deployment uploads every collection, and Bruno collections are not uploaded.'
+        : 'Analyzed in your browser. Bruno collections are not uploaded.'
+  else if (!uploadsCollection) collection = 'Stays in this browser. It is not sent to the app server.'
   else {
     const server = [
       options.serverRedactsSecrets
@@ -66,15 +77,17 @@ export function describeDataHandling(
       {
         id: 'refresh',
         label: 'After a refresh',
-        value: keepsSessionCopy
-          ? `The collection and environment files are kept in session storage for this tab${
-              options.sessionExpiresAt
-                ? ` until ${new Date(options.sessionExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : ' for 60 minutes'
-            } and restored after a refresh. Forget removes them.`
-          : canKeepSession
-            ? 'Nothing is kept. Turn on keep for refresh to hold the collection and environment files in this tab for 60 minutes.'
-            : 'Nothing is kept. You import the collection again.',
+        value: bruno
+          ? keepsSessionCopy
+            ? `The collection files are kept in session storage for this tab${until} and restored after a refresh. Bruno environments are not kept. Forget removes them.`
+            : canKeepSession
+              ? 'Nothing is kept. Turn on keep for refresh to hold the collection files in this tab for 60 minutes. Bruno environments are not kept.'
+              : 'Nothing is kept. You open the folder again.'
+          : keepsSessionCopy
+            ? `The collection and environment files are kept in session storage for this tab${until} and restored after a refresh. Forget removes them.`
+            : canKeepSession
+              ? 'Nothing is kept. Turn on keep for refresh to hold the collection and environment files in this tab for 60 minutes.'
+              : 'Nothing is kept. You import the collection again.',
       },
     ],
   }

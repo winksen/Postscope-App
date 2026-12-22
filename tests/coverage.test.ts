@@ -35,3 +35,10 @@ test('a result with findings reports its gaps without calling itself clean', () 
   assert.equal(coverage.gaps.length, 1)
   assert.equal(noFindingsText({ coverage }), 'No findings.')
 })
+
+test('clean with adapter gaps reads as partial', () => {
+  const coverage = buildCoverage({ ...base, adapterGaps: ['Bruno collection: auth is only partly analyzed (x)'] })
+  assert.equal(coverage.verdict, 'clean_with_gaps')
+  assert.equal(coverage.analysis, 'partial')
+  assert.equal(noFindingsText({ coverage }), 'No findings in what was analyzed.')
+})

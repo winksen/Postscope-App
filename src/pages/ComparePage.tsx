@@ -20,6 +20,8 @@ interface ComparePageProps {
   onChooseFile: (file: File) => void
   onChooseLibrary: (id: string) => void
   onClear: () => void
+  /** The open collection is not a Postman collection: the older version slot is not offered, and this line replaces it. */
+  unavailableReason?: string
 }
 
 function Delta({ value }: { value: number }) {
@@ -109,6 +111,7 @@ export function ComparePage({
   onChooseFile,
   onChooseLibrary,
   onClear,
+  unavailableReason,
 }: ComparePageProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
@@ -127,34 +130,42 @@ export function ComparePage({
             requests that were added, removed or edited. Both files are analyzed in your browser.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            className="sr-only"
-            aria-label="Choose the older collection file"
-            tabIndex={-1}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) onChooseFile(file)
-            }}
-          />
-          <Button variant="secondary" size="sm" className="gap-2" disabled={loading} onClick={() => fileInput.current?.click()}>
-            <FileArrowUp className="h-4 w-4" weight="fill" />
-            {reference ? 'Choose another file' : 'Choose older file'}
-          </Button>
-          {reference && (
-            <Button variant="ghost" size="sm" className="gap-2" onClick={onClear}>
-              <X className="h-4 w-4" />
-              Clear
+        {unavailableReason ? null : (
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              aria-label="Choose the older collection file"
+              tabIndex={-1}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) onChooseFile(file)
+              }}
+            />
+            <Button variant="secondary" size="sm" className="gap-2" disabled={loading} onClick={() => fileInput.current?.click()}>
+              <FileArrowUp className="h-4 w-4" weight="fill" />
+              {reference ? 'Choose another file' : 'Choose older file'}
             </Button>
-          )}
-        </div>
+            {reference && (
+              <Button variant="ghost" size="sm" className="gap-2" onClick={onClear}>
+                <X className="h-4 w-4" />
+                Clear
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      {!comparison && (
+      {unavailableReason && (
+        <p data-testid="compare-unavailable" className="text-sm text-muted-foreground">
+          {unavailableReason}
+        </p>
+      )}
+
+      {!comparison && !unavailableReason && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -195,7 +206,7 @@ export function ComparePage({
         </Card>
       )}
 
-      {comparison && (
+      {comparison && !unavailableReason && (
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card className="p-5">

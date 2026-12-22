@@ -6,6 +6,7 @@ import type { Finding } from '../lib/auditor'
 import { affectedLabels } from '../lib/findingDisplay'
 import type { ParsedCollection } from '../lib/parser'
 import type { AppLocation } from '../lib/appRoutes'
+import type { SourceLocations } from '../lib/loadedInput'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,6 +22,8 @@ interface HygienePageProps {
   /** Filters and the open finding come from the address, so they can be shared and the back button works. */
   location: AppLocation
   onLocationChange: (next: AppLocation, replace?: boolean) => void
+  /** File and line of each finding, for formats made of several files. */
+  sourceLocations?: SourceLocations
 }
 
 const SEVERITIES = ['all', 'critical', 'warning', 'info'] as const
@@ -38,7 +41,7 @@ function findingMatchesQuery(finding: Finding, q: string, requests: ParsedCollec
   )
 }
 
-export function HygienePage({ parsed, findings, search, location, onLocationChange }: HygienePageProps) {
+export function HygienePage({ parsed, findings, search, location, onLocationChange, sourceLocations }: HygienePageProps) {
   const severityFilter: (typeof SEVERITIES)[number] = location.severity ?? 'all'
   const ruleFilter = location.rule
   const update = (patch: Partial<AppLocation>, replace = true) => onLocationChange({ ...location, ...patch }, replace)
@@ -231,7 +234,7 @@ export function HygienePage({ parsed, findings, search, location, onLocationChan
                   </p>
                 </div>
               )}
-              <FindingEvidence finding={detail} requests={parsed.requests} />
+              <FindingEvidence finding={detail} requests={parsed.requests} source={sourceLocations?.[detail.id]} />
               <div className="rounded-lg bg-muted/45 p-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Recommendation</p>
                 <p className="mt-2 text-sm">{detail.recommendation}</p>

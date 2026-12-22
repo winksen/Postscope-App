@@ -77,3 +77,13 @@ spectral lint openapi.yaml --ruleset examples/spectral/.spectral.yaml --format s
 ```
 
 The two SARIF files can be uploaded side by side as separate runs (`category: spectral` and `category: postscope-contract`). Neither tool renames or merges the other's results, so tool and rule provenance stay distinct, and a rule id tells which tool raised it.
+
+## Web app panel
+
+The web app compares the loaded collection, Postman or Bruno, with an OpenAPI 3.x description. Open it with **Compare with API description** on the overview, and choose a `.yaml`, `.yml` or `.json` file. A file opened before any collection waits and is used once a collection is loaded.
+
+- **Shows**: operation coverage (exact, probable, ambiguous and unmatched requests, and the operations no request reaches), declared authentication drift, checks of the examples in the description, and the lines that were not read.
+- **Base URLs**: the panel lists each `{{variable}}` that starts a request URL and asks for its value. Nothing is guessed. An unbound variable is named, and its requests stay unmatched.
+- **Local only**: the file is read in the browser. The results are displayed only. Nothing is stored, sent or added to the findings, and the score does not change. After a refresh the panel is empty.
+- **Limits**: the 2,000,000 byte limit and the refusals above apply, with the parser's own message. A `$ref` to another file is not resolved in the browser. It is listed as not read, so bundle the description into one file to include it.
+- **Not run**: request bodies and parameters against the description are not checked in the panel. The result says that runtime authorization was not tested.

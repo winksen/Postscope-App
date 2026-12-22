@@ -1,14 +1,18 @@
+import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Coverage } from '../lib/coverage'
-import { FileText, FolderOpen, GitBranch, Hash, Key, ShieldWarning, TreeStructure } from '@phosphor-icons/react'
+import { CaretDown, FileText, FolderOpen, GitBranch, Hash, Key, ListChecks, ShieldWarning, TreeStructure } from '@phosphor-icons/react'
 import { StatCard } from '../components/StatCard'
 import type { ParsedCollection } from '../lib/parser'
 import type { Finding } from '../lib/auditor'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartTooltipFrame } from '@/components/charts/chart-tooltip'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { analyzeVariableUsage } from '@/lib/variableUsage'
+import { adapterGaps, type AdapterInfo } from '@/lib/formatAdapter'
 
 /** Auth / accent slice colors (blue → green → orange). */
 const AUTH_COLORS: Record<string, string> = {
@@ -78,6 +82,10 @@ interface OverviewPageProps {
   findings: Finding[]
   /** What was not checked or not shown, so an empty result is not read as fully checked. */
   coverage?: Coverage
+  /** The format the input was read as. Its gaps and the parse warnings are listed under "Partial analysis". */
+  adapter?: AdapterInfo
+  /** Opens the panel that compares this collection with an OpenAPI description. */
+  onCompareWithContract?: () => void
 }
 
 interface StructureNode {
@@ -183,7 +191,59 @@ function StructureBranch({ node, depth = 0, isLast = true }: { node: StructureNo
   )
 }
 
-export function OverviewPage({ parsed, findings, coverage }: OverviewPageProps) {
+/** Names the input format and, when the adapter or the parser left something out, lists it behind a "Partial analysis" control. */
+function FormatNotice({ adapter, parseWarnings }: { adapter: AdapterInfo; parseWarnings: readonly string[] }) {
+  const [open, setOpen] = useState(false)
+  const gaps = adapterGaps(adapter)
+  // The Bruno adapter also reports its gaps as parse warnings; each line is listed once.
+  const warnings = parseWarnings.filter((warning) => !gaps.includes(warning))
+  const total = gaps.length + warnings.length
+  return (
+    <div className="mt-3 flex flex-col gap-2" data-testid="format-notice">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary">{adapter.name}</Badge>
+        {total > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={open}
+            aria-controls="partial-analysis-details"
+            onClick={() => setOpen((value) => !value)}
+          >
+            Partial analysis
+            <CaretDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+          </Button>
+        )}
+      </div>
+      {open && total > 0 && (
+        <div id="partial-analysis-details" className="rounded-lg bg-muted/45 p-4 text-sm">
+          <p className="text-muted-foreground">Some of this input was not fully read, so an empty result covers only what was analyzed.</p>
+          {gaps.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {gaps.map((gap) => (
+                <li key={gap}>{gap}</li>
+              ))}
+            </ul>
+          )}
+          {warnings.length > 0 && (
+            <>
+              <p className="mt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">Parse warnings</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {warnings.slice(0, 20).map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+              {warnings.length > 20 && <p className="mt-1 text-xs text-muted-foreground">+ {warnings.length - 20} more</p>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function OverviewPage({ parsed, findings, coverage, adapter, onCompareWithContract }: OverviewPageProps) {
   const methodEntries = Object.entries(parsed.methods).sort((a, b) => b[1] - a[1])
   let verbFallbackSlot = 0
   const methodData = methodEntries.map(([method, count]) => ({
@@ -294,9 +354,18 @@ export function OverviewPage({ parsed, findings, coverage }: OverviewPageProps) 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Collection overview</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Structure, auth coverage, and request inventory for this import.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">Collection overview</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Structure, auth coverage, and request inventory for this import.</p>
+          {adapter && adapter.id !== 'postman' && <FormatNotice adapter={adapter} parseWarnings={parsed.parseWarnings ?? []} />}
+        </div>
+        {onCompareWithContract && (
+          <Button type="button" variant="secondary" size="sm" className="gap-2" onClick={onCompareWithContract}>
+            <ListChecks className="h-4 w-4" weight="fill" />
+            Compare with API description
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

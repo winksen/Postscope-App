@@ -3,6 +3,19 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.35
+
+- The web app opens a Bruno collection folder (Choose folder or a folder drop) and runs the same checks. It is read in the browser and never uploaded, and it is refused when the deployment requires every collection to be uploaded (`LOGGING_MODE=on`)
+- A folder with Bruno files and Postman exports asks which one to analyze
+- The overview names the input format and lists a partial analysis: coverage gaps and parse warnings
+- Evidence shows file and line for Bruno findings, marked approximate for body and script findings
+- Bruno repairs are individual `.bru` file downloads, and files with the same name carry their folder in the download name
+- Sanitized and redacted exports, Save to library and the compare slot are for Postman collections only and say so; report exports work for Bruno
+- Refresh keeps Bruno collection files in the session copy but not environments, with a note on restore; the 4.5 MB session limit still applies
+- Added Compare with API description for an OpenAPI 3.x file: coverage, declared authentication drift, example checks and base URL binding. Results are displayed only, nothing is stored, and local references to other files are not resolved
+- Plain file Postman imports now go through the shared format detector. Valid Postman imports open as before, with two changes: a `.json` file that is not valid JSON next to a valid collection is now refused ("A file could not be read"), and Insomnia, HAR, Swagger and YAML files get the detector's "Not a supported file" message instead of the old file type error
+- Fixed Bruno body and script findings being pinned to the authentication line; they now point to the request line, which also changes CLI diagnostics output
+
 ## V0.6.34
 
 - The samples page shows the Identity tab for samples that carry identity information

@@ -5,12 +5,20 @@ import { attachEnvironments, withActiveEnvironment } from './environment'
 import { assertInputWithinLimits, isInputLimitError, utf8ByteLength } from './inputLimits'
 import type { ParsedCollection } from './parser'
 import type { Finding } from './auditor'
+import { postmanAdapter, type AdapterInfo } from './formatAdapter'
+import { InputLimitError } from './inputLimits'
+import { BRUNO_READ_LIMITS } from './bruno/readLimits'
+import { buildSourceLocations, loadedInputBytes, parseLoadedInput, type LoadedInput, type SourceLocations } from './loadedInput'
+import type { BrunoInputFile, BrunoSource } from './bruno/collection'
 
 export interface AnalysisResult {
   parsed: ParsedCollection
   findings: Finding[]
   /** Occurrences hidden by reviewed suppressions (inline `postscope-ignore` lines). */
   suppressed: SuppressedFinding[]
+  /** The adapter that read the input, with the capabilities it does not fully cover. */
+  adapter: AdapterInfo
+  sourceLocations?: SourceLocations
 }
 
 /**
@@ -52,7 +60,7 @@ export async function analyzeCollection(json: unknown, options?: AuditOptions, e
   const parsed = attachEnvironments(parseCollection(json), environments)
   await yieldToMain()
   const { findings, suppressed } = runAuditDetailed(parsed, options)
-  return { parsed, findings, suppressed }
+  return { parsed, findings, suppressed, adapter: postmanAdapter.info }
 }
 
 /** Friendly message for invalid JSON / non-collection input. */
@@ -84,6 +92,8 @@ interface WorkerResponse {
   parsed?: ParsedCollection
   findings?: Finding[]
   suppressed?: SuppressedFinding[]
+  adapter?: AdapterInfo
+  sourceLocations?: SourceLocations
   error?: string
 }
 
@@ -169,7 +179,13 @@ function getWorker(slot: AnalysisSlot): Worker | null {
     pending.delete(event.data.id)
     clearTimeout(job.timer)
     if (event.data.ok && event.data.parsed && event.data.findings) {
-      job.resolve({ parsed: event.data.parsed, findings: event.data.findings, suppressed: event.data.suppressed ?? [] })
+      job.resolve({
+        parsed: event.data.parsed,
+        findings: event.data.findings,
+        suppressed: event.data.suppressed ?? [],
+        adapter: event.data.adapter ?? postmanAdapter.info,
+        ...(event.data.sourceLocations ? { sourceLocations: event.data.sourceLocations } : {}),
+      })
     } else if (event.data.cacheMiss) {
       job.reject(new CacheMissError())
     } else {
@@ -190,9 +206,8 @@ type WorkerJob =
   | {
       type: 'analyze'
       slot: AnalysisSlot
-      raw: string
+      input: LoadedInput
       options?: AuditOptions
-      environments?: readonly string[]
       activeEnvironment?: number
     }
   | { type: 'audit'; slot: AnalysisSlot; options?: AuditOptions; activeEnvironment?: number }
@@ -249,7 +264,23 @@ function runInWorker(job: WorkerJob, { timeoutMs, signal, onProgress }: JobContr
 }
 
 /** Full parsed collections kept when there is no worker, so audits can start from them like the worker's cache. */
-const fallbackFull = new Map<AnalysisSlot, ParsedCollection>()
+interface FallbackEntry {
+  parsed: ParsedCollection
+  adapter: AdapterInfo
+  bruno?: { files: BrunoInputFile[]; sourceMap: Record<string, BrunoSource> }
+}
+const fallbackFull = new Map<AnalysisSlot, FallbackEntry>()
+
+function fallbackResult(entry: FallbackEntry, options?: AuditOptions): AnalysisResult {
+  const { findings, suppressed } = runAuditDetailed(entry.parsed, options)
+  return {
+    parsed: entry.parsed,
+    findings,
+    suppressed,
+    adapter: entry.adapter,
+    ...(entry.bruno ? { sourceLocations: buildSourceLocations(entry.bruno.files, entry.bruno.sourceMap, entry.parsed, findings) } : {}),
+  }
+}
 
 /**
  * Releases everything the analysis layer holds for the given collections (both by default): running jobs are
@@ -289,32 +320,51 @@ export interface AnalyzeTextOptions {
 export async function analyzeCollectionText(
   raw: string,
   options?: AuditOptions,
-  { timeoutMs = DEFAULT_TIMEOUT_MS, environments, activeEnvironment, slot = 'main', signal, onProgress }: AnalyzeTextOptions = {}
+  opts: AnalyzeTextOptions = {}
 ): Promise<AnalysisResult> {
-  assertInputWithinLimits(raw, 'collection')
-  environments?.forEach((text) => assertInputWithinLimits(text, 'environment'))
+  return analyzeInput({ format: 'postman', rawJson: raw, environments: [...(opts.environments ?? [])] }, options, opts)
+}
+
+/** Parses and audits a loaded collection of any supported format, in the worker when there is one. */
+export async function analyzeInput(
+  input: LoadedInput,
+  options?: AuditOptions,
+  { timeoutMs = DEFAULT_TIMEOUT_MS, activeEnvironment, slot = 'main', signal, onProgress }: AnalyzeTextOptions = {}
+): Promise<AnalysisResult> {
+  if (input.format === 'postman') {
+    assertInputWithinLimits(input.rawJson, 'collection')
+    input.environments.forEach((text) => assertInputWithinLimits(text, 'environment'))
+  } else if (loadedInputBytes(input) > BRUNO_READ_LIMITS.totalBytes) {
+    throw new InputLimitError(
+      'INPUT_TOO_LARGE',
+      `The collection is larger than the ${BRUNO_READ_LIMITS.totalBytes / 1_000_000} MB limit for a Bruno folder.`
+    )
+  }
   if (signal?.aborted) throw new AnalysisCancelledError()
   onProgress?.('parse')
   try {
-    return await runInWorker({ type: 'analyze', slot, raw, options, environments, activeEnvironment }, { timeoutMs, signal, onProgress })
+    return await runInWorker({ type: 'analyze', slot, input, options, activeEnvironment }, { timeoutMs, signal, onProgress })
   } catch (error) {
     if (!(error instanceof WorkerUnavailableError)) throw error
   }
   // The main thread cannot be interrupted once parsing starts, so the size is bounded before it does.
-  const bytes = utf8ByteLength(raw)
+  const bytes = input.format === 'postman' ? utf8ByteLength(input.rawJson) : loadedInputBytes(input)
   if (bytes > FALLBACK_MAX_BYTES) throw new AnalysisNeedsWorkerError(bytes)
   await yieldToMain()
   if (signal?.aborted) throw new AnalysisCancelledError()
-  const json = JSON.parse(raw) as unknown
-  let parsed = attachEnvironments(parseCollection(json), environments)
-  if (activeEnvironment !== undefined) parsed = withActiveEnvironment(parsed, activeEnvironment)
-  fallbackFull.set(slot, parsed)
+  const { parsed, adapter, bruno } = parseLoadedInput(input, activeEnvironment)
+  const entry: FallbackEntry = {
+    parsed,
+    adapter,
+    ...(bruno && input.format === 'bruno' ? { bruno: { files: input.files, sourceMap: bruno.sourceMap } } : {}),
+  }
+  fallbackFull.set(slot, entry)
   onProgress?.('audit')
   await yieldToMain()
   if (signal?.aborted) throw new AnalysisCancelledError()
-  const { findings, suppressed } = runAuditDetailed(parsed, options)
+  const result = fallbackResult(entry, options)
   onProgress?.('score')
-  return { parsed, findings, suppressed }
+  return result
 }
 
 /**
@@ -337,8 +387,7 @@ export async function auditAgain(
   }
   const cached = fallbackFull.get(slot)
   if (!cached) return null
-  const parsed = activeEnvironment === undefined ? cached : withActiveEnvironment(cached, activeEnvironment)
-  fallbackFull.set(slot, parsed)
-  const { findings, suppressed } = runAuditDetailed(parsed, options)
-  return { parsed, findings, suppressed }
+  const entry = activeEnvironment === undefined ? cached : { ...cached, parsed: withActiveEnvironment(cached.parsed, activeEnvironment) }
+  fallbackFull.set(slot, entry)
+  return fallbackResult(entry, options)
 }
