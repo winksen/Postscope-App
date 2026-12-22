@@ -273,7 +273,7 @@ export function RequestsPage({ parsed, findings, search, selectedId: selectedReq
                           {(selected.disabledQueryParams ?? []).map((param) => (
                             <li
                               key={`disabled-${param.key}-${param.value}`}
-                              className="flex min-w-0 items-center justify-between gap-2 text-xs opacity-70"
+                              className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground"
                             >
                               <span className="flex min-w-0 items-center gap-2">
                                 <span className="min-w-0 truncate text-foreground">{param.key}</span>
@@ -309,7 +309,7 @@ export function RequestsPage({ parsed, findings, search, selectedId: selectedReq
                           {(selected.disabledHeaders ?? []).map((header) => (
                             <li
                               key={`disabled-${header.key}-${header.value}`}
-                              className="group flex min-w-0 items-center justify-between gap-2 text-xs opacity-70"
+                              className="group flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground"
                             >
                               <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
                                 <DisabledBadge />
@@ -334,7 +334,7 @@ export function RequestsPage({ parsed, findings, search, selectedId: selectedReq
                           {(selected.disabledBodyFields ?? []).map((field) => (
                             <li
                               key={`disabled-${field.key}-${field.value}`}
-                              className="flex min-w-0 items-center justify-between gap-2 text-xs opacity-70"
+                              className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground"
                             >
                               <span className="flex min-w-0 items-center gap-2">
                                 <span className="min-w-0 truncate text-foreground">{field.key}</span>

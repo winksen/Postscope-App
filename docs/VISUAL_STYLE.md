@@ -73,6 +73,7 @@ Semantic colors are **HSL components** in CSS variables (no raw hex in component
 
 - Prefer Tailwind semantic classes: `bg-card`, `bg-muted/40`, `text-muted-foreground`, `border-border`.
 - Use opacity modifiers (`/10`, `/60`) for tinted surfaces, not new hex values.
+- Secondary text uses `text-muted-foreground` at full strength. Do not fade it further with `/40`, `/60` or `opacity-*` except on disabled controls.
 - Severity colors must stay consistent with `SeverityBadge` and security views.
 - Active navigation and major inverted CTAs use `bg-foreground text-background`, not orange.
 - Analyzer sidebar menu items are compact: `h-9`, `text-sm`, and `size-5` icons. Footer links follow the same scale.

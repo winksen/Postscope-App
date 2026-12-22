@@ -3,6 +3,12 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.39
+
+- Secondary text, borders, fields and secondary buttons are darker in the light theme and lighter in the dark theme
+- Cards have a visible edge, so they no longer blend into the page
+- Disabled headers, query parameters and tree icons are no longer faded below readable contrast
+
 ## V0.6.38
 
 - Fixed keyboard focus being lost when a dialog opened from a table or button was closed

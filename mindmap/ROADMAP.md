@@ -293,8 +293,8 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.35 | `v0.6.35` | F5 | Feature | Bruno and OpenAPI in the web app | `85dba98` |
 | V0.6.36 | `v0.6.36` | F5 | Security, Chore | CI formatting, dependency fixes, production-only deploys | `a35e154` |
 | V0.6.37 | `v0.6.37` | F5 | Bug, Security | Code scanning fixes | `08fd60b` |
-| V0.6.38 | `v0.6.38` | F5 | Bug | Dialog focus and repair result fixes | |
-| V0.6.39 | `v0.6.39` | F5 | Chore, Docs | Operator acceptance checkpoint | |
+| V0.6.38 | `v0.6.38` | F5 | Bug | Dialog focus and repair result fixes | `0782416` |
+| V0.6.39 | `v0.6.39` | F5 | Enhancement, Bug | Readable contrast in both themes | |
 | V0.7.0 | `v0.7.0` | G1 | Enhancement | Role-oriented start screen | |
 | V0.7.1 | `v0.7.1` | G1 | Feature | Small-team starter configuration | |
 | V0.7.2 | `v0.7.2` | G1 | Docs | Startup adoption guide and samples | |

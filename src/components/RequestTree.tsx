@@ -28,9 +28,9 @@ function RequestRow({ request, onSelect }: { request: ParsedRequest; onSelect: (
       <MethodBadge method={request.method} />
       <span className="min-w-0 flex-1 truncate text-left text-sm">{request.name}</span>
       {hasAuth ? (
-        <Lock className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--success-text))] opacity-60 group-hover:opacity-100 transition-opacity" />
+        <Lock className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--success-text))]" />
       ) : (
-        <LockOpen className="h-3.5 w-3.5 shrink-0 text-destructive-text opacity-60 group-hover:opacity-100 transition-opacity" />
+        <LockOpen className="h-3.5 w-3.5 shrink-0 text-destructive-text" />
       )}
     </Button>
   )
@@ -171,7 +171,7 @@ export function RequestTree({ parsed, findings, search = '' }: RequestTreeProps)
       <ScrollArea className="h-[min(420px,calc(100vh-320px))]">
         {empty ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-            <Folder className="h-10 w-10 text-muted-foreground/40" />
+            <Folder className="h-10 w-10 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">No requests match</p>
             <p className="max-w-sm text-sm text-muted-foreground">Try a different search, or clear the header filter.</p>
           </div>

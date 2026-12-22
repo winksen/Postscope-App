@@ -135,7 +135,7 @@ export function CollectionLibraryModal({
               </div>
             ) : collections.length === 0 ? (
               <div className="flex flex-col items-center gap-3 rounded-xl bg-muted/35 px-6 py-10 text-center">
-                <FolderOpen className="h-10 w-10 text-muted-foreground/60" weight="fill" />
+                <FolderOpen className="h-10 w-10 text-muted-foreground" weight="fill" />
                 <div>
                   <p className="text-sm font-medium">No saved collections yet</p>
                   <p className="mt-1 text-xs text-muted-foreground">

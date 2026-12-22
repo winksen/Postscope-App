@@ -173,7 +173,7 @@ function FixRow({
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="uppercase">{fix.category}</span>
-          <span className="text-muted-foreground/40">/</span>
+          <span className="text-muted-foreground">/</span>
           <span className="truncate">Finding: {fix.findingTitle}</span>
         </div>
       </div>

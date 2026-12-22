@@ -85,7 +85,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 **Defaults (from `card.tsx`):**
 
-- Container: `rounded-xl border border-border/80 bg-card shadow-sm`
+- Container: `rounded-2xl border border-border/60 bg-card` with a soft shadow
 - Header / content padding: `p-6`; content `pt-0` to nest under header
 
 **Variants:** No CVA; use `className` on `Card` for hover (`hover:shadow-md`, `hover:border-primary/20`) like `StatCard`.
