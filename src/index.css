@@ -346,7 +346,7 @@
 
 @layer base {
   :root {
-    --background: 220 16% 93%;
+    --background: 220 16% 90%;
     --foreground: 220 15% 15%;
     --card: 0 0% 100%;
     --card-foreground: 220 15% 15%;
@@ -354,17 +354,17 @@
     --popover-foreground: 220 15% 15%;
     --primary: 220 10% 30%;
     --primary-foreground: 220 20% 96%;
-    --secondary: 220 13% 86%;
+    --secondary: 220 13% 84%;
     --secondary-foreground: 220 15% 15%;
-    --muted: 220 13% 89%;
+    --muted: 220 15% 94%;
     --muted-foreground: 220 11% 32%;
-    --accent: 220 13% 85%;
+    --accent: 220 13% 86%;
     --accent-foreground: 220 15% 15%;
     --destructive: 0 72% 42%;
     --destructive-text: 0 72% 38%;
     --destructive-foreground: 210 40% 98%;
-    --border: 220 12% 78%;
-    --input: 220 10% 62%;
+    --border: 220 13% 87%;
+    --input: 220 11% 80%;
     --ring: 220 10% 38%;
     --radius: 0.75rem;
     --chart-1: 220 8% 42%;
@@ -386,25 +386,25 @@
   }
 
   .dark {
-    --background: 220 16% 8%;
+    --background: 220 18% 6%;
     --foreground: 220 18% 92%;
-    --card: 220 14% 12%;
+    --card: 220 14% 13%;
     --card-foreground: 220 18% 92%;
-    --popover: 220 14% 12%;
+    --popover: 220 14% 13%;
     --popover-foreground: 220 18% 92%;
     --primary: 220 8% 70%;
     --primary-foreground: 220 16% 12%;
     --secondary: 220 11% 21%;
     --secondary-foreground: 210 40% 98%;
-    --muted: 220 11% 19%;
+    --muted: 220 12% 18%;
     --muted-foreground: 220 12% 76%;
     --accent: 220 11% 24%;
     --accent-foreground: 210 40% 98%;
     --destructive: 0 63% 51%;
     --destructive-text: 0 84% 70%;
     --destructive-foreground: 210 40% 98%;
-    --border: 220 10% 29%;
-    --input: 220 9% 42%;
+    --border: 220 11% 22%;
+    --input: 220 10% 30%;
     --ring: 220 8% 70%;
     --chart-1: 220 9% 62%;
     --chart-2: 220 6% 52%;
@@ -419,7 +419,7 @@
     --warning-text: 38 92% 60%;
     --critical: 0 63% 51%;
     --postman: 220 8% 70%;
-    --surface: 220 14% 10%;
+    --surface: 220 14% 12%;
     --surface-foreground: 220 18% 92%;
   }
 }

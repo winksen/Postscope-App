@@ -71,6 +71,8 @@ Semantic colors are **HSL components** in CSS variables (no raw hex in component
 
 **Dark mode:** Deeper `background`, lifted `card`, brighter `primary` for contrast.
 
+**Surfaces, not outlines:** components stand apart by shade, never by a border line. From back to front: `background` (page), `card` (panels), `muted` (inset areas inside a card), `secondary` and `accent` (controls and hover). Use `border` only to separate rows of data.
+
 **Rules**
 
 - Prefer Tailwind semantic classes: `bg-card`, `bg-muted/40`, `text-muted-foreground`, `border-border`.

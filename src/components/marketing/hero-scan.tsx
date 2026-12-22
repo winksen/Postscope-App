@@ -27,10 +27,10 @@ export function HeroScan() {
       <div
         role="img"
         aria-label={`Example result: five requests checked, two critical findings, one warning, score ${SCORE} out of 100.`}
-        className="overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+        className="overflow-hidden rounded-2xl bg-card shadow-xl"
       >
         <div aria-hidden="true">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2 bg-muted px-4 py-3">
             <FolderOpen className="h-4 w-4 text-muted-foreground" weight="fill" />
             <span className="text-xs font-medium">Example collection</span>
             <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -68,10 +68,10 @@ export function HeroScan() {
               ))}
             </ul>
 
-            <div className="flex flex-col items-center justify-center gap-2 border-t border-border px-8 py-5 sm:border-l sm:border-t-0">
+            <div className="flex flex-col items-center justify-center gap-2 bg-muted/60 px-8 py-5">
               <div className="relative h-28 w-28">
                 <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-                  <circle cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="9" className="stroke-muted" />
+                  <circle cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="9" className="stroke-secondary" />
                   <circle
                     cx="50"
                     cy="50"

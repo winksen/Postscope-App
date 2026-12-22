@@ -38,7 +38,7 @@ export function SampleDropZone({ onSelectSample, loading = false, analyzePath = 
       />
 
       <div className="relative flex min-h-screen flex-col items-center justify-center px-6 pb-20 pt-24">
-        <Card className="w-full max-w-3xl border-border shadow-xs animate-fade-in-scale">
+        <Card className="w-full max-w-3xl animate-fade-in-scale">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
               <Flask className="h-7 w-7 text-primary" weight="fill" />
@@ -59,12 +59,12 @@ export function SampleDropZone({ onSelectSample, loading = false, analyzePath = 
                     disabled={loading}
                     onClick={() => handleSelect(sample.id)}
                     className={cn(
-                      'flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-4 text-left transition-all duration-200',
-                      'hover:border-primary/30 hover:bg-muted/50 disabled:opacity-60'
+                      'flex flex-col gap-3 rounded-xl bg-muted p-4 text-left transition-all duration-200',
+                      'hover:bg-accent disabled:opacity-60'
                     )}
                   >
                     <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-card">
                         <FileCode className="h-5 w-5 text-primary" weight="fill" />
                       </div>
                       <div className="min-w-0 flex-1">

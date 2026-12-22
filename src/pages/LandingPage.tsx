@@ -90,7 +90,7 @@ function ItemGrid({ items }: { items: Item[] }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2">
       {items.map(({ title, description, icon: ItemIcon }) => (
-        <li key={title} className="flex gap-4 rounded-xl border border-border bg-card p-5">
+        <li key={title} className="flex gap-4 rounded-xl bg-card p-5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
             <ItemIcon className="h-5 w-5 text-foreground" weight="fill" />
           </span>
@@ -113,7 +113,7 @@ export function LandingPage() {
 
       <main className="relative px-6 pb-16 pt-28">
         <section className="mx-auto flex max-w-4xl flex-col items-center text-center">
-          <p className="mb-5 rounded-full border border-border bg-card px-4 py-1 text-xs font-medium text-foreground animate-fade-in">
+          <p className="mb-5 rounded-full bg-card px-4 py-1 text-xs font-medium text-foreground animate-fade-in">
             Security and quality checks for API collections
           </p>
 
@@ -159,7 +159,7 @@ export function LandingPage() {
           <SectionHeading id="steps-heading" title="How it works" lead="Three steps from an export to a safer collection." />
           <ol className="grid gap-4 md:grid-cols-3">
             {STEPS.map(({ title, description }, index) => (
-              <li key={title} className="rounded-xl border border-border bg-card p-6">
+              <li key={title} className="rounded-xl bg-card p-6">
                 <span
                   aria-hidden="true"
                   className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-sm font-semibold tabular-nums text-background"
@@ -174,7 +174,7 @@ export function LandingPage() {
         </section>
 
         <section className={SECTION} aria-labelledby="privacy-heading">
-          <div className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-card p-8 text-center sm:p-10">
+          <div className="flex flex-col items-center gap-5 rounded-2xl bg-card p-8 text-center sm:p-10">
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
               <ShieldCheck className="h-7 w-7 text-foreground" weight="fill" />
             </span>
@@ -196,7 +196,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <footer className="mx-auto mt-16 max-w-4xl border-t border-border pt-8 text-center">
+        <footer className="mx-auto mt-16 max-w-4xl pt-8 text-center">
           <p className="text-xs text-muted-foreground">PostScope: security and quality checks for API collections.</p>
         </footer>
       </main>

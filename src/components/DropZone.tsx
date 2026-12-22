@@ -302,7 +302,7 @@ export function DropZone({
             data-uploads={dataHandling.uploadsCollection ? 'true' : 'false'}
             data-session={dataHandling.keepsSessionCopy ? 'true' : 'false'}
             aria-label="What happens to your data"
-            className="mt-3 grid gap-x-4 gap-y-1.5 rounded-xl bg-muted/30 px-4 py-3 text-xs sm:grid-cols-[8.5rem_1fr]"
+            className="mt-3 grid gap-x-4 gap-y-1.5 rounded-xl bg-card px-4 py-3 text-xs sm:grid-cols-[8.5rem_1fr]"
           >
             {dataHandling.rows.map((row) => (
               <div key={row.id} className="contents">
@@ -496,8 +496,8 @@ export function DropZone({
                   onDragOver={importBlocked ? undefined : handleDragOver}
                   onDragLeave={importBlocked ? undefined : handleDragLeave}
                   className={cn(
-                    'flex flex-col items-center justify-center gap-4 rounded-xl border border-border bg-muted/30 px-8 py-12 transition-all duration-300',
-                    drag && !importBlocked && 'border-primary/20 bg-primary/6',
+                    'flex flex-col items-center justify-center gap-4 rounded-xl border border-transparent bg-muted px-8 py-12 transition-all duration-300',
+                    drag && !importBlocked && 'border-ring bg-accent',
                     importBlocked && 'opacity-60'
                   )}
                 >
@@ -521,7 +521,7 @@ export function DropZone({
                     <>
                       <div
                         className={cn(
-                          'flex h-16 w-16 items-center justify-center rounded-2xl bg-muted transition-all duration-300',
+                          'flex h-16 w-16 items-center justify-center rounded-2xl bg-card transition-all duration-300',
                           drag && 'animate-pulse-glow'
                         )}
                       >
