@@ -296,7 +296,8 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.38 | `v0.6.38` | F5 | Bug | Dialog focus and repair result fixes | `0782416` |
 | V0.6.39 | `v0.6.39` | F5 | Enhancement, Bug | Readable contrast in both themes | `6fa8e1d` |
 | V0.6.40 | `v0.6.40` | F5 | Enhancement | Landing page explains the product | `b62871f` |
-| V0.6.41 | `v0.6.41` | F5 | Enhancement | Hero illustration on the landing page | |
+| V0.6.41 | `v0.6.41` | F5 | Enhancement | Hero illustration on the landing page | `85e53a0` |
+| V0.6.42 | `v0.6.42` | F5 | Enhancement | Hero title rotates through supported tools | |
 | V0.7.0 | `v0.7.0` | G1 | Enhancement | Role-oriented start screen | |
 | V0.7.1 | `v0.7.1` | G1 | Feature | Small-team starter configuration | |
 | V0.7.2 | `v0.7.2` | G1 | Docs | Startup adoption guide and samples | |

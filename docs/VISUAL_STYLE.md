@@ -45,9 +45,11 @@ PostScope is a **SaaS-style dashboard** with a **light-first** palette and optio
   - **Marketing** (`LandingPage`, samples entry): centered hero, soft blobs, frosted cards (`bg-card/60`, `backdrop-blur-xs`).
   - **Dashboard** (`DashboardShell`): fixed sidebar + header, darker light-mode `background` page wash, `p-6 lg:p-8` content padding.
 
-### Postman relationship
+### Tool names
 
-Postman orange (`text-orange-400` on marketing hero copy only) is a **reference accent**. Do not use orange for sidebar active states, dashboard navigation, logo icons, focus states, or operational UI.
+The landing title rotates through the tools whose collections the web app opens (`rotating-tool.tsx`): Postman in orange and Bruno in yellow, with the `700` shade in light mode and `400` in dark. Add a tool only when the app can open its collections. Use a tool's logo only from its official assets and within its brand guidelines.
+
+These colors are **reference accents** for that title only. Do not use them for sidebar active states, dashboard navigation, logo icons, focus states, or operational UI.
 
 ---
 

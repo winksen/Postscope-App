@@ -3,6 +3,7 @@ import { ArrowRight, BracketsCurly, ChartBar, Export, GitDiff, Key, LockOpen, Sh
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { HeroScan } from '@/components/marketing/hero-scan'
+import { RotatingToolTitle } from '@/components/marketing/rotating-tool'
 import { MarketingBackground, MarketingCtaButton, MarketingHeader } from '@/components/marketing/marketing-shell'
 
 interface Item {
@@ -116,9 +117,7 @@ export function LandingPage() {
             Security and quality checks for API collections
           </p>
 
-          <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-6xl animate-fade-in">
-            Understand your <span className="text-orange-700 dark:text-orange-400">Postman</span> collections in seconds
-          </h1>
+          <RotatingToolTitle />
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-7 animate-fade-in">
             PostScope reads a Postman export or a Bruno collection folder and shows leaked secrets, missing authentication and untidy
