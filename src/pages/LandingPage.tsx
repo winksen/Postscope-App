@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { HeroScan } from '@/components/marketing/hero-scan'
-import { HeroWaves } from '@/components/marketing/hero-waves'
+import { HeroBackdrop } from '@/components/marketing/hero-backdrop'
 import { RotatingToolTitle } from '@/components/marketing/rotating-tool'
 import {
   AuthArt,
@@ -130,7 +130,7 @@ export function LandingPage() {
       <MarketingHeader actions={<MarketingCtaButton to="/analyze">Open analyzer</MarketingCtaButton>} />
 
       <main className="relative px-6 pb-16 pt-28">
-        <HeroWaves />
+        <HeroBackdrop />
 
         <section className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">

@@ -3,6 +3,10 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.48
+
+- Replaced the wavy lines behind the landing page hero with a faint grid of connected request routes
+
 ## V0.6.47
 
 - How it works and the privacy block now have colored drawings, matching the check and outcome blocks
