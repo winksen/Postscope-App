@@ -41,7 +41,7 @@ export function RotatingToolTitle() {
 
   return (
     <h1
-      className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-6xl animate-fade-in"
+      className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-[2.5rem] lg:leading-tight xl:text-5xl xl:leading-tight animate-fade-in"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
     >

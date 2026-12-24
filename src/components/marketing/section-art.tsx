@@ -35,9 +35,14 @@ export function SecretsArt() {
         <circle key={x} cx={x} cy="62" r="4" className={RED} />
       ))}
       <rect x="30" y="84" width="110" height="7" rx="3.5" className={LINE} />
-      <circle cx="190" cy="84" r="17" className={AMBER} />
-      <circle cx="190" cy="84" r="6" className={PANEL} />
-      <path d="M177 94 L150 112 l4 6 l8 -2 l1 -7 l7 -1 l1 -7 l12 -5 z" className={AMBER} />
+      {/* Drawn lying flat with the bow at the origin, then tilted so the teeth point down and to the left. */}
+      <g transform="translate(192 80) rotate(-35)">
+        <rect x="-48" y="-4" width="38" height="8" rx="3" className={AMBER} />
+        <rect x="-46" y="2" width="7" height="12" rx="2" className={AMBER} />
+        <rect x="-35" y="2" width="7" height="9" rx="2" className={AMBER} />
+        <circle r="16" className={AMBER} />
+        <circle cx="4" r="5.5" className={PANEL} />
+      </g>
     </Art>
   )
 }

@@ -122,27 +122,28 @@ export function LandingPage() {
       <MarketingHeader actions={<MarketingCtaButton to="/analyze">Open analyzer</MarketingCtaButton>} />
 
       <main className="relative px-6 pb-16 pt-28">
-        <section className="mx-auto flex max-w-4xl flex-col items-center text-center">
-          <RotatingToolTitle />
+        <section className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10">
+          <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
+            <RotatingToolTitle />
 
-          <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-7 animate-fade-in">
-            PostScope reads a Postman export or a Bruno collection folder and shows leaked secrets, missing authentication and untidy
-            requests, with a score and the fixes. You can compare it with an OpenAPI 3.x description too. The analysis runs in your browser.
-          </p>
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-7 animate-fade-in">
+              Find leaked secrets, missing authentication and untidy requests, then fix them. The analysis runs in your browser.
+            </p>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3 animate-fade-in">
-            <Button size="lg" className="gap-2 shadow-xs" asChild>
-              <Link to="/analyze">
-                Analyze a collection
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
-            <Button size="lg" variant="secondary" asChild>
-              <Link to="/samples">Try a sample collection</Link>
-            </Button>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3 animate-fade-in lg:justify-start">
+              <Button size="lg" className="gap-2 shadow-xs" asChild>
+                <Link to="/analyze">
+                  Analyze a collection
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button size="lg" variant="secondary" asChild>
+                <Link to="/samples">Try a sample collection</Link>
+              </Button>
+            </div>
           </div>
 
-          <div className="mt-14 flex w-full justify-center animate-fade-in">
+          <div className="flex w-full justify-center animate-fade-in">
             <HeroScan />
           </div>
         </section>

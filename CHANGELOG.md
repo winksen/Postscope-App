@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.46
+
+- The landing page title, a shorter introduction and the buttons now sit beside the example dashboard on wide screens, and the score moves under the requests when the card is narrow
+- Redrew the key in the Secrets drawing
+
 ## V0.6.45
 
 - The changing line of the title is now the tool with its noun on its own centered line, so there is no gap beside short names and two words no longer overlap

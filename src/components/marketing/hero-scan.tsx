@@ -23,7 +23,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 /** A collection being checked: a scan line passes over the requests, findings appear and the score settles. */
 export function HeroScan() {
   return (
-    <figure className="w-full max-w-3xl text-left">
+    <figure className="@container w-full max-w-3xl text-left">
       <div
         role="img"
         aria-label={`Example result: five requests checked, two critical findings, one warning, score ${SCORE} out of 100.`}
@@ -39,7 +39,7 @@ export function HeroScan() {
             </span>
           </div>
 
-          <div className="grid sm:grid-cols-[1fr_auto]">
+          <div className="grid @xl:grid-cols-[1fr_auto]">
             <ul className="relative overflow-hidden py-2">
               <li className="pointer-events-none absolute inset-x-0 top-0 h-full opacity-0 motion-safe:animate-scan">
                 <div className="h-10 border-b-2 border-foreground/40 bg-linear-to-b from-transparent to-foreground/10" />
@@ -62,14 +62,14 @@ export function HeroScan() {
                     ) : (
                       <WarningCircle className="h-4 w-4" weight="fill" />
                     )}
-                    <span className={cn(row.tone !== 'ok' && 'max-sm:sr-only')}>{row.finding}</span>
+                    <span className={cn(row.tone !== 'ok' && '@max-md:sr-only')}>{row.finding}</span>
                   </span>
                 </li>
               ))}
             </ul>
 
-            <div className="flex flex-col items-center justify-center gap-2 bg-muted/60 px-8 py-5">
-              <div className="relative h-28 w-28">
+            <div className="flex items-center justify-center gap-4 bg-muted/60 px-8 py-4 @xl:flex-col @xl:gap-2 @xl:py-5">
+              <div className="relative h-20 w-20 @xl:h-28 @xl:w-28">
                 <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
                   <circle cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="9" className="stroke-secondary" />
                   <circle
