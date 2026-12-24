@@ -216,3 +216,106 @@ export function ReportsArt() {
     </Art>
   )
 }
+
+export function OpenArt() {
+  return (
+    <Art>
+      {/* A file on its way into the folder. */}
+      <path d="M52 52 a8 8 0 0 1 8 -8 h38 l12 12 h70 a8 8 0 0 1 8 8 v40 a8 8 0 0 1 -8 8 H60 a8 8 0 0 1 -8 -8 z" className={LINE} />
+      <rect x="86" y="10" width="68" height="76" rx="9" className={PANEL} />
+      <rect x="98" y="22" width="44" height="18" rx="9" className="fill-sky-700" />
+      <text x="120" y="34.5" textAnchor="middle" className={WHITE}>
+        JSON
+      </text>
+      <rect x="98" y="48" width="36" height="6" rx="3" className={LINE} />
+      <rect x="98" y="60" width="44" height="6" rx="3" className={LINE} />
+      <rect x="44" y="70" width="152" height="42" rx="9" className={AMBER} />
+      <path
+        d="M120 80 v20 m-8 -8 l8 9 l8 -9"
+        fill="none"
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-white"
+      />
+    </Art>
+  )
+}
+
+export function FindingsArt() {
+  return (
+    <Art>
+      {[
+        { y: 10, tone: RED, width: 96 },
+        { y: 45, tone: AMBER, width: 72 },
+        { y: 80, tone: BLUE, width: 84 },
+      ].map((row) => (
+        <g key={row.y}>
+          <rect x="24" y={row.y} width="192" height="30" rx="8" className={PANEL} />
+          <circle cx="42" cy={row.y + 15} r="7" className={row.tone} />
+          <rect x="58" y={row.y + 11.5} width={row.width} height="7" rx="3.5" className={LINE} />
+          {[170, 181, 192, 203].map((x) => (
+            <circle key={x} cx={x} cy={row.y + 15} r="3" className="fill-muted-foreground" />
+          ))}
+        </g>
+      ))}
+    </Art>
+  )
+}
+
+export function ShareArt() {
+  return (
+    <Art>
+      <rect x="24" y="30" width="60" height="60" rx="14" className={GREEN} />
+      <text x="54" y="71" textAnchor="middle" className="fill-white text-[30px] font-bold">
+        A
+      </text>
+      <path
+        d="M96 60 h24 m-8 -8 l9 8 l-9 8"
+        fill="none"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-muted-foreground"
+      />
+      <rect x="134" y="14" width="82" height="92" rx="10" className={PANEL} />
+      <rect x="146" y="28" width="46" height="8" rx="4" className={LINE} />
+      <rect x="146" y="46" width="58" height="6" rx="3" className={LINE} />
+      <rect x="146" y="58" width="40" height="6" rx="3" className={LINE} />
+      <circle cx="196" cy="88" r="17" className={BLUE} />
+      <path
+        d="M196 96 v-15 m-6 6 l6 -7 l6 7"
+        fill="none"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-white"
+      />
+    </Art>
+  )
+}
+
+export function PrivacyArt() {
+  return (
+    <Art>
+      <rect x="30" y="10" width="180" height="100" rx="11" className={PANEL} />
+      {[
+        { x: 43, tone: RED },
+        { x: 54, tone: AMBER },
+        { x: 65, tone: GREEN },
+      ].map((dot) => (
+        <circle key={dot.x} cx={dot.x} cy="23" r="3.5" className={dot.tone} />
+      ))}
+      <rect x="80" y="19" width="116" height="8" rx="4" className={LINE} />
+      {[46, 66, 86].map((y) => (
+        <g key={y}>
+          <rect x="44" y={y} width="22" height="10" rx="5" className={VIOLET} />
+          <rect x="72" y={y + 1.5} width="44" height="7" rx="3.5" className={LINE} />
+        </g>
+      ))}
+      {/* The shield sits inside the browser window: that is where the checks run. */}
+      <path d="M165 40 l27 10 v19 c0 18 -12 29 -27 34 c-15 -5 -27 -16 -27 -34 v-19 z" className={GREEN} />
+      <path d="M153 70 l9 9 l16 -17" fill="none" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" className="stroke-white" />
+    </Art>
+  )
+}

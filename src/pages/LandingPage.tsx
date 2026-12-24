@@ -1,17 +1,22 @@
-import { ArrowRight, ShieldCheck } from '@phosphor-icons/react'
+import { ArrowRight } from '@phosphor-icons/react'
 import type { ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { HeroScan } from '@/components/marketing/hero-scan'
+import { HeroWaves } from '@/components/marketing/hero-waves'
 import { RotatingToolTitle } from '@/components/marketing/rotating-tool'
 import {
   AuthArt,
   CompareArt,
+  FindingsArt,
   HygieneArt,
+  OpenArt,
+  PrivacyArt,
   RepairArt,
   ReportsArt,
   ScoreArt,
   SecretsArt,
+  ShareArt,
   VariablesArt,
 } from '@/components/marketing/section-art'
 import { MarketingBackground, MarketingCtaButton, MarketingHeader } from '@/components/marketing/marketing-shell'
@@ -68,20 +73,23 @@ const OUTCOMES: Item[] = [
   },
 ]
 
-const STEPS = [
+const STEPS: Item[] = [
   {
     title: 'Open a collection',
     description: 'Drop a Postman JSON export or choose a Bruno collection folder. No account needed.',
+    art: OpenArt,
   },
   {
     title: 'Read the findings',
     description: 'Each finding has a severity, the affected requests and what to change. Secret values are masked.',
+    art: FindingsArt,
   },
   {
     title: 'Fix and share',
     description: 'Apply repairs, check the new score and export a report.',
+    art: ShareArt,
   },
-] as const
+]
 
 const SECTION = 'mx-auto mt-24 max-w-4xl'
 
@@ -122,7 +130,9 @@ export function LandingPage() {
       <MarketingHeader actions={<MarketingCtaButton to="/analyze">Open analyzer</MarketingCtaButton>} />
 
       <main className="relative px-6 pb-16 pt-28">
-        <section className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10">
+        <HeroWaves />
+
+        <section className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <RotatingToolTitle />
 
@@ -165,41 +175,48 @@ export function LandingPage() {
         <section className={SECTION} aria-labelledby="steps-heading">
           <SectionHeading id="steps-heading" title="How it works" lead="Three steps from an export to a safer collection." />
           <ol className="grid gap-4 md:grid-cols-3">
-            {STEPS.map(({ title, description }, index) => (
-              <li key={title} className="rounded-xl bg-card p-6">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-sm font-semibold tabular-nums text-background"
-                >
-                  {index + 1}
-                </span>
-                <h3 className="mt-4 text-base font-semibold tracking-tight">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+            {STEPS.map(({ title, description, art: StepArt }, index) => (
+              <li key={title} className="flex flex-col rounded-2xl bg-card p-3 shadow-xs">
+                <div className="rounded-xl bg-muted p-2">
+                  <StepArt />
+                </div>
+                <div className="px-2 pb-2 pt-4">
+                  <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold tabular-nums text-background"
+                    >
+                      {index + 1}
+                    </span>
+                    {title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+                </div>
               </li>
             ))}
           </ol>
         </section>
 
         <section className={SECTION} aria-labelledby="privacy-heading">
-          <div className="flex flex-col items-center gap-5 rounded-2xl bg-card p-8 text-center sm:p-10">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
-              <ShieldCheck className="h-7 w-7 text-foreground" weight="fill" />
-            </span>
-            <div>
+          <div className="grid items-center gap-3 rounded-2xl bg-card p-3 shadow-xs md:grid-cols-2">
+            <div className="rounded-xl bg-muted p-2 md:flex md:h-full md:items-center">
+              <PrivacyArt />
+            </div>
+            <div className="flex flex-col items-center px-3 py-5 text-center md:items-start md:px-5 md:text-left">
               <h2 id="privacy-heading" className="text-2xl font-semibold tracking-tight">
                 Your collection stays in your control
               </h2>
-              <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
                 Checks run in your browser. A Bruno folder is never uploaded. A team deployment can keep copies of Postman collections, and
                 the import screen says so before you add one.
               </p>
+              <Button size="lg" className="mt-6 gap-2 shadow-xs" asChild>
+                <Link to="/analyze">
+                  Open the analyzer
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
             </div>
-            <Button size="lg" className="gap-2 shadow-xs" asChild>
-              <Link to="/analyze">
-                Open the analyzer
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
           </div>
         </section>
 
