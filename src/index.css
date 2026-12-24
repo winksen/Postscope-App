@@ -72,10 +72,13 @@
   --animate-blob: blob 7s infinite;
   --animate-march: march 1s linear infinite;
   --animate-count-up: count-up 0.3s ease-out forwards;
-  --animate-gauge-fill: gauge-fill 1s ease-out forwards;
+  --animate-gauge-fill: gauge-fill 1s ease-out both;
   --animate-spin-slow: spin-slow 20s linear infinite;
-  /* Runs twice and stops: motion that goes on for more than five seconds would need a pause control. */
-  --animate-scan: scan 2.4s ease-in-out 2;
+  /* The hero illustration. One linear pass, so each row can be revealed as the line reaches it. */
+  --animate-scan: scan 2s linear 1;
+  --animate-row-reveal: row-reveal 0.3s ease-out backwards;
+  --animate-score-count: score-count 1s ease-out both;
+  --animate-fade-out: fade-out 0.2s ease-out forwards;
 
   @keyframes scan {
     0% {
@@ -87,7 +90,30 @@
     }
     100% {
       opacity: 0;
-      transform: translateY(100%);
+      transform: translateY(calc(100% - 40px));
+    }
+  }
+
+  @keyframes row-reveal {
+    from {
+      filter: grayscale(1);
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes score-count {
+    0% {
+      opacity: 0;
+      --score: 0;
+    }
+    5% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes fade-out {
+    to {
+      opacity: 0;
     }
   }
 
@@ -207,7 +233,11 @@
   }
   @keyframes gauge-fill {
     0% {
+      opacity: 0;
       stroke-dashoffset: var(--circumference);
+    }
+    5% {
+      opacity: 1;
     }
     100% {
       stroke-dashoffset: var(--offset);
@@ -468,4 +498,11 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+}
+
+/* A registered number can be animated, which lets the hero score count up in CSS. */
+@property --score {
+  syntax: '<integer>';
+  inherits: true;
+  initial-value: 0;
 }

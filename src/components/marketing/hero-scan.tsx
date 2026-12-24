@@ -20,7 +20,15 @@ const SCORE = 46
 const RADIUS = 42
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
-/** A collection being checked: a scan line passes over the requests, findings appear and the score settles. */
+/* Timing of the single pass, in milliseconds. SWEEP_MS matches --animate-scan. */
+const START_MS = 600
+const SWEEP_MS = 2000
+const DONE_MS = START_MS + SWEEP_MS
+
+/** When the line reaches the middle of a row: 8px of list padding, then 44px rows in a 236px list. */
+const reachedAt = (index: number) => Math.round(START_MS + (SWEEP_MS * (30 + 44 * index)) / 236)
+
+/** A collection being checked: the requests start greyed, one scan line reveals each finding, then the score counts up. */
 export function HeroScan() {
   return (
     <figure className="@container w-full max-w-3xl text-left">
@@ -41,11 +49,18 @@ export function HeroScan() {
 
           <div className="grid @xl:grid-cols-[1fr_auto]">
             <ul className="relative overflow-hidden py-2">
-              <li className="pointer-events-none absolute inset-x-0 top-0 h-full opacity-0 motion-safe:animate-scan">
+              <li
+                className="pointer-events-none absolute inset-x-0 top-0 h-full opacity-0 motion-safe:animate-scan"
+                style={{ animationDelay: `${START_MS}ms` }}
+              >
                 <div className="h-10 border-b-2 border-foreground/40 bg-linear-to-b from-transparent to-foreground/10" />
               </li>
               {ROWS.map((row, index) => (
-                <li key={`${row.method} ${row.path}`} className="flex h-11 items-center gap-3 px-4">
+                <li
+                  key={`${row.method} ${row.path}`}
+                  className="flex h-11 items-center gap-3 px-4 motion-safe:animate-row-reveal"
+                  style={{ animationDelay: `${reachedAt(index)}ms` }}
+                >
                   <span className="flex w-16 shrink-0">
                     <MethodBadge method={row.method} />
                   </span>
@@ -55,7 +70,7 @@ export function HeroScan() {
                       'ml-auto flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium motion-safe:animate-fade-in-scale',
                       row.tone === 'ok' ? 'text-[hsl(var(--success-text))]' : TONES[row.tone]
                     )}
-                    style={{ animationDelay: `${400 + index * 420}ms`, animationFillMode: 'both' }}
+                    style={{ animationDelay: `${reachedAt(index)}ms`, animationFillMode: 'both' }}
                   >
                     {row.tone === 'ok' ? (
                       <CheckCircle className="h-4 w-4" weight="fill" />
@@ -82,6 +97,7 @@ export function HeroScan() {
                     className="stroke-[hsl(var(--warning))] motion-safe:animate-gauge-fill"
                     style={
                       {
+                        animationDelay: `${DONE_MS}ms`,
                         strokeDasharray: CIRCUMFERENCE,
                         strokeDashoffset: CIRCUMFERENCE * (1 - SCORE / 100),
                         '--circumference': CIRCUMFERENCE,
@@ -91,7 +107,17 @@ export function HeroScan() {
                   />
                 </svg>
                 <span className="absolute inset-0 flex items-center justify-center text-3xl font-semibold tabular-nums tracking-tight">
-                  {SCORE}
+                  <span
+                    className="[counter-reset:score_var(--score)] after:content-[counter(score)] motion-safe:animate-score-count"
+                    style={{ '--score': SCORE, animationDelay: `${DONE_MS}ms` } as React.CSSProperties}
+                  />
+                </span>
+                {/* Stands in for the score until the pass is over. */}
+                <span
+                  className="absolute inset-0 flex items-center justify-center text-3xl font-semibold text-muted-foreground opacity-0 motion-safe:animate-fade-out motion-safe:opacity-100"
+                  style={{ animationDelay: `${DONE_MS}ms` }}
+                >
+                  -
                 </span>
               </div>
               <span className="text-xs text-muted-foreground">Health score</span>
