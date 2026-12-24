@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.50
+
+- The landing page has a documentation section: install, bug reporting, security and license open below their cards, read from the repository files
+- Added a security policy, an install guide, a bug reporting guide and a bug report form
+
 ## V0.6.49
 
 - The hero illustration starts with greyed requests and no findings; one scan line reveals each finding as it passes, then the score counts up to its value

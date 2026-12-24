@@ -96,6 +96,8 @@ Screenshots are not checked in yet. After running the app locally, capture these
 
 ## Installation
 
+The [install guide](docs/INSTALL.md) covers running from source, with Docker and from the command line, and updating.
+
 **Prerequisites**
 
 - A browser that allows web workers for collections above 2 MB (without workers only small collections are analyzed; the CLI has no such limit)
@@ -107,7 +109,7 @@ Screenshots are not checked in yet. After running the app locally, capture these
 1. Clone the repository:
 
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/winksen/Postscope-App.git
    cd Postscope-App
    ```
 
@@ -241,6 +243,13 @@ For audit rules, register the rule in `src/lib/rules.ts`, implement it in `src/l
 
 - [mindmap/ROADMAP.md](mindmap/ROADMAP.md) lists the planned releases, why they exist and how to implement them.
 - [CHANGELOG.md](CHANGELOG.md) lists what shipped in each release.
+
+---
+
+## Bugs and security
+
+- [Report a bug](docs/REPORTING_BUGS.md)
+- [Report a vulnerability](SECURITY.md), not in a public issue
 
 ---
 

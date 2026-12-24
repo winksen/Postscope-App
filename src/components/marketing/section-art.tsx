@@ -319,3 +319,82 @@ export function PrivacyArt() {
     </Art>
   )
 }
+
+export function InstallArt() {
+  return (
+    <Art>
+      <rect x="30" y="16" width="180" height="88" rx="11" className={PANEL} />
+      {[43, 54, 65].map((x) => (
+        <circle key={x} cx={x} cy="29" r="3.5" className={LINE} />
+      ))}
+      <text x="44" y="60" className={CODE}>
+        $ npm ci
+      </text>
+      <text x="44" y="82" className={CODE}>
+        $ npm run dev
+      </text>
+      <circle cx="194" cy="88" r="18" className={GREEN} />
+      <path
+        d="M194 79 v17 m-7 -7 l7 8 l7 -8"
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-white"
+      />
+    </Art>
+  )
+}
+
+export function BugArt() {
+  return (
+    <Art>
+      <path
+        d="M98 45 l-18 -10 M94 66 h-22 M98 85 l-18 12 M142 45 l18 -10 M146 66 h22 M142 85 l18 12"
+        fill="none"
+        strokeWidth="6"
+        strokeLinecap="round"
+        className="stroke-muted-foreground"
+      />
+      <circle cx="120" cy="34" r="17" className={PANEL} />
+      <ellipse cx="120" cy="71" rx="28" ry="36" className={RED} />
+      <path d="M120 42 v62" strokeWidth="4" className="stroke-white/70" />
+      {[
+        [108, 62],
+        [133, 66],
+        [110, 86],
+        [131, 89],
+      ].map(([x, y]) => (
+        <circle key={`${x} ${y}`} cx={x} cy={y} r="4.5" className="fill-white" />
+      ))}
+    </Art>
+  )
+}
+
+export function SecurityArt() {
+  return (
+    <Art>
+      <path d="M120 12 l46 17 v30 c0 28 -20 46 -46 55 c-26 -9 -46 -27 -46 -55 v-30 z" className={BLUE} />
+      <rect x="103" y="56" width="34" height="27" rx="6" className="fill-white" />
+      <path d="M110 56 v-7 a10 10 0 0 1 20 0 v7" fill="none" strokeWidth="5" className="stroke-white" />
+      <circle cx="120" cy="69" r="4" className={BLUE} />
+    </Art>
+  )
+}
+
+export function LicenseArt() {
+  return (
+    <Art>
+      <rect x="66" y="10" width="92" height="102" rx="10" className={PANEL} />
+      <text x="112" y="40" textAnchor="middle" className="fill-foreground text-[18px] font-bold">
+        MIT
+      </text>
+      <rect x="82" y="52" width="60" height="6" rx="3" className={LINE} />
+      <rect x="82" y="66" width="44" height="6" rx="3" className={LINE} />
+      <rect x="82" y="80" width="52" height="6" rx="3" className={LINE} />
+      <path d="M152 92 l-8 24 l12 -7 l12 7 l-8 -24 z" className={AMBER} />
+      <circle cx="156" cy="88" r="18" className={AMBER} />
+      <circle cx="156" cy="88" r="8" className={PANEL} />
+    </Art>
+  )
+}

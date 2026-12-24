@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in PostScope does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not attach a real collection, environment file, token, password or internal host name.
+        For a security vulnerability, stop here and use **Report a vulnerability** on the Security tab.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use made-up data. For a wrong or missing finding, add the rule name and the shortest request that shows it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PostScope version
+      description: The version in package.json, or your image tag.
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: How it runs
+      options:
+        - From source
+        - Docker
+        - Command line
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Logging mode, browser and operating system
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed real credentials, collections and internal host names from this report.
+          required: true

@@ -2,6 +2,7 @@ import { ArrowRight } from '@phosphor-icons/react'
 import type { ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { DocsSection } from '@/components/marketing/docs-section'
 import { HeroScan } from '@/components/marketing/hero-scan'
 import { HeroBackdrop } from '@/components/marketing/hero-backdrop'
 import { RotatingToolTitle } from '@/components/marketing/rotating-tool'
@@ -218,6 +219,11 @@ export function LandingPage() {
               </Button>
             </div>
           </div>
+        </section>
+
+        <section className={SECTION} aria-labelledby="docs-heading">
+          <SectionHeading id="docs-heading" title="Documentation" lead="Read it here, or in the public repository." />
+          <DocsSection />
         </section>
 
         <footer className="mx-auto mt-16 max-w-4xl pt-8 text-center">
