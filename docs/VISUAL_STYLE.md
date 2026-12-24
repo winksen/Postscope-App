@@ -45,6 +45,10 @@ PostScope is a **SaaS-style dashboard** with a **light-first** palette and optio
   - **Marketing** (`LandingPage`, samples entry): centered hero, soft blobs, frosted cards (`bg-card/60`, `backdrop-blur-xs`).
   - **Dashboard** (`DashboardShell`): fixed sidebar + header, darker light-mode `background` page wash, `p-6 lg:p-8` content padding.
 
+### Logo
+
+The mark is a stethoscope drawn as one request route (`src/components/brand/logo.tsx`, repeated in `public/favicon.svg`). Use `LogoMark` in `text-foreground`, in one color, without adding dots or a background shape in the app. `LogoLoader` is its animated form, used only while something loads.
+
 ### Tool names
 
 The landing title rotates through what the app works with (`rotating-tool.tsx`): Postman collections in orange, Bruno collections in yellow and OpenAPI specs in green, with the `700` shade in light mode and `400` in dark. Postman and Bruno collections are opened; OpenAPI is compared against. Do not add a tool before the app supports it. Use a logo only from its official assets and within its brand guidelines.

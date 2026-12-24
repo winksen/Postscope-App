@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { IntroSplash, LoadingMark } from '@/components/brand/loading-screens'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { DEFAULT_APP_CONFIG, fetchAppConfig, type AppConfig } from '@/lib/deploymentConfig'
 import { setActiveScoreWeights } from '@/lib/scorer'
@@ -17,9 +18,7 @@ const SamplesApp = lazy(() => import('@/pages/SamplesApp').then((module) => ({ d
 
 function RouteFallback() {
   return (
-    <div className="min-h-screen bg-background" role="status" aria-live="polite">
-      <span className="sr-only">Loading...</span>
-    </div>
+    <LoadingMark className="min-h-screen bg-background" />
   )
 }
 
@@ -46,7 +45,7 @@ export default function App() {
   }, [])
 
   if (!configLoaded) {
-    return <div className="min-h-screen bg-background" />
+    return <RouteFallback />
   }
 
   // The analyzer lives under /analyze when the landing page is public, otherwise at the root. Its own pages
@@ -74,6 +73,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <IntroSplash />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           {config.publicLandingPage ? (

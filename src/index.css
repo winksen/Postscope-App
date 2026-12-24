@@ -80,6 +80,100 @@
   --animate-score-count: score-count 1s ease-out both;
   --animate-fade-out: fade-out 0.2s ease-out forwards;
 
+  /* The logo loader. One cycle: signals run in, the scope is drawn, the whole mark lights. */
+  --animate-logo-signal: logo-signal 1.8s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  --animate-logo-scope: logo-scope 1.8s ease-in-out infinite;
+  --animate-logo-ping: logo-ping 1.8s ease-out infinite;
+  --animate-logo-lit: logo-lit 1.8s ease-in-out infinite;
+  --animate-logo-appear: logo-appear 0.2s ease-out 0.15s backwards;
+  --animate-logo-splash: logo-splash 1.8s ease-in forwards;
+
+  @keyframes logo-signal {
+    0% {
+      opacity: 0;
+      stroke-dashoffset: 0.22;
+    }
+    5% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 1;
+      stroke-dashoffset: -0.8;
+    }
+    58%,
+    100% {
+      opacity: 0;
+      stroke-dashoffset: -1.05;
+    }
+  }
+
+  @keyframes logo-scope {
+    0%,
+    40% {
+      opacity: 0;
+      stroke-dashoffset: 1.1;
+    }
+    42% {
+      opacity: 1;
+    }
+    68%,
+    90% {
+      opacity: 1;
+      stroke-dashoffset: 0;
+    }
+    100% {
+      opacity: 0;
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes logo-ping {
+    0%,
+    66% {
+      opacity: 0;
+      transform: scale(1);
+    }
+    69% {
+      opacity: 0.6;
+    }
+    90%,
+    100% {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+
+  @keyframes logo-lit {
+    0%,
+    52% {
+      opacity: 0;
+    }
+    70%,
+    90% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes logo-appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes logo-splash {
+    0%,
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
   @keyframes scan {
     0% {
       opacity: 1;

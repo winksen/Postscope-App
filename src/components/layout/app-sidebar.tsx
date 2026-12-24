@@ -11,10 +11,10 @@ import {
   LockKey,
   PresentationChart,
   Sparkle,
-  Stethoscope,
   TreeStructure,
 } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
+import { LogoMark } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
@@ -87,8 +87,8 @@ export function AppSidebar({
           )}
           aria-label="PostScope home"
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center text-muted-foreground">
-            <Stethoscope className="h-8 w-8" weight="fill" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center text-foreground">
+            <LogoMark className="h-8 w-8" />
           </div>
           {!collapsed && <p className="truncate text-sm font-semibold tracking-tight">PostScope</p>}
         </Link>

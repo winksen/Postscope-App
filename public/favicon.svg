@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8.5 80 80">
+  <style>path,circle{fill:none;stroke:#21242c;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}@media (prefers-color-scheme:dark){path,circle{stroke:#e8eaef}}</style>
+  <path d="M20 16H14V34a14 14 0 0 0 14 14V60a21 21 0 0 0 42 0V52"/>
+  <path d="M36 16H42V34a14 14 0 0 1-14 14"/>
+  <circle cx="70" cy="40" r="12"/>
+</svg>

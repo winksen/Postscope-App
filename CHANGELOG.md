@@ -3,6 +3,11 @@
 All notable changes to PostScope are listed here, newest first. Each release is one commit titled `Update V<version>`.
 Before V0.1.25 the package version was still `0.0.1`; older entries keep the release numbers used in the commit history. Release tags (`v0.1.25` onward) are annotated tags on the release commit.
 
+## V0.6.51
+
+- A new logo, a stethoscope drawn as one request route, replaces the stock icon in the header, sidebar, hero illustration and favicon
+- The logo animates while the app loads, and once when a browser tab first opens it
+
 ## V0.6.50
 
 - The landing page has a documentation section: install, bug reporting, security and license open below their cards, read from the repository files

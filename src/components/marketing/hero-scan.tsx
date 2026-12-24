@@ -1,4 +1,5 @@
-import { CheckCircle, FolderOpen, Stethoscope, WarningCircle } from '@phosphor-icons/react'
+import { CheckCircle, FolderOpen, WarningCircle } from '@phosphor-icons/react'
+import { LogoMark } from '@/components/brand/logo'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +43,7 @@ export function HeroScan() {
             <FolderOpen className="h-4 w-4 text-muted-foreground" weight="fill" />
             <span className="text-xs font-medium">Example collection</span>
             <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Stethoscope className="h-4 w-4" weight="fill" />
+              <LogoMark className="h-4 w-4" />
               PostScope
             </span>
           </div>
