@@ -306,7 +306,8 @@ These are the concrete defects and gaps that drive milestone A1 and A2. Line num
 | V0.6.48 | `v0.6.48` | F5 | Enhancement | Request map behind the hero | `a120254` |
 | V0.6.49 | `v0.6.49` | F5 | Enhancement | One scan reveals the hero findings and score | `8795a38` |
 | V0.6.50 | `v0.6.50` | F5 | Enhancement | Documentation on the landing page | `a217c6d` |
-| V0.6.51 | `v0.6.51` | F5 | Enhancement | New stethoscope logo and loader | |
+| V0.6.51 | `v0.6.51` | F5 | Enhancement | New stethoscope logo and loader | `4f63167` |
+| V0.6.52 | `v0.6.52` | F5 | Enhancement | Three hero examples and stronger primary button | |
 | V0.7.0 | `v0.7.0` | G1 | Enhancement | Role-oriented start screen | |
 | V0.7.1 | `v0.7.1` | G1 | Feature | Small-team starter configuration | |
 | V0.7.2 | `v0.7.2` | G1 | Docs | Startup adoption guide and samples | |

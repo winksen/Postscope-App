@@ -1,23 +1,53 @@
+import { useState } from 'react'
 import { CheckCircle, FolderOpen, WarningCircle } from '@phosphor-icons/react'
 import { LogoMark } from '@/components/brand/logo'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 
-/** Made-up example data: the illustration never reads a real collection. */
-const ROWS = [
-  { method: 'POST', path: '/auth/login', finding: 'Hardcoded password', tone: 'critical' },
-  { method: 'GET', path: '/users', finding: null, tone: 'ok' },
-  { method: 'DELETE', path: '/users/:id', finding: 'No authentication', tone: 'warning' },
-  { method: 'GET', path: '/reports?api_key=...', finding: 'Secret in query', tone: 'critical' },
-  { method: 'GET', path: '/products', finding: null, tone: 'ok' },
+/** Made-up example data: the illustration never reads a real collection. One example is picked at each page load. */
+const EXAMPLES = [
+  {
+    name: 'Accounts collection',
+    score: 46,
+    rows: [
+      { method: 'POST', path: '/auth/login', finding: 'Hardcoded password', tone: 'critical' },
+      { method: 'GET', path: '/users', finding: null, tone: 'ok' },
+      { method: 'DELETE', path: '/users/:id', finding: 'No authentication', tone: 'warning' },
+      { method: 'GET', path: '/reports?api_key=...', finding: 'Secret in query', tone: 'critical' },
+      { method: 'GET', path: '/products', finding: null, tone: 'ok' },
+    ],
+  },
+  {
+    name: 'Payments collection',
+    score: 38,
+    rows: [
+      { method: 'POST', path: '/oauth/token', finding: 'Client secret in body', tone: 'critical' },
+      { method: 'GET', path: '/invoices', finding: null, tone: 'ok' },
+      { method: 'POST', path: '/payments', finding: 'No authentication', tone: 'warning' },
+      { method: 'POST', path: '/webhooks', finding: 'Hardcoded token', tone: 'critical' },
+      { method: 'PATCH', path: '/customers/:id', finding: 'No description', tone: 'warning' },
+    ],
+  },
+  {
+    name: 'Store collection',
+    score: 72,
+    rows: [
+      { method: 'GET', path: '/products', finding: null, tone: 'ok' },
+      { method: 'POST', path: '/orders', finding: null, tone: 'ok' },
+      { method: 'PUT', path: '/orders/:id', finding: 'No authentication', tone: 'warning' },
+      { method: 'GET', path: '/admin/export', finding: 'API key in header', tone: 'critical' },
+      { method: 'GET', path: '/health', finding: null, tone: 'ok' },
+    ],
+  },
 ] as const
+
+const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? '' : 's'}`
 
 const TONES = {
   critical: 'bg-destructive/10 text-destructive-text',
   warning: 'bg-[hsl(var(--warning)/0.14)] text-[hsl(var(--warning-text))]',
 } as const
 
-const SCORE = 46
 const RADIUS = 42
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
@@ -31,17 +61,21 @@ const reachedAt = (index: number) => Math.round(START_MS + (SWEEP_MS * (30 + 44 
 
 /** A collection being checked: the requests start greyed, one scan line reveals each finding, then the score counts up. */
 export function HeroScan() {
+  const [{ name, score, rows }] = useState(() => EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)])
+  const critical = rows.filter((row) => row.tone === 'critical').length
+  const warnings = rows.filter((row) => row.tone === 'warning').length
+
   return (
     <figure className="@container w-full max-w-3xl text-left">
       <div
         role="img"
-        aria-label={`Example result: five requests checked, two critical findings, one warning, score ${SCORE} out of 100.`}
+        aria-label={`Example result: ${count(rows.length, 'request')} checked, ${count(critical, 'critical finding')}, ${count(warnings, 'warning')}, score ${score} out of 100.`}
         className="overflow-hidden rounded-2xl bg-card shadow-xl"
       >
         <div aria-hidden="true">
           <div className="flex items-center gap-2 bg-muted px-4 py-3">
             <FolderOpen className="h-4 w-4 text-muted-foreground" weight="fill" />
-            <span className="text-xs font-medium">Example collection</span>
+            <span className="text-xs font-medium">{name}</span>
             <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
               <LogoMark className="h-4 w-4" />
               PostScope
@@ -56,7 +90,7 @@ export function HeroScan() {
               >
                 <div className="h-10 border-b-2 border-foreground/40 bg-linear-to-b from-transparent to-foreground/10" />
               </li>
-              {ROWS.map((row, index) => (
+              {rows.map((row, index) => (
                 <li
                   key={`${row.method} ${row.path}`}
                   className="flex h-11 items-center gap-3 px-4 motion-safe:animate-row-reveal"
@@ -100,9 +134,9 @@ export function HeroScan() {
                       {
                         animationDelay: `${DONE_MS}ms`,
                         strokeDasharray: CIRCUMFERENCE,
-                        strokeDashoffset: CIRCUMFERENCE * (1 - SCORE / 100),
+                        strokeDashoffset: CIRCUMFERENCE * (1 - score / 100),
                         '--circumference': CIRCUMFERENCE,
-                        '--offset': CIRCUMFERENCE * (1 - SCORE / 100),
+                        '--offset': CIRCUMFERENCE * (1 - score / 100),
                       } as React.CSSProperties
                     }
                   />
@@ -110,7 +144,7 @@ export function HeroScan() {
                 <span className="absolute inset-0 flex items-center justify-center text-3xl font-semibold tabular-nums tracking-tight">
                   <span
                     className="[counter-reset:score_var(--score)] after:content-[counter(score)] motion-safe:animate-score-count"
-                    style={{ '--score': SCORE, animationDelay: `${DONE_MS}ms` } as React.CSSProperties}
+                    style={{ '--score': score, animationDelay: `${DONE_MS}ms` } as React.CSSProperties}
                   />
                 </span>
                 {/* Stands in for the score until the pass is over. */}

@@ -142,7 +142,7 @@ export function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3 animate-fade-in lg:justify-start">
-              <Button size="lg" className="gap-2 shadow-xs" asChild>
+              <Button size="lg" className="gap-2 bg-foreground text-background shadow-xs hover:bg-foreground/90" asChild>
                 <Link to="/analyze">
                   Analyze a collection
                   <ArrowRight className="h-4 w-4" />

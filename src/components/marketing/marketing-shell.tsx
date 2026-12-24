@@ -106,7 +106,12 @@ export function MarketingCtaButton({
   variant?: 'default' | 'secondary'
 }) {
   return (
-    <Button variant={variant} size="sm" className="shadow-xs" asChild>
+    <Button
+      variant={variant}
+      size="sm"
+      className={variant === 'default' ? 'bg-foreground text-background shadow-xs hover:bg-foreground/90' : 'shadow-xs'}
+      asChild
+    >
       <Link to={to}>{children}</Link>
     </Button>
   )
